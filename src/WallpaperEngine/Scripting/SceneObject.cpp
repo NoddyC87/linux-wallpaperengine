@@ -1,4 +1,5 @@
 #include "SceneObject.h"
+#include "ScriptErrors.h"
 
 #include "Adapters/ScriptableObjectAdapter.h"
 #include "ScriptEngine.h"
@@ -135,7 +136,7 @@ JSValue get_cameraparallaxmouseinfluence (JSContext* ctx, JSValueConst this_val,
 
 JSValue get_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     if (argc != 1) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "get_layer");
     }
 
     auto* container = get_opaque (this_val);
@@ -184,10 +185,10 @@ JSValue get_layer (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst
 	}
     }
 
-    return JS_EXCEPTION;
+    return WallpaperEngine::Scripting::scriptError (ctx, "get_layer");
 }
 
-JSValue scene_set_value (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) { return JS_EXCEPTION; }
+JSValue scene_set_value (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) { return WallpaperEngine::Scripting::scriptError (ctx, "scene_set_value"); }
 
 SceneObject::SceneObject (ScriptEngine& engine, Render::Wallpapers::CScene& scene) :
     m_scene (scene), m_engine (engine), m_classId (0) {

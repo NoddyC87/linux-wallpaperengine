@@ -1,4 +1,5 @@
 #include "ScriptPropertiesObject.h"
+#include "ScriptErrors.h"
 
 #include "Adapters/ScriptableObjectAdapter.h"
 #include "EngineObject.h"
@@ -28,7 +29,7 @@ JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst obj_val, JSA
     const char* name = JS_AtomToCString (ctx, atom);
 
     if (name == nullptr) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "scriptproperties_property_get");
     }
 
     ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
@@ -43,7 +44,7 @@ JSValue scriptproperties_property_get (JSContext* ctx, JSValueConst obj_val, JSA
 
 	return container->object.getEngine ().dynamicToJs (*it->second->value);
     } catch (const std::exception& e) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "scriptproperties_property_get");
     }
 }
 

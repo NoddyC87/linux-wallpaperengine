@@ -1,4 +1,5 @@
 #include "VectorAdapter.h"
+#include "../ScriptErrors.h"
 
 #include "../ScriptEngine.h"
 #include "WallpaperEngine/Data/Utils/SFINAE.h"
@@ -166,7 +167,7 @@ JSValue vector_property_get (JSContext* ctx, JSValueConst obj_val, JSAtom atom, 
     const char* name = JS_AtomToCString (ctx, atom);
 
     if (name == nullptr) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "vector_property_get");
     }
 
     ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
@@ -190,7 +191,7 @@ JSValue vector_property_get (JSContext* ctx, JSValueConst obj_val, JSAtom atom, 
 	}
     }
 
-    return JS_EXCEPTION;
+    return WallpaperEngine::Scripting::scriptError (ctx, "vector_property_get");
 }
 
 template JSValue vector_property_get<2> (JSContext* ctx, JSValueConst obj_val, JSAtom atom, JSValueConst receiver);
@@ -371,13 +372,13 @@ template JSValue vector_length<4> (JSContext* ctx, JSValueConst this_val, int ar
 template <int components>
 JSValue vector_constructor (JSContext* ctx, JSValueConst new_target, int argc, JSValueConst* argv, int magic) {
     if (argc == 0) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "vector_constructor");
     }
 
     auto it = vectorAdapterInstances<components>.find (magic);
 
     if (it == vectorAdapterInstances<components>.end ()) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "vector_constructor");
     }
 
     JSValue result = it->second.instantiate ();
@@ -601,11 +602,11 @@ template JSValue vector_cross<3> (JSContext* ctx, JSValueConst this_val, int arg
 
 template <int components> JSValue vector_mix (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     if (argc != 2) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "vector_multiply");
     }
 
     if (!JS_IsNumber (argv[1])) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "vector_multiply");
     }
 
     double amount = 0.0f;

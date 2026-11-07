@@ -1,4 +1,5 @@
 #include "ScriptableObjectAdapter.h"
+#include "../ScriptErrors.h"
 
 #include <utility>
 
@@ -26,13 +27,13 @@ JSValue scriptableobject_property_get (JSContext* ctx, JSValueConst obj_val, JSA
     auto* container = static_cast<OpaqueScriptableObjectAdapter*> (JS_GetAnyOpaque (obj_val, &classId));
 
     if (!container || container->magic != SCRIPTABLE_OPAQUE_MAGIC) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "scriptableobject_property_get");
     }
 
     const char* name = JS_AtomToCString (ctx, atom);
 
     if (name == nullptr) {
-	return JS_EXCEPTION;
+	return WallpaperEngine::Scripting::scriptError (ctx, "scriptableobject_property_get");
     }
 
     ScopeGuard guard ([=] { JS_FreeCString (ctx, name); });
