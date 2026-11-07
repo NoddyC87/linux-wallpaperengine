@@ -5,6 +5,7 @@
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 
 #include <algorithm>
+#include <sstream>
 
 using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
@@ -33,6 +34,26 @@ DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Propert
 	} else {
 	    std::string str = valueIt;
 	    int size = Builders::VectorBuilder::preparseSize (str);
+
+	    // Only all-numeric, space-separated strings are vectors ("1 0.5 0"). Text values such as
+	    // a date format "{day}, {month} {date}" were parsed as Vec3, so scripts calling string
+	    // methods on them failed.
+	    if (size > 1) {
+		std::istringstream tokens (str);
+		std::string token;
+		while (tokens >> token) {
+		    std::size_t parsed = 0;
+		    try {
+			std::stof (token, &parsed);
+		    } catch (const std::exception&) {
+			parsed = 0;
+		    }
+		    if (parsed != token.size ()) {
+			size = 1;
+			break;
+		    }
+		}
+	    }
 
 	    if (size == 1) {
 		// scalar? text value?
