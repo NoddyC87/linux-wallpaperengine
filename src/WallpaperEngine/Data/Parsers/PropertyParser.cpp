@@ -90,12 +90,26 @@ PropertySharedPtr PropertyParser::parseColor (const JSON& it, const std::string&
 }
 
 PropertySharedPtr PropertyParser::parseBoolean (const JSON& it, const std::string& name) {
+    // Some projects store booleans as strings ("true") or numbers; accept those as the
+    // author meant them instead of falling back to false.
+    bool value = false;
+    if (const auto v = it.find ("value"); v != it.end ()) {
+	if (v->is_boolean ()) {
+	    value = v->get<bool> ();
+	} else if (v->is_string ()) {
+	    const auto s = v->get<std::string> ();
+	    value = s == "true" || s == "1" || s == "True" || s == "TRUE";
+	} else if (v->is_number ()) {
+	    value = v->get<double> () != 0;
+	}
+    }
+
     return std::make_shared<PropertyBoolean> (
 	PropertyData {
 	    .name = name,
 	    .text = it.optional<std::string> ("text", ""),
 	},
-	it.optional ("value", false)
+	value
     );
 }
 
