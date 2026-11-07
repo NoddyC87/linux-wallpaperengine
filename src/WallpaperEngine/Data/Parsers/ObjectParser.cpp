@@ -17,6 +17,34 @@
 using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
 
+namespace {
+/** A "quad" volume light whose every effect pass draws directly (DIRECTDRAW = 1). */
+bool isDirectDrawQuad (const WallpaperEngine::Data::JSON::JSON& it) {
+    const auto shape = it.find ("shape");
+    const auto effects = it.find ("effects");
+
+    if (shape == it.end () || !shape->is_string () || shape->get<std::string> () != "quad" || effects == it.end ()
+	|| !effects->is_array () || effects->empty ()) {
+	return false;
+    }
+
+    for (const auto& effect : *effects) {
+	const auto passes = effect.find ("passes");
+	if (passes == effect.end () || !passes->is_array () || passes->empty ()) {
+	    return false;
+	}
+	for (const auto& pass : *passes) {
+	    const auto combos = pass.find ("combos");
+	    if (combos == pass.end () || !combos->is_object () || combos->value ("DIRECTDRAW", 0) != 1) {
+		return false;
+	    }
+	}
+    }
+
+    return true;
+}
+} // namespace
+
 ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
     const auto imageIt = it.find ("image");
     const auto soundIt = it.find ("sound");
@@ -82,6 +110,20 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
     } else if (lightIt != it.end ()) {
 	sLog.error ("Light objects are not supported yet");
     } else if (shapeIt != it.end ()) {
+	// Volume light: a "quad" shape carrying effects. The common one ("lightshafts") draws its
+	// rays with DIRECTDRAW, ignoring the layer underneath, so it renders correctly as a solid
+	// layer with the same effects. Other kinds would show the base layer, so stay unsupported.
+	if (isDirectDrawQuad (it)) {
+	    JSON quad = it;
+	    quad.erase ("shape");
+	    if (!quad.contains ("size")) {
+		// shapes carry no size; Wallpaper Engine's default quad, scaled by "scale"
+		quad["size"] = "512 512";
+	    }
+	    quad["color"] = "0 0 0";
+	    return parseImage (quad, project, std::move (basedata), "models/util/solidlayer.json");
+	}
+
 	sLog.error ("VolumeLight objects are not supported yet");
     } else {
 	if (!it.optional ("solid", false)) {
