@@ -1,4 +1,6 @@
+#include <set>
 #include "VectorAdapter.h"
+#include "WallpaperEngine/Logging/Log.h"
 #include "../ScriptErrors.h"
 
 #include "../ScriptEngine.h"
@@ -191,7 +193,25 @@ JSValue vector_property_get (JSContext* ctx, JSValueConst obj_val, JSAtom atom, 
 	}
     }
 
-    return WallpaperEngine::Scripting::scriptError (ctx, "vector_property_get");
+    // Anything else (add, subtract, multiply, copy, length, Symbol lookups...) is an ordinary
+    // property: look it up on the prototype, which yields the method or undefined. Failing
+    // here aborted every script that called a vector method.
+    JSValue proto = JS_GetPrototype (ctx, obj_val);
+    if (JS_IsException (proto)) {
+	return proto;
+    }
+    JSValue result = JS_GetProperty (ctx, proto, atom);
+    JS_FreeValue (ctx, proto);
+
+    if (JS_IsUndefined (result)) {
+	// say once per name which Vec member a script wanted, so missing API is easy to spot
+	static std::set<std::string> reported;
+	if (reported.insert (name).second) {
+	    sLog.error ("Script used Vec", components, ".", name, ", which linux-wallpaperengine doesn't implement");
+	}
+    }
+
+    return result;
 }
 
 template JSValue vector_property_get<2> (JSContext* ctx, JSValueConst obj_val, JSAtom atom, JSValueConst receiver);
