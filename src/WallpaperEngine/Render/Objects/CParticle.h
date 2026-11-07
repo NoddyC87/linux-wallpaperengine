@@ -114,6 +114,7 @@ public:
 
     void setup () override;
     void render () override;
+    [[nodiscard]] bool isOwnVisible () const override;
     void update (float dt);
 
     [[nodiscard]] const Particle& getParticle () const;

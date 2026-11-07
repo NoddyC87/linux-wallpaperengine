@@ -24,6 +24,14 @@ public:
     [[nodiscard]] int getId () const;
     [[nodiscard]] const Object& getObject () const;
 
+    /** This object's own visibility (groups use "visible"; images, text and particles their own). */
+    [[nodiscard]] virtual bool isOwnVisible () const;
+    /**
+     * Visible itself and through every parent. Wallpaper Engine hides a whole group by hiding its
+     * parent (e.g. one clock per language or position); children don't repeat the condition.
+     */
+    [[nodiscard]] bool isEffectivelyVisible () const;
+
 private:
     Wallpapers::CScene& m_scene;
     const Object& m_object;

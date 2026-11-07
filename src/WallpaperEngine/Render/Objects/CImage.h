@@ -31,6 +31,7 @@ public:
 
     void setup () override;
     void render () override;
+    [[nodiscard]] bool isOwnVisible () const override;
 
     [[nodiscard]] const Image& getImage () const;
     [[nodiscard]] glm::vec2 getSize () const;

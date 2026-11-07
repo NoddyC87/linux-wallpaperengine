@@ -374,7 +374,7 @@ void CText::render () {
     if (!m_valid) {
 	return;
     }
-    if (!m_text.visible->value->getBool ()) {
+    if (!this->isEffectivelyVisible ()) {
 	return;
     }
 
@@ -444,3 +444,5 @@ void CText::render () {
     glPopDebugGroup ();
 #endif /* DEBUG */
 }
+
+bool CText::isOwnVisible () const { return m_text.visible->value->getBool (); }

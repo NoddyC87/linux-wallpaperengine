@@ -912,7 +912,7 @@ void CImage::render () {
 	return;
     }
 
-    if (!this->getImage ().visible->value->getBool ()) {
+    if (!this->isEffectivelyVisible ()) {
 	return;
     }
 
@@ -1149,3 +1149,5 @@ GLuint CImage::getPassSpacePosition () const { return this->m_passSpacePosition;
 GLuint CImage::getTexCoordCopy () const { return this->m_texcoordCopy; }
 
 GLuint CImage::getTexCoordPass () const { return this->m_texcoordPass; }
+
+bool CImage::isOwnVisible () const { return this->getImage ().visible->value->getBool (); }

@@ -44,6 +44,7 @@ public:
 
     void setup () override;
     void render () override;
+    [[nodiscard]] bool isOwnVisible () const override;
 
 private:
     // Rebuilds the glyph texture (and matching quad VBO) from the given string.
