@@ -1,3 +1,4 @@
+#include <cmath>
 #include "DynamicValue.h"
 #include "UserSetting.h"
 
@@ -38,6 +39,9 @@ DynamicValue::DynamicValue (const Model::Color& value) {
 }
 
 DynamicValue::~DynamicValue () {
+    if (this->m_animation) {
+	AnimationRegistry::remove (this);
+    }
     // TODO: PROPERLY FIX THESE
     if (this->m_aliveFlag) {
 	*this->m_aliveFlag = false;
@@ -299,5 +303,35 @@ void DynamicValue::setProperties (std::map<std::string, UserSettingUniquePtr> pr
 void DynamicValue::propagate (UpdateSource source) const {
     for (const auto& callback : this->m_listeners) {
 	callback (*this, source);
+    }
+}
+
+void DynamicValue::setAnimation (std::shared_ptr<const KeyframeAnimation> animation) {
+    if (this->m_animation && !animation) {
+	AnimationRegistry::remove (this);
+    }
+    this->m_animation = std::move (animation);
+    if (this->m_animation) {
+	AnimationRegistry::add (this);
+    }
+}
+
+bool DynamicValue::hasAnimation () const { return this->m_animation != nullptr; }
+
+void DynamicValue::applyAnimation (float seconds) {
+    if (!this->m_animation) {
+	return;
+    }
+
+    const glm::vec4 v = this->m_animation->evaluate (seconds);
+
+    switch (this->m_type) {
+	case Float: this->update (v.x, UpdateSource::Script); break;
+	case Int: this->update (static_cast<int> (std::lround (v.x)), UpdateSource::Script); break;
+	case Boolean: this->update (v.x >= 0.5f, UpdateSource::Script); break;
+	case Vec2: this->update (glm::vec2 (v.x, v.y), UpdateSource::Script); break;
+	case Vec3: this->update (glm::vec3 (v.x, v.y, v.z), UpdateSource::Script); break;
+	case Vec4: this->update (v, UpdateSource::Script); break;
+	default: break;
     }
 }

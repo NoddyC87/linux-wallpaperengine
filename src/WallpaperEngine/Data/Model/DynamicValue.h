@@ -1,5 +1,7 @@
 #pragma once
 
+#include "KeyframeAnimation.h"
+
 #include "Color.h"
 #include "Types.h"
 
@@ -136,6 +138,13 @@ public:
      * Updates the script properties associated with this dynamic value
      */
     void setProperties (std::map<std::string, UserSettingUniquePtr> properties);
+    /**
+     * Attaches a timeline (keyframe) animation; the value then follows it every frame.
+     */
+    void setAnimation (std::shared_ptr<const KeyframeAnimation> animation);
+    [[nodiscard]] bool hasAnimation () const;
+    /** Called by AnimationRegistry::tick () once per frame. */
+    void applyAnimation (float seconds);
 
 private:
     /**
@@ -147,6 +156,7 @@ private:
     std::list<std::function<void (const DynamicValue&, UpdateSource)>> m_listeners = {};
     std::vector<std::function<void ()>> m_connections = {};
     std::optional<std::string> m_scriptSource = std::nullopt;
+    std::shared_ptr<const KeyframeAnimation> m_animation = nullptr;
 
     glm::vec4 m_vec4 = {};
     glm::vec3 m_vec3 = {};

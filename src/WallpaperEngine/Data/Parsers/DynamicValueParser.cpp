@@ -2,8 +2,12 @@
 
 #include "UserSettingParser.h"
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
+#include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+
+#include <algorithm>
 
 using namespace WallpaperEngine::Data::Parsers;
+using namespace WallpaperEngine::Data::Model;
 
 DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Properties& properties, bool expectColor) {
     auto value = std::make_unique<DynamicValue> ();
@@ -61,6 +65,52 @@ DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Propert
     } else if (valueIt.is_null ()) {
 	// null value with no connection to property
 	value->update (DynamicValue::UpdateSource::Initialization);
+    }
+
+    // timeline (keyframe) animation: {"value": x, "animation": {"c0": [...], "options": {...}}}
+    if (data.is_object ()) {
+	if (const auto anim = data.find ("animation"); anim != data.end () && anim->is_object ()) {
+	    auto animation = std::make_shared<KeyframeAnimation> ();
+
+	    if (const auto options = anim->find ("options"); options != anim->end () && options->is_object ()) {
+		animation->fps = options->value ("fps", 30.0f);
+		animation->length = options->value ("length", 0.0f);
+		animation->wrapLoop = options->value ("wraploop", true);
+		const std::string mode = options->value ("mode", std::string ("loop"));
+		animation->mode = mode == "mirror"	 ? KeyframeAnimation::Mode::Mirror
+				  : mode == "single" ? KeyframeAnimation::Mode::Single
+						     : KeyframeAnimation::Mode::Loop;
+	    }
+
+	    for (int channel = 0; channel < 4; channel++) {
+		const auto keys = anim->find ("c" + std::to_string (channel));
+		if (keys == anim->end () || !keys->is_array ()) {
+		    break;
+		}
+
+		std::vector<Keyframe> frames;
+		for (const auto& key : *keys) {
+		    if (!key.is_object () || !key.contains ("frame") || !key.contains ("value") || !key["value"].is_number ()) {
+			continue;
+		    }
+		    const auto handleOn = [&key] (const char* name) {
+			const auto h = key.find (name);
+			return h != key.end () && h->is_object () && h->value ("enabled", false);
+		    };
+		    frames.push_back ({
+			.frame = key["frame"].get<float> (),
+			.value = key["value"].get<float> (),
+			.eased = handleOn ("back") || handleOn ("front"),
+		    });
+		}
+		std::sort (frames.begin (), frames.end (), [] (const Keyframe& a, const Keyframe& b) { return a.frame < b.frame; });
+		animation->channels.push_back (std::move (frames));
+	    }
+
+	    if (!animation->channels.empty () && !animation->channels.front ().empty ()) {
+		value->setAnimation (std::move (animation));
+	    }
+	}
     }
 
     if (scriptSource.has_value ()) {

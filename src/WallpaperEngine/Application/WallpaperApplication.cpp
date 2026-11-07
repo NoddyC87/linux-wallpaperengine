@@ -1,3 +1,4 @@
+#include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 #include "WallpaperApplication.h"
 
 #include "Steam/FileSystem/FileSystem.h"
@@ -905,6 +906,8 @@ void WallpaperApplication::render () {
 	g_TimeLast = g_Time;
 	// calculate the current time value
 	g_Time = m_videoDriver->getRenderTime ();
+	// advance timeline (keyframe) animations before anything renders this frame
+	Data::Model::AnimationRegistry::tick (g_Time);
 	// update audio recorder
 	m_audioDriver->update ();
 	// update the media source
