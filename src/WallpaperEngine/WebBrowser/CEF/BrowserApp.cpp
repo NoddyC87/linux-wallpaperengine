@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <ranges>
+#include <sstream>
 #include <string>
 #include "WallpaperEngine/Logging/Log.h"
 
@@ -33,6 +34,27 @@ void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, C
 #endif
     // No forced --in-process-gpu: on Hyprland it fails with "Failed to make egl current"
     // (tested on Omarchy, PR #687 review).
+    // LWE_CEF_GPU=0 makes Chromium render in software (no WebGL). The GPU is on by default:
+    // most web wallpapers use WebGL/canvas, and Chromium recovers from the "GPU state invalid"
+    // error it logs at start on Intel HD 530 / Hyprland.
+    if (const char* gpu = std::getenv ("LWE_CEF_GPU"); gpu != nullptr && std::string (gpu) == "0") {
+	command_line->AppendSwitch ("--disable-gpu");
+	command_line->AppendSwitch ("--disable-gpu-compositing");
+	command_line->AppendSwitch ("--disable-software-rasterizer");
+    }
+    // LWE_CEF_FLAGS="--switch[=value] ..." appends Chromium switches (for diagnosing GPU setups)
+    if (const char* extra = std::getenv ("LWE_CEF_FLAGS"); extra != nullptr) {
+	std::istringstream flags (extra);
+	std::string flag;
+	while (flags >> flag) {
+	    const auto eq = flag.find ('=');
+	    if (eq == std::string::npos) {
+		command_line->AppendSwitch (flag);
+	    } else {
+		command_line->AppendSwitchWithValue (flag.substr (0, eq), flag.substr (eq + 1));
+	    }
+	}
+    }
     command_line->AppendSwitch ("--disable-gpu-shader-disk-cache");
     command_line->AppendSwitch ("--disable-site-isolation-trials");
     command_line->AppendSwitch ("--disable-web-security");

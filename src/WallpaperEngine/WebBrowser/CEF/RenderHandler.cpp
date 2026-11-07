@@ -1,4 +1,6 @@
 #include "RenderHandler.h"
+#include "WallpaperEngine/Logging/Log.h"
+#include <cstdlib>
 
 using namespace WallpaperEngine::WebBrowser::CEF;
 
@@ -14,6 +16,15 @@ void RenderHandler::OnPaint (
     CefRefPtr<CefBrowser> browser, PaintElementType type, const RectList& dirtyRects, const void* buffer,
     const int width, const int height
 ) {
+    if (std::getenv ("LWE_DEBUG_WEB") != nullptr) {
+	static int paints = 0;
+	if (paints++ < 5) {
+	    const auto* px = static_cast<const unsigned char*> (buffer);
+	    unsigned long sum = 0;
+	    for (int i = 0; i < width * height * 4; i += 4 * 97) sum += px[i] + px[i + 1] + px[i + 2] + px[i + 3];
+	    sLog.out ("OnPaint ", paints, ": ", width, "x", height, " type=", static_cast<int> (type), " texture=", this->texture (), " sample-sum=", sum);
+	}
+    }
     glActiveTexture (GL_TEXTURE0);
     glBindTexture (GL_TEXTURE_2D, this->texture ());
     glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA_EXT, GL_UNSIGNED_BYTE, buffer);

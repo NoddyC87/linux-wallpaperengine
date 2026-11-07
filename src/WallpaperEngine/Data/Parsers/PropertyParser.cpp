@@ -114,6 +114,16 @@ PropertySharedPtr PropertyParser::parseBoolean (const JSON& it, const std::strin
 }
 
 PropertySharedPtr PropertyParser::parseSlider (const JSON& it, const std::string& name) {
+    // Some projects store the value as a string ("150"); read it as the number it is.
+    JSON value = it.require ("value", "Property must have a value");
+    if (value.is_string ()) {
+	try {
+	    value = std::stof (value.get<std::string> ());
+	} catch (const std::exception&) {
+	    value = it.optional ("min", 0.0f);
+	}
+    }
+
     return std::make_shared<PropertySlider> (
 	PropertyData {
 	    .name = name,
@@ -124,7 +134,7 @@ PropertySharedPtr PropertyParser::parseSlider (const JSON& it, const std::string
 	    .max = it.optional ("max", 0.0f),
 	    .step = it.optional ("step", 0.0f),
 	},
-	it.require ("value", "Property must have a value")
+	value
     );
 }
 
