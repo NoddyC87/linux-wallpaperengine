@@ -120,6 +120,21 @@ CImage::ResolvedTransform CImage::localTransform (const Object& object) {
     } else if (object.is<Text> ()) {
 	const auto* text = object.as<Text> ();
 	scale = text->scale->value->getVec3 ();
+	// A text box's "anchor" point sits at the origin; its frame (and children) are centred on
+	// the box. Shift to the box centre (y up).
+	if (text->size.x > 0.0f && text->size.y > 0.0f) {
+	    const glm::vec2 box = text->size * glm::vec2 (scale);
+	    if (text->anchor.find ("left") != std::string::npos) {
+		origin.x += box.x * 0.5f;
+	    } else if (text->anchor.find ("right") != std::string::npos) {
+		origin.x -= box.x * 0.5f;
+	    }
+	    if (text->anchor.rfind ("top", 0) == 0) {
+		origin.y -= box.y * 0.5f;
+	    } else if (text->anchor.rfind ("bottom", 0) == 0) {
+		origin.y += box.y * 0.5f;
+	    }
+	}
     } else {
 	scale = object.groupScale->value->getVec3 ();
 	angle = object.groupAngles->value->getVec3 ().z;
@@ -129,6 +144,10 @@ CImage::ResolvedTransform CImage::localTransform (const Object& object) {
 }
 
 CImage::ResolvedTransform CImage::resolveTransform (const Object& object) const {
+    return resolveTransform (this->getScene (), object);
+}
+
+CImage::ResolvedTransform CImage::resolveTransform (const Wallpapers::CScene& scene, const Object& object) {
     constexpr int kMaxParentDepth = 32;
 
     // Walk up the parent chain leaf-first, bounded by kMaxParentDepth to guard
@@ -143,7 +162,7 @@ CImage::ResolvedTransform CImage::resolveTransform (const Object& object) const 
 	    sLog.error ("Parent transform chain is too deep; possible cycle at object id=", current->id);
 	    break;
 	}
-	const auto* parentObject = this->getScene ().getObject (current->parent.value ());
+	const auto* parentObject = scene.getObject (current->parent.value ());
 	if (parentObject == nullptr) {
 	    break;
 	}

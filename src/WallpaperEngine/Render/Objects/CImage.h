@@ -62,12 +62,18 @@ protected:
 
     void updateScreenSpacePosition ();
 
+public:
     struct ResolvedTransform {
 	glm::vec3 origin;
 	glm::vec3 scale;
 	float angle;
     };
 
+    /** World transform of any scene object: its own origin/scale/angle folded onto its parents'. */
+    [[nodiscard]] static ResolvedTransform
+    resolveTransform (const Wallpapers::CScene& scene, const WallpaperEngine::Data::Model::Object& object);
+
+protected:
     [[nodiscard]] ResolvedTransform resolveTransform (const WallpaperEngine::Data::Model::Object& object) const;
 
     /**

@@ -613,6 +613,8 @@ struct TextData {
     /** Padding inside the bounding box (x, y). WE writes this either as a "x y" string or as a
      *  bare scalar meaning both axes; JsonExtensions::get<vec> accepts both forms. */
     glm::vec2 padding;
+    /** Which point of the bounding box sits at the origin ("center", "topright", "left", ...) */
+    std::string anchor;
     // TODO: PARSE LIMITS TOO!
 };
 

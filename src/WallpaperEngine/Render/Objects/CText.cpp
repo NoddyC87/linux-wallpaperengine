@@ -1,4 +1,5 @@
 #include "CText.h"
+#include "CImage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -255,7 +256,8 @@ unsigned int CText::computeEffectivePixelSize (float requested) const {
     // The scale is rounded up to a power of two: the texture is at most twice
     // the on-screen size, and an animated scale only re-rasterizes when it
     // crosses one. Scales of 1 and above rasterize at the requested size.
-    const glm::vec3 scale = m_text.scale->value->getVec3 ();
+    // Include the parents' scale: that is the size the text ends up at.
+    const glm::vec3 scale = CImage::resolveTransform (this->getScene (), m_text).scale;
     const float avgScale = (std::abs (scale.x) + std::abs (scale.y)) * 0.5f;
     float factor = 1.0f;
     if (avgScale > 0.0f && avgScale < 1.0f) {
@@ -552,8 +554,33 @@ void CText::render () {
 
     const glm::vec4 color = m_text.color->value->getVec4 ();
     const float alpha = m_text.alpha->value->getFloat ();
-    const glm::vec3 scale = m_text.scale->value->getVec3 ();
-    const glm::vec3 origin = m_text.origin->value->getVec3 ();
+    // Text inside groups (clocks are usually a group of text layers) is positioned relative to
+    // its parents: fold in the parent chain like images do.
+    const auto transform = CImage::resolveTransform (this->getScene (), m_text);
+    const glm::vec3 scale = transform.scale;
+    glm::vec3 origin = transform.origin;
+
+    // Bounding-box layout (y up): the "anchor" point of the box sits at the origin, and the text
+    // is aligned inside the box (horizontalalign / verticalalign) with "padding". Without a box
+    // the text stays centred on the origin.
+    if (m_text.size.x > 0.0f && m_text.size.y > 0.0f) {
+	const glm::vec2 box = m_text.size * glm::vec2 (scale);
+	const glm::vec2 pad = m_text.padding * glm::vec2 (scale);
+	const glm::vec2 txt = m_quadSize * glm::vec2 (scale);
+	// (the anchor shift to the box centre is part of resolveTransform, so children inherit it)
+	glm::vec2 offset (0.0f);
+
+	if (m_text.alignment == "left") {
+	    offset.x += -box.x * 0.5f + pad.x + txt.x * 0.5f;
+	} else if (m_text.alignment == "right") {
+	    offset.x += box.x * 0.5f - pad.x - txt.x * 0.5f;
+	}
+	// verticalalign isn't applied: compared with Workshop previews, Wallpaper Engine keeps a
+	// bottom-aligned clock (Audi F1, 3651484075) near its origin rather than at the box bottom.
+
+	origin.x += offset.x;
+	origin.y += offset.y;
+    }
 
     // Text origins use the same scene coordinates as images and particles: y is
     // measured up from the bottom of the scene. Place the quad the way CImage
@@ -568,6 +595,9 @@ void CText::render () {
     };
 
     glm::mat4 model = glm::translate (glm::mat4 (1.0f), gl_origin);
+    if (transform.angle != 0.0f) {
+	model = glm::rotate (model, transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
+    }
     model = glm::scale (model, scale);
 
     const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;
