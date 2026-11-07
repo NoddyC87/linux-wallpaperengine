@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <csignal>
 #include <iostream>
 
@@ -72,7 +73,9 @@ int main (int argc, char* argv[]) {
 		CefRefPtr<CefApp> subprocessApp = new EarlyCefSubprocessApp ();
 		const int exit_code = CefExecuteProcess (main_args, subprocessApp, nullptr);
 		if (exit_code >= 0) {
-		    return exit_code;
+		    // Chromium changes the stack guard after fork; returning through main's frame
+		    // then trips __stack_chk_fail in zygote children. Exit without unwinding main.
+		    std::exit (exit_code);
 		}
 	    }
 	}

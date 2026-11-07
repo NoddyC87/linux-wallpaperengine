@@ -31,10 +31,8 @@ void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, C
     command_line->AppendSwitch ("--no-sandbox");
     command_line->AppendSwitch ("--disable-gpu-sandbox");
 #endif
-    // Avoid a separate GPU process: it often fails under Wayland/Wayland-adjacent
-    // compositors with windowless rendering (error_code=1002, "GPU process isn't
-    // usable"), which leaves web wallpapers black.
-    command_line->AppendSwitch ("--in-process-gpu");
+    // No forced --in-process-gpu: on Hyprland it fails with "Failed to make egl current"
+    // (tested on Omarchy, PR #687 review).
     command_line->AppendSwitch ("--disable-gpu-shader-disk-cache");
     command_line->AppendSwitch ("--disable-site-isolation-trials");
     command_line->AppendSwitch ("--disable-web-security");
