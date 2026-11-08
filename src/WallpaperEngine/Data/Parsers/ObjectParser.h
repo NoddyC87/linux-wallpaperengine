@@ -22,6 +22,8 @@ private:
     static SoundUniquePtr parseSound (const JSON& it, ObjectData base);
     static ImageUniquePtr
     parseImage (const JSON& it, const Project& project, ObjectData base, const std::string& image);
+    static ImageUniquePtr parseImage (const JSON& it, const Project& project, ObjectData base, ModelUniquePtr model);
+    static ObjectData parseBaseData (const JSON& it, const Project& project);
     static ParticleUniquePtr parseParticle (const JSON& it, const Project& project, ObjectData base);
     static TextUniquePtr parseText (const JSON& it, const Project& project, ObjectData base);
     static std::vector<ImageEffectUniquePtr> parseEffects (const JSON& it, const Project& project);

@@ -615,6 +615,14 @@ struct TextData {
     glm::vec2 padding;
     /** Which point of the bounding box sits at the origin ("center", "topright", "left", ...) */
     std::string anchor;
+    /**
+     * Text with effects draws its glyphs into its own render target (named targetName, targetSize
+     * pixels) and is composited by this image layer, which runs the text's effect chain
+     * (Wallpaper Engine renders text layers through effects the same way). Null without effects.
+     */
+    std::unique_ptr<class Image> effectLayer;
+    std::string targetName;
+    glm::ivec2 targetSize = { 0, 0 };
     // TODO: PARSE LIMITS TOO!
 };
 

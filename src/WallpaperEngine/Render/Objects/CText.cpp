@@ -146,6 +146,36 @@ void CText::setup () {
     }
 
     m_valid = m_texture != 0 && m_program != 0 && m_vao != 0;
+
+    if (m_valid) {
+	this->ensureEffectLayer ();
+    }
+}
+
+void CText::ensureEffectLayer () {
+    if (m_text.effectLayer == nullptr) {
+	return;
+    }
+    // Wallpaper Engine sizes the layer rect from the glyph bounds plus padding on both sides
+    // (padding clamped to 512), not from the editor's "size" box (Research/NOTES.md, text layer
+    // rect). Grow only, so a clock or day name changing length doesn't rebuild every frame.
+    const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
+    const glm::ivec2 needed = glm::max (glm::ivec2 (glm::ceil (m_quadSize + 2.0f * pad)), glm::ivec2 (4));
+    if (m_effectLayer != nullptr && needed.x <= m_targetSize.x && needed.y <= m_targetSize.y) {
+	return;
+    }
+    m_targetSize = glm::max (m_targetSize, needed);
+
+    auto& layer = *m_text.effectLayer;
+    layer.size = glm::vec2 (m_targetSize);
+    layer.model->width = m_targetSize.x;
+    layer.model->height = m_targetSize.y;
+
+    const glm::vec2 size (m_targetSize);
+    m_target
+	= this->getScene ().create (m_text.targetName, TextureFormat_ARGB8888, TextureFlags_NoFlags, 1, size, size);
+    m_effectLayer = std::make_unique<CImage> (this->getScene (), layer);
+    m_effectLayer->setup ();
 }
 
 bool CText::initFreeType () {
@@ -554,6 +584,15 @@ void CText::render () {
 
     const glm::vec4 color = m_text.color->value->getVec4 ();
     const float alpha = m_text.alpha->value->getFloat ();
+
+    if (m_effectLayer != nullptr && m_target != nullptr) {
+	this->ensureEffectLayer ();
+	this->renderIntoTarget (color, alpha);
+#if !NDEBUG
+	glPopDebugGroup ();
+#endif /* DEBUG */
+	return;
+    }
     // Text inside groups (clocks are usually a group of text layers) is positioned relative to
     // its parents: fold in the parent chain like images do.
     const auto transform = CImage::resolveTransform (this->getScene (), m_text);
@@ -630,3 +669,58 @@ void CText::render () {
 }
 
 bool CText::isOwnVisible () const { return m_text.visible->value->getBool (); }
+
+void CText::renderIntoTarget (const glm::vec4& color, float alpha) {
+    const glm::vec2 size (m_targetSize);
+    const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
+
+    GLint previousFramebuffer = 0;
+    GLint previousViewport[4] = { 0, 0, 0, 0 };
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previousFramebuffer);
+    glGetIntegerv (GL_VIEWPORT, previousViewport);
+
+    glBindFramebuffer (GL_FRAMEBUFFER, m_target->getFramebuffer ());
+    // image layers leave alpha writes off after their final pass; the target needs alpha
+    glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDisable (GL_DEPTH_TEST);
+    glViewport (0, 0, static_cast<GLsizei> (size.x), static_cast<GLsizei> (size.y));
+    glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
+    glClear (GL_COLOR_BUFFER_BIT);
+
+    // Place the glyphs inside the layer box by their alignment and padding (local -y is up on
+    // screen for the glyph quad).
+    glm::vec2 at (0.0f);
+    if (m_text.alignment == "left") {
+	at.x = -size.x * 0.5f + pad.x + m_quadSize.x * 0.5f;
+    } else if (m_text.alignment == "right") {
+	at.x = size.x * 0.5f - pad.x - m_quadSize.x * 0.5f;
+    }
+    if (m_text.verticalalign == "top") {
+	at.y = -(size.y * 0.5f - pad.y - m_quadSize.y * 0.5f);
+    } else if (m_text.verticalalign == "bottom") {
+	at.y = size.y * 0.5f - pad.y - m_quadSize.y * 0.5f;
+    }
+
+    const glm::mat4 projection = glm::ortho (-size.x * 0.5f, size.x * 0.5f, -size.y * 0.5f, size.y * 0.5f);
+    const glm::mat4 mvp = projection * glm::translate (glm::mat4 (1.0f), glm::vec3 (at, 0.0f));
+
+    glEnable (GL_BLEND);
+    // keep a straight alpha in the target so the layer composites like an image
+    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glUseProgram (m_program);
+    glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
+    glUniform4f (m_uColor, color.r, color.g, color.b, color.a);
+    glActiveTexture (GL_TEXTURE0);
+    glBindTexture (GL_TEXTURE_2D, m_texture);
+    glUniform1i (m_uTexture, 0);
+    glBindVertexArray (m_vao);
+    glDrawArrays (GL_TRIANGLES, 0, 6);
+    glBindVertexArray (0);
+
+    glBindFramebuffer (GL_FRAMEBUFFER, static_cast<GLuint> (previousFramebuffer));
+    glViewport (previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);
+
+    // the layer's own alpha is applied by the effect layer (its "alpha" binding)
+    (void)alpha;
+    m_effectLayer->render ();
+}

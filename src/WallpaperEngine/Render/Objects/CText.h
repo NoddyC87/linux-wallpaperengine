@@ -99,5 +99,13 @@ private:
     glm::vec2 m_quadOffset = { 0.0f, 0.0f };
 
     bool m_valid = false;
+
+    // Text with effects: glyphs go into this render target, then the effect layer (an image
+    // layer built by the parser) runs the effect chain and composites it into the scene.
+    std::shared_ptr<const CFBO> m_target;
+    std::unique_ptr<class CImage> m_effectLayer;
+    glm::ivec2 m_targetSize = { 0, 0 };
+    void ensureEffectLayer ();
+    void renderIntoTarget (const glm::vec4& color, float alpha);
 };
 } // namespace WallpaperEngine::Render::Objects

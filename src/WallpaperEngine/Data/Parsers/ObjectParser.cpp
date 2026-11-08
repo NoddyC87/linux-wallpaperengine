@@ -45,22 +45,7 @@ bool isDirectDrawQuad (const WallpaperEngine::Data::JSON::JSON& it) {
 }
 } // namespace
 
-ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
-    const auto imageIt = it.find ("image");
-    const auto soundIt = it.find ("sound");
-    const auto particleIt = it.find ("particle");
-    const auto textIt = it.find ("text");
-    const auto lightIt = it.find ("light");
-    // use shape to refer to VolumeLight
-    const auto shapeIt = it.find ("shape");
-    // Only an inline definition or a file path is a particle system; other objects (text
-    // objects, for example) can carry a placeholder like "particle": "None".
-    const bool hasParticle = particleIt != it.end ()
-	&& (particleIt->is_object ()
-	    || (particleIt->is_string () && !particleIt->get<std::string> ().empty ()
-		&& particleIt->get<std::string> () != "None"));
-
-    // Parse base object data
+ObjectData ObjectParser::parseBaseData (const JSON& it, const Project& project) {
     // Some particle objects have numeric 'name' fields, so handle type mismatches gracefully
     ObjectData basedata;
     try {
@@ -98,6 +83,26 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    .groupVisible = it.user ("visible", project.properties, true),
 	};
     }
+
+    return basedata;
+}
+
+ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
+    const auto imageIt = it.find ("image");
+    const auto soundIt = it.find ("sound");
+    const auto particleIt = it.find ("particle");
+    const auto textIt = it.find ("text");
+    const auto lightIt = it.find ("light");
+    // use shape to refer to VolumeLight
+    const auto shapeIt = it.find ("shape");
+    // Only an inline definition or a file path is a particle system; other objects (text
+    // objects, for example) can carry a placeholder like "particle": "None".
+    const bool hasParticle = particleIt != it.end ()
+	&& (particleIt->is_object ()
+	    || (particleIt->is_string () && !particleIt->get<std::string> ().empty ()
+		&& particleIt->get<std::string> () != "None"));
+
+    ObjectData basedata = parseBaseData (it, project);
 
     if (imageIt != it.end () && imageIt->is_string ()) {
 	return parseImage (it, project, std::move (basedata), *imageIt);
@@ -171,7 +176,7 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, ObjectData base) {
 }
 
 TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, ObjectData base) {
-    return std::make_unique<Text> (
+    auto text = std::make_unique<Text> (
 	std::move (base),
 	TextData {
 	    .text = it.user ("text", project.properties),
@@ -188,10 +193,71 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	    .anchor = it.optional ("anchor", std::string ("center")),
 	}
     );
+
+    const auto effects = it.find ("effects");
+    if (effects == it.end () || !effects->is_array () || effects->empty ()) {
+	return text;
+    }
+
+    // Wallpaper Engine draws a text layer with effects into its own render target and runs the
+    // effect chain on it (Research/NOTES.md, "Effect chain renderer" and "Perspective effect
+    // shader"). Do the same with an image layer built from this object's JSON (same origin, scale,
+    // angles, parent, visibility and effects) whose texture is the text's render target.
+    const int padX = static_cast<int> (std::min (text->padding.x, 512.0f));
+    const int padY = static_cast<int> (std::min (text->padding.y, 512.0f));
+    glm::ivec2 size = glm::ivec2 (text->size);
+    if (size.x <= 0 || size.y <= 0) {
+	// no authored box: a generous single-line estimate from the point size (4 px per point)
+	const float points = text->pointSize->value->getFloat ();
+	size = glm::ivec2 (static_cast<int> (points * 4.0f * 12.0f), static_cast<int> (points * 4.0f * 1.6f));
+    }
+    size = glm::max (size + glm::ivec2 (2 * padX, 2 * padY), glm::ivec2 (4));
+    text->targetSize = size;
+    text->targetName = "_rt_textLayer_" + std::to_string (text->id);
+
+    JSON layer = it;
+    for (const char* key : { "text", "font", "pointsize", "padding", "color", "brightness", "anchor", "horizontalalign",
+			     "verticalalign" }) {
+	layer.erase (key);
+    }
+    layer["size"] = std::to_string (size.x) + " " + std::to_string (size.y);
+    // the layer quad is pivoted on the origin the same way the text is
+    layer["alignment"] = text->verticalalign + " " + text->alignment;
+
+    const JSON material = { { "passes",
+			      JSON::array (
+				  { { { "shader", "genericimage2" },
+				      { "blending", "translucent" },
+				      { "cullmode", "nocull" },
+				      { "depthtest", "disabled" },
+				      { "depthwrite", "disabled" },
+				      { "textures", JSON::array ({ text->targetName }) } } }
+			      ) } };
+    auto model = std::make_unique<ModelStruct> (ModelStruct {
+	.filename = "textlayer_" + std::to_string (text->id),
+	.material
+	= MaterialParser::parse (material, "materials/textlayer_" + std::to_string (text->id) + ".json", project),
+	.solidlayer = false,
+	.fullscreen = false,
+	.passthrough = false,
+	.autosize = false,
+	.nopadding = false,
+	.width = size.x,
+	.height = size.y,
+	.puppet = std::nullopt,
+    });
+
+    text->effectLayer = parseImage (layer, project, parseBaseData (layer, project), std::move (model));
+    return text;
 }
 
 ImageUniquePtr
 ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData base, const std::string& image) {
+    return parseImage (it, project, std::move (base), ModelParser::load (project, image));
+}
+
+ImageUniquePtr
+ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData base, ModelUniquePtr model) {
     const auto& properties = project.properties;
     const auto& effects = it.optional ("effects");
     const auto& animationLayers = it.optional ("animationlayers");
@@ -209,7 +275,7 @@ ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData bas
 	    .parallaxDepth = it.user ("parallaxDepth", properties, glm::vec2 (0.0f)),
 	    .colorBlendMode = it.user ("colorBlendMode", properties, 0),
 	    .brightness = it.user ("brightness", properties, 1.0f),
-	    .model = ModelParser::load (project, image),
+	    .model = std::move (model),
 	    .effects = effects.has_value () ? parseEffects (*effects, project) : std::vector<ImageEffectUniquePtr> {},
 	    .animationLayers = animationLayers.has_value () ? parseAnimationLayers (*animationLayers, project)
 							    : std::vector<ImageAnimationLayerUniquePtr> {},
