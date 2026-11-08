@@ -1121,9 +1121,15 @@ void WallpaperApplication::cleanup () {
     SDL_Quit ();
 }
 
+volatile std::sig_atomic_t WallpaperEngine::Application::g_pendingStopSignal = 0;
+
 void WallpaperApplication::show () {
     setup ();
     while (this->m_context.state.general.keepRunning) {
+	if (const int sig = g_pendingStopSignal; sig != 0) {
+	    this->signal (sig);
+	    break;
+	}
 	render ();
     }
     cleanup ();

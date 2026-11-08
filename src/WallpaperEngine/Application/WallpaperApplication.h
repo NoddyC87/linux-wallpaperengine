@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <csignal>
 #include <random>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
@@ -24,6 +25,8 @@
 #include <set>
 
 namespace WallpaperEngine::Application {
+/** Set by the process's signal handler (SIGINT/SIGTERM); the main loop stops when it is non-zero */
+extern volatile std::sig_atomic_t g_pendingStopSignal;
 
 using namespace WallpaperEngine::Assets;
 using namespace WallpaperEngine::Data::Model;

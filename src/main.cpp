@@ -1,5 +1,5 @@
-#include <cstdlib>
 #include <csignal>
+#include <cstdlib>
 #include <iostream>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
@@ -10,13 +10,11 @@
 
 WallpaperEngine::Application::WallpaperApplication* app;
 
-void signalhandler (const int sig) {
-    if (app == nullptr) {
-	return;
-    }
-
-    app->signal (sig);
-}
+// Only async-signal-safe work here: the handler used to log and stop the app directly, and when
+// the signal arrived while the main thread held the logger's (or malloc's) lock it waited on
+// itself forever, so the renderer never exited and a front end could not switch wallpapers.
+// The main loop picks the flag up instead (WallpaperApplication::show).
+void signalhandler (const int sig) { WallpaperEngine::Application::g_pendingStopSignal = sig; }
 
 void initLogging () {
     sLog.addOutput (new std::ostream (std::cout.rdbuf ()));
@@ -41,14 +39,12 @@ public:
 	std::size_t start = 0;
 	while (start < schemes.size ()) {
 	    const std::size_t comma = schemes.find (',', start);
-	    const std::string id = schemes.substr (
-		start, comma == std::string::npos ? std::string::npos : comma - start
-	    );
+	    const std::string id
+		= schemes.substr (start, comma == std::string::npos ? std::string::npos : comma - start);
 	    if (!id.empty ()) {
 		// Keep flags in sync with SubprocessApp::OnRegisterCustomSchemes.
 		registrar->AddCustomScheme (
-		    "wp" + id,
-		    CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE | CEF_SCHEME_OPTION_FETCH_ENABLED
+		    "wp" + id, CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE | CEF_SCHEME_OPTION_FETCH_ENABLED
 		);
 	    }
 	    if (comma == std::string::npos) {
@@ -116,7 +112,6 @@ int main (int argc, char* argv[]) {
 	// attach signals to gracefully stop
 	std::signal (SIGINT, signalhandler);
 	std::signal (SIGTERM, signalhandler);
-	std::signal (SIGKILL, signalhandler);
 
 	// show the wallpaper application
 	app->show ();
@@ -124,7 +119,6 @@ int main (int argc, char* argv[]) {
 	// remove signal handlers before destroying app
 	std::signal (SIGINT, SIG_DFL);
 	std::signal (SIGTERM, SIG_DFL);
-	std::signal (SIGKILL, SIG_DFL);
 
 	delete app;
 
