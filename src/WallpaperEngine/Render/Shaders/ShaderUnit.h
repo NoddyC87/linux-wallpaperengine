@@ -104,6 +104,19 @@ private:
      * Adjusts fragment shaders that use wide texture coordinates as vec2 values in Wallpaper Engine effects.
      */
     [[nodiscard]] std::string applyFragmentTexCoordCompatibility (std::string source) const;
+    /**
+     * A fragment shader may declare a varying narrower than the vertex shader writes it (vertex
+     * vec4 v_TexCoord, fragment vec2): HLSL truncates silently, but glslang's linker widens the
+     * fragment input without fixing its uses. Declare it as wide as the vertex output and read the
+     * original components with a swizzle.
+     */
+    [[nodiscard]] std::string applyNarrowFragmentVaryingCompatibility (std::string source) const;
+    /**
+     * Cap varying arrays to what the GPU can pass between stages. Some workshop shaders declare far
+     * more than they use (the audio oscilloscope declares 60 vec4 and reads 15); Windows drivers
+     * drop the unused tail, OpenGL refuses to link with "insufficient contiguous locations".
+     */
+    [[nodiscard]] static std::string applyVaryingArrayLimit (std::string source);
 
     /**
      * Parses a COMBO value to add the proper define to the code

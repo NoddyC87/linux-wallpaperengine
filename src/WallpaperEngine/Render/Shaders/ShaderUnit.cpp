@@ -15,6 +15,7 @@
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector2.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector3.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableVector4.h"
+#include <GL/glew.h>
 
 #include "WallpaperEngine/Data/Builders/VectorBuilder.h"
 #include "WallpaperEngine/FileSystem/Container.h"
@@ -414,6 +415,65 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
     return source;
 }
 
+std::string ShaderUnit::applyNarrowFragmentVaryingCompatibility (std::string source) const {
+    if (this->m_type != GLSLContext::UnitType_Fragment || this->m_link == nullptr) {
+	return source;
+    }
+
+    static const std::regex vertexWideVarying (R"(\bvarying\s+vec([34])\s+([A-Za-z_][A-Za-z0-9_]*)\s*;)");
+    const std::string& vertex = this->m_link->m_preprocessed;
+
+    for (auto it = std::sregex_iterator (vertex.begin (), vertex.end (), vertexWideVarying);
+	 it != std::sregex_iterator (); ++it) {
+	const int wide = std::stoi ((*it)[1].str ());
+	const std::string name = (*it)[2].str ();
+
+	// The sources still hold every #if branch: only act when the vertex shader never declares
+	// this varying any narrower and the fragment shader never declares it this wide, so a
+	// shader with per-combo declarations is left alone.
+	if (std::regex_search (vertex, std::regex ("\\bvarying\\s+(vec2|float)\\s+" + name + "\\s*;"))
+	    || std::regex_search (
+		source, std::regex ("\\bvarying\\s+vec" + std::to_string (wide) + "\\s+" + name + "\\s*;")
+	    )) {
+	    continue;
+	}
+
+	for (int narrow = 2; narrow < wide; narrow++) {
+	    const std::regex declaration ("\\bvarying\\s+vec" + std::to_string (narrow) + "\\s+" + name + "\\s*;");
+	    if (!std::regex_search (source, declaration)) {
+		continue;
+	    }
+
+	    const std::string swizzle = narrow == 2 ? ".xy" : ".xyz";
+	    // bare uses become name.xy; uses that already pick components are fine as they are
+	    source = std::regex_replace (
+		source, declaration, "varying vec" + std::to_string (wide) + " " + name + "__WIDE;"
+	    );
+	    source
+		= std::regex_replace (source, std::regex ("\\b" + name + "\\b(?!\\s*\\.)(?!__WIDE)"), name + swizzle);
+	    source = std::regex_replace (source, std::regex ("\\b" + name + "__WIDE\\b"), name);
+	    sLog.out ("Widened fragment varying ", name, " to vec", wide, " in ", this->m_file);
+	    break;
+	}
+    }
+
+    return source;
+}
+
+std::string ShaderUnit::applyVaryingArrayLimit (std::string source) {
+    static int cap = -1;
+    if (cap < 0) {
+	GLint components = 0;
+	glGetIntegerv (GL_MAX_VERTEX_OUTPUT_COMPONENTS, &components);
+	// leave room for the shader's other varyings
+	cap = std::max (8, (components > 0 ? components / 4 : 32) - 8);
+    }
+
+    static const std::regex arrayVarying (R"(\bvarying\s+(\w+)\s+(\w+)\s*\[\s*([^\]\n]+?)\s*\]\s*;)");
+    const std::string limit = std::to_string (cap);
+    return std::regex_replace (source, arrayVarying, "varying $1 $2[(($3) < " + limit + " ? ($3) : " + limit + ")];");
+}
+
 std::string ShaderUnit::applyFragmentTexCoordCompatibility (std::string source) const {
     if (this->m_type != GLSLContext::UnitType_Fragment) {
 	return source;
@@ -713,9 +773,20 @@ const std::string& ShaderUnit::compile () {
 	}
     }
 
+    // Shaders that pack audio bands into a varying array (the workshop audio oscilloscope) crash
+    // Mesa's shader compiler at 64 bands (a 60-step loop indexing a 15 x vec4 varying array); 32
+    // bands compile. Both stages get the same cap so their varyings still match.
+    static const std::regex varyingArray (R"(\bvarying\s+\w+\s+\w+\s*\[)");
+    if (std::regex_search (this->m_preprocessed, varyingArray)
+	|| (this->m_link != nullptr && std::regex_search (this->m_link->m_preprocessed, varyingArray))) {
+	this->m_final
+	    += "#if defined(RESOLUTION) && RESOLUTION > 32\n#undef RESOLUTION\n#define RESOLUTION 32\n#endif\n";
+    }
+
     // this should be the rest of the shader
-    this->m_final
-	+= this->applyFragmentTexCoordCompatibility (this->applyLinkedVaryingCompatibility (this->m_preprocessed));
+    this->m_final += applyVaryingArrayLimit (this->applyNarrowFragmentVaryingCompatibility (
+	this->applyFragmentTexCoordCompatibility (this->applyLinkedVaryingCompatibility (this->m_preprocessed))
+    ));
 
     // the pass itself handles shader compilation, the unit doesn't have enough information for this step
     return this->m_final;
