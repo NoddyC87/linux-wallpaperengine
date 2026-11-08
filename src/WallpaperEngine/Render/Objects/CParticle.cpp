@@ -436,7 +436,14 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 		}
 	    }
 
-	    // TODO: Audio processing (audioProcessingMode, audioProcessingBounds, etc.)
+	    // Audio-driven emitters (audioprocessingmode != 0) emit in step with the music. What each
+	    // mode does is not decoded; scaling the rate by the response is the conservative reading
+	    // (the default bounds 0.8..1.0 make it a gentle pulse that never stops emission).
+	    const float audioScale = this->getScene ().getAudioContext ().getRecorder ().response (
+		emitter.audioProcessingMode, emitter.audioProcessingBounds.x, emitter.audioProcessingBounds.y,
+		static_cast<float> (emitter.audioProcessingExponent), emitter.audioProcessingFrequencyStart,
+		emitter.audioProcessingFrequencyEnd
+	    );
 
 	    // Handle instantaneous emission
 	    uint32_t toEmit = 0;
@@ -447,7 +454,7 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 
 	    // Rate-based emission with optional cap at 1 per frame
 	    if (emitter.rate > 0.0f) {
-		emissionTimer += dt * rate;
+		emissionTimer += dt * rate * audioScale;
 		uint32_t rateEmit = static_cast<uint32_t> (emissionTimer);
 		emissionTimer -= static_cast<float> (rateEmit);
 		// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
@@ -1302,6 +1309,8 @@ OperatorFunc CParticle::createVortexOperator (const VortexOperator& op) {
     DynamicValue* ringPullDistanceValue = op.ringPullDistance->value.get ();
     DynamicValue* ringPullForceValue = op.ringPullForce->value.get ();
     DynamicValue* audioModeValue = op.audioProcessingMode->value.get ();
+    DynamicValue* audioBoundsValue = op.audioProcessingBounds->value.get ();
+    const auto& recorder = this->getScene ().getAudioContext ().getRecorder ();
     DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
 
     // Check if audio processing is enabled
@@ -1314,17 +1323,15 @@ OperatorFunc CParticle::createVortexOperator (const VortexOperator& op) {
 
     return [controlPoint, axisValue, offsetValue, distanceInnerValue, distanceOuterValue, speedInnerValue,
 	    speedOuterValue, centerForceValue, ringRadiusValue, ringWidthValue, ringPullDistanceValue,
-	    ringPullForceValue, audioMode, infiniteAxis, maintainDistance, ringShape, speedOverride] (
+	    ringPullForceValue, audioMode, audioBoundsValue, &recorder, infiniteAxis, maintainDistance, ringShape,
+	    speedOverride] (
 	       std::vector<ParticleInstance>& particles, uint32_t count,
 	       const std::vector<ControlPointData>& controlPoints, float, float dt
 	   ) {
-	// Audio modulation (when implemented, this will sample from audio context)
-	float audioAmplitude = 0.0f; // TODO: Sample from AudioContext when audio processing is implemented
-
-	// If audio mode is enabled but no audio, skip vortex entirely
-	if (audioMode > 0 && audioAmplitude == 0.0f) {
-	    return;
-	}
+	// Audio-driven vortices speed up with the music (the operator's own bounds and band range)
+	const float audioAmplitude = audioMode > 0
+	    ? recorder.response (audioMode, audioBoundsValue->getVec2 ().x, audioBoundsValue->getVec2 ().y, 1.0f, 0, 15)
+	    : 0.0f;
 
 	glm::vec3 axis = axisValue->getVec3 ();
 	glm::vec3 offset = offsetValue->getVec3 ();

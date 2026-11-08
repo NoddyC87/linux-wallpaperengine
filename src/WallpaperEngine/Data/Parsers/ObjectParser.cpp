@@ -723,7 +723,7 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	    .audioProcessingBounds = parseVec2 ("audioprocessingbounds", glm::vec2 (0.8f, 1.0f)),
 	    .audioProcessingExponent = it.optional ("audioprocessingexponent", 2),
 	    .audioProcessingFrequencyStart = it.optional ("audioprocessingfrequencystart", 0),
-	    .audioProcessingFrequencyEnd = it.optional ("audioprocessingfrequencyend", 1),
+	    .audioProcessingFrequencyEnd = it.optional ("audioprocessingfrequencyend", 15),
 	    .audioProcessingMode = it.optional ("audioprocessingmode", 0),
 	    .minPeriodicDelay = it.optional ("minperiodicdelay", 1.0f),
 	    .maxPeriodicDelay = it.optional ("maxperiodicdelay", 2.0f),

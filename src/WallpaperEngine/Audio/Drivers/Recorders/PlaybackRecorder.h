@@ -18,5 +18,35 @@ public:
     float audio32Right[32] = { 0 };
     float audio64Left[64] = { 0 };
     float audio64Right[64] = { 0 };
+
+    /**
+     * Wallpaper Engine's per-object audio response (audioprocessing* keys): the loudest of the
+     * 16-band range [start, end] (both channels), raised to `exponent` and mapped into
+     * [bounds.x, bounds.y]. Mode 0 means "not audio driven" and gives 1.
+     */
+    [[nodiscard]] float
+    response (int mode, float boundsLow, float boundsHigh, float exponent, int start, int end) const {
+	if (mode == 0) {
+	    return 1.0f;
+	}
+	start = start < 0 ? 0 : (start > 15 ? 15 : start);
+	end = end < 0 ? 0 : (end > 15 ? 15 : end);
+	if (end < start) {
+	    const int swap = start;
+	    start = end;
+	    end = swap;
+	}
+	float level = 0.0f;
+	for (int band = start; band <= end; band++) {
+	    const float v = (audio16Left[band] + audio16Right[band]) * 0.5f;
+	    level = v > level ? v : level;
+	}
+	level = level > 1.0f ? 1.0f : level;
+	float shaped = level;
+	for (int i = 1; i < static_cast<int> (exponent); i++) {
+	    shaped *= level;
+	}
+	return boundsLow + (boundsHigh - boundsLow) * shaped;
+    }
 };
 } // namespace WallpaperEngine::Audio::Drivers::Recorders
