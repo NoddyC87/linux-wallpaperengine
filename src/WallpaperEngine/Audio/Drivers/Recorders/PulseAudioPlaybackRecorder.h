@@ -36,6 +36,8 @@ public:
 	/** Source asked for on the command line; empty = the default output's monitor */
 	std::string wantedSource;
 	float gain = 1.0f;
+	/** Rate the stream actually runs at (the device's; set when the stream is ready) */
+	unsigned rate = kSampleRate;
     };
 
     PulseAudioPlaybackRecorder (std::string source = "", float gain = 1.0f, float threshold = 0.0f);
@@ -45,6 +47,9 @@ public:
 
 private:
     void analyse (const std::vector<float>& ring, float* bands64) const;
+    /** FFT bins to bands for the given sample rate */
+    void mapBands (unsigned rate);
+    unsigned m_mappedRate = 0;
 
     pa_mainloop* m_mainloop;
     pa_mainloop_api* m_mainloopApi;

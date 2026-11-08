@@ -20,14 +20,21 @@ namespace {
     constexpr float kSilence = 1.0e-4f;
 } // namespace
 
-void pa_stream_notify_cb (pa_stream* stream, void* /*userdata*/) {
+void pa_stream_notify_cb (pa_stream* stream, void* userdata) {
     switch (pa_stream_get_state (stream)) {
 	case PA_STREAM_FAILED:
 	    sLog.error ("Cannot open stream for capture. Audio processing is disabled");
 	    break;
 	case PA_STREAM_READY:
-	    sLog.debug ("Capture stream ready");
-	    break;
+	    {
+		// FIX_RATE: the stream runs at the device's rate, which the band map must follow
+		const pa_sample_spec* spec = pa_stream_get_sample_spec (stream);
+		if (spec != nullptr && spec->rate > 0) {
+		    static_cast<PulseAudioPlaybackRecorder::PulseAudioData*> (userdata)->rate = spec->rate;
+		}
+		sLog.debug ("Capture stream ready");
+		break;
+	    }
 	default:
 	    break;
     }
@@ -123,8 +130,13 @@ void pa_server_info_cb (pa_context* ctx, const pa_server_info* info, void* userd
     attr.fragsize = bytesPerSec * 10 / 100;
     attr.maxlength = attr.fragsize + bytesPerSec * 750 / 100;
 
-    if (pa_stream_connect_record (recorder->captureStream, monitor_name.c_str (), &attr, PA_STREAM_ADJUST_LATENCY)
-	!= 0) {
+    // FIX_RATE: take the device's rate instead of asking for one, and DONT_INHIBIT_AUTO_SUSPEND
+    // (PipeWire: a passive node): listening must never keep the graph running or pin its rate,
+    // so PipeWire stays free to switch between 44.1 and 48 kHz to match the music being played.
+    const auto flags = static_cast<pa_stream_flags_t> (
+	PA_STREAM_ADJUST_LATENCY | PA_STREAM_FIX_RATE | PA_STREAM_DONT_INHIBIT_AUTO_SUSPEND
+    );
+    if (pa_stream_connect_record (recorder->captureStream, monitor_name.c_str (), &attr, flags) != 0) {
 	sLog.error ("Failed to connect to input for recording");
     }
 }
@@ -182,20 +194,7 @@ PulseAudioPlaybackRecorder::PulseAudioPlaybackRecorder (std::string source, floa
 	m_window[i] = 0.5f - 0.5f * std::cos (2.0f * static_cast<float> (M_PI) * i / (kFftSize - 1));
     }
 
-    // Bins to 64 log-spaced bands. Like Wallpaper Engine a bin may move at most one band past the
-    // previous one, so the bass bands each get their own bin instead of sharing one.
-    const float binHz = static_cast<float> (kSampleRate) / kFftSize;
-    int previous = -1;
-    for (size_t k = 1; k <= kFftSize / 2; k++) {
-	const float hz = k * binHz;
-	if (hz < kLowestHz || hz > kHighestHz) {
-	    continue;
-	}
-	const float x = std::log (hz / kLowestHz) / std::log (kHighestHz / kLowestHz);
-	const int band = std::min ({ static_cast<int> (x * 64.0f), previous + 1, 63 });
-	m_binBand[k] = std::max (band, 0);
-	previous = m_binBand[k];
-    }
+    this->mapBands (kSampleRate);
     for (int band = 0; band < 64; band++) {
 	m_bandGain[band] = kSensitivity * (1.0f + kTilt * band / 63.0f);
     }
@@ -228,6 +227,25 @@ PulseAudioPlaybackRecorder::~PulseAudioPlaybackRecorder () {
     pa_context_disconnect (this->m_context);
     pa_context_unref (this->m_context);
     pa_mainloop_free (this->m_mainloop);
+}
+
+void PulseAudioPlaybackRecorder::mapBands (const unsigned rate) {
+    // Bins to 64 log-spaced bands. Like Wallpaper Engine a bin may move at most one band past the
+    // previous one, so the bass bands each get their own bin instead of sharing one.
+    std::fill (m_binBand.begin (), m_binBand.end (), -1);
+    const float binHz = static_cast<float> (rate) / kFftSize;
+    int previous = -1;
+    for (size_t k = 1; k <= kFftSize / 2; k++) {
+	const float hz = k * binHz;
+	if (hz < kLowestHz || hz > kHighestHz) {
+	    continue;
+	}
+	const float x = std::log (hz / kLowestHz) / std::log (kHighestHz / kLowestHz);
+	const int band = std::min ({ static_cast<int> (x * 64.0f), previous + 1, 63 });
+	m_binBand[k] = std::max (band, 0);
+	previous = m_binBand[k];
+    }
+    m_mappedRate = rate;
 }
 
 void PulseAudioPlaybackRecorder::analyse (const std::vector<float>& ring, float* bands64) const {
@@ -265,6 +283,10 @@ void PulseAudioPlaybackRecorder::update () {
 	? 0.0f
 	: std::chrono::duration<float> (now - m_lastUpdate).count ();
     m_lastUpdate = now;
+
+    if (m_captureData.rate != m_mappedRate) {
+	this->mapBands (m_captureData.rate);
+    }
 
     if (m_captureData.newFrames > 0) {
 	if (m_captureData.peak > m_threshold) {
