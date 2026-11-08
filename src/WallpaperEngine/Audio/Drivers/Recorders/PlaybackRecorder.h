@@ -7,8 +7,16 @@ public:
 
     virtual void update ();
 
-    float audio16[16] = { 0 };
-    float audio32[32] = { 0 };
-    float audio64[64] = { 0 };
+    /**
+     * Audio spectrum as Wallpaper Engine hands it to shaders: 64 log-spaced bands per channel,
+     * with the 32- and 16-band arrays merged from the 64 (each keeps the loudest of its bands).
+     * Values are about 0..1 for loud music and drop to 0 after a second of silence.
+     */
+    float audio16Left[16] = { 0 };
+    float audio16Right[16] = { 0 };
+    float audio32Left[32] = { 0 };
+    float audio32Right[32] = { 0 };
+    float audio64Left[64] = { 0 };
+    float audio64Right[64] = { 0 };
 };
 } // namespace WallpaperEngine::Audio::Drivers::Recorders

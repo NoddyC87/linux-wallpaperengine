@@ -1,18 +1,25 @@
 #include "PulseAudioPlaybackRecorder.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
-#include <glm/common.hpp>
-
-float movetowards (float current, float target, float maxDelta) {
-    if (abs (target - current) <= maxDelta) {
-	return target;
-    }
-
-    return current + glm::sign (target - current) * maxDelta;
-}
 
 namespace WallpaperEngine::Audio::Drivers::Recorders {
+namespace {
+    // Lowest and highest frequencies spread over the 64 bands
+    constexpr float kLowestHz = 20.0f;
+    constexpr float kHighestHz = 12000.0f;
+    // Wallpaper Engine boosts the treble by a tilt factor (its config value is not known): music has
+    // far less energy up there, and without it the right half of a visualiser barely moves
+    constexpr float kTilt = 4.0f;
+    // Scales the FFT amplitude (1.0 = a full-scale sine) to the 0..1 range visualisers expect;
+    // calibrated on music at normal desktop volume
+    constexpr float kSensitivity = 5.0f;
+    // Below this the input counts as silence; after a second of it the spectrum is cleared
+    constexpr float kSilence = 1.0e-4f;
+} // namespace
+
 void pa_stream_notify_cb (pa_stream* stream, void* /*userdata*/) {
     switch (pa_stream_get_state (stream)) {
 	case PA_STREAM_FAILED:
@@ -31,63 +38,31 @@ void pa_stream_read_cb (pa_stream* stream, const size_t /*nbytes*/, void* userda
 
     // Careful when to pa_stream_peek() and pa_stream_drop()!
     // c.f. https://www.freedesktop.org/software/pulseaudio/doxygen/stream_8h.html#ac2838c449cde56e169224d7fe3d00824
-    const uint8_t* data = nullptr;
-    size_t currentSize;
-    if (pa_stream_peek (stream, reinterpret_cast<const void**> (&data), &currentSize) != 0) {
+    const void* data = nullptr;
+    size_t size = 0;
+    if (pa_stream_peek (stream, &data, &size) != 0) {
 	sLog.error ("Failed to peek at stream data...");
 	return;
     }
 
-    if (data == nullptr && currentSize == 0) {
-	// No data in the buffer, ignore.
+    if (data == nullptr && size == 0) {
 	return;
     }
 
-    if (data == nullptr && currentSize > 0) {
-	// Hole in the buffer. We must drop it.
-	if (pa_stream_drop (stream) != 0) {
-	    sLog.error ("Failed to drop a hole while capturing!");
-	    return;
+    // a hole (data == nullptr) is dropped without reading
+    if (data != nullptr) {
+	const auto* samples = static_cast<const float*> (data);
+	const size_t frames = size / (2 * sizeof (float));
+	const size_t ring = PulseAudioPlaybackRecorder::kFftSize;
+	for (size_t i = 0; i < frames; i++) {
+	    const float l = samples[2 * i];
+	    const float r = samples[2 * i + 1];
+	    recorder->left[recorder->writeIndex] = std::isfinite (l) ? l : 0.0f;
+	    recorder->right[recorder->writeIndex] = std::isfinite (r) ? r : 0.0f;
+	    recorder->writeIndex = (recorder->writeIndex + 1) % ring;
+	    recorder->peak = std::max (recorder->peak, std::max (std::fabs (l), std::fabs (r)));
 	}
-    } else if (currentSize > 0 && data) {
-	const size_t dataToCopy = std::min (currentSize, WAVE_BUFFER_SIZE - recorder->currentWritePointer);
-
-	// depending on the amount of data available, we might want to read one or multiple frames
-	const size_t end = recorder->currentWritePointer + dataToCopy;
-
-	// this packet will fill the buffer, perform some extra checks for extra full buffers and get the latest one
-	if (end == WAVE_BUFFER_SIZE) {
-	    if (const size_t numberOfFullBuffers = (currentSize - dataToCopy) / WAVE_BUFFER_SIZE;
-		numberOfFullBuffers > 0) {
-		// calculate the start of the last block (we need the end of the previous block, hence the - 1)
-		const size_t startOfLastBuffer = std::max (
-		    dataToCopy + (numberOfFullBuffers - 1) * WAVE_BUFFER_SIZE, currentSize - WAVE_BUFFER_SIZE
-		);
-		// copy directly into the final buffer
-		memcpy (recorder->audioBuffer, &data[startOfLastBuffer], WAVE_BUFFER_SIZE * sizeof (uint8_t));
-		// copy whatever is left to the read/write buffer
-		recorder->currentWritePointer = currentSize - startOfLastBuffer - WAVE_BUFFER_SIZE;
-		memcpy (
-		    recorder->audioBufferTmp, &data[startOfLastBuffer + WAVE_BUFFER_SIZE],
-		    recorder->currentWritePointer * sizeof (uint8_t)
-		);
-	    } else {
-		// okay, no full extra packets available, copy the rest of the data and flip the buffers
-		memcpy (&recorder->audioBufferTmp[recorder->currentWritePointer], data, dataToCopy * sizeof (uint8_t));
-		uint8_t* tmp = recorder->audioBuffer;
-		recorder->audioBuffer = recorder->audioBufferTmp;
-		recorder->audioBufferTmp = tmp;
-		// reset write pointer
-		recorder->currentWritePointer = 0;
-	    }
-
-	    // signal a new frame is ready
-	    recorder->fullFrameReady = true;
-	} else {
-	    // copy over available data to the tmp buffer and everything should be set
-	    memcpy (&recorder->audioBufferTmp[recorder->currentWritePointer], data, dataToCopy * sizeof (uint8_t));
-	    recorder->currentWritePointer += dataToCopy;
-	}
+	recorder->newFrames += frames;
     }
 
     if (pa_stream_drop (stream) != 0) {
@@ -103,9 +78,9 @@ void pa_server_info_cb (pa_context* ctx, const pa_server_info* info, void* userd
     auto* recorder = static_cast<PulseAudioPlaybackRecorder::PulseAudioData*> (userdata);
 
     pa_sample_spec spec;
-    spec.format = PA_SAMPLE_U8;
-    spec.rate = 44100;
-    spec.channels = 1;
+    spec.format = PA_SAMPLE_FLOAT32LE;
+    spec.rate = PulseAudioPlaybackRecorder::kSampleRate;
+    spec.channels = 2;
 
     std::string monitor_name (info->default_sink_name);
     monitor_name += ".monitor";
@@ -194,11 +169,32 @@ void pa_context_notify_cb (pa_context* ctx, void* userdata) {
 }
 
 PulseAudioPlaybackRecorder::PulseAudioPlaybackRecorder () :
-    m_captureData (
-	{ .kisscfg = kiss_fftr_alloc (WAVE_BUFFER_SIZE, 0, nullptr, nullptr),
-	  .audioBuffer = new uint8_t[WAVE_BUFFER_SIZE],
-	  .audioBufferTmp = new uint8_t[WAVE_BUFFER_SIZE] }
-    ) {
+    m_fft (kiss_fftr_alloc (kFftSize, 0, nullptr, nullptr)), m_window (kFftSize), m_binBand (kFftSize / 2 + 1, -1) {
+    m_debug = std::getenv ("LWE_AUDIO_DEBUG") != nullptr;
+
+    // Hann window
+    for (size_t i = 0; i < kFftSize; i++) {
+	m_window[i] = 0.5f - 0.5f * std::cos (2.0f * static_cast<float> (M_PI) * i / (kFftSize - 1));
+    }
+
+    // Bins to 64 log-spaced bands. Like Wallpaper Engine a bin may move at most one band past the
+    // previous one, so the bass bands each get their own bin instead of sharing one.
+    const float binHz = static_cast<float> (kSampleRate) / kFftSize;
+    int previous = -1;
+    for (size_t k = 1; k <= kFftSize / 2; k++) {
+	const float hz = k * binHz;
+	if (hz < kLowestHz || hz > kHighestHz) {
+	    continue;
+	}
+	const float x = std::log (hz / kLowestHz) / std::log (kHighestHz / kLowestHz);
+	const int band = std::min ({ static_cast<int> (x * 64.0f), previous + 1, 63 });
+	m_binBand[k] = std::max (band, 0);
+	previous = m_binBand[k];
+    }
+    for (int band = 0; band < 64; band++) {
+	m_bandGain[band] = kSensitivity * (1.0f + kTilt * band / 63.0f);
+    }
+
     this->m_mainloop = pa_mainloop_new ();
     this->m_mainloopApi = pa_mainloop_get_api (this->m_mainloop);
     this->m_context = pa_context_new (this->m_mainloopApi, "wallpaperengine-audioprocessing");
@@ -222,65 +218,92 @@ PulseAudioPlaybackRecorder::~PulseAudioPlaybackRecorder () {
 	pa_stream_unref (m_captureData.captureStream);
     }
 
-    delete[] this->m_captureData.audioBufferTmp;
-    delete[] this->m_captureData.audioBuffer;
-    free (this->m_captureData.kisscfg);
+    free (this->m_fft);
 
     pa_context_disconnect (this->m_context);
     pa_context_unref (this->m_context);
     pa_mainloop_free (this->m_mainloop);
 }
 
-void PulseAudioPlaybackRecorder::update () {
-    pa_mainloop_iterate (this->m_mainloop, 0, nullptr);
+void PulseAudioPlaybackRecorder::analyse (const std::vector<float>& ring, float* bands64) const {
+    // oldest sample first, windowed
+    std::vector<float> samples (kFftSize);
+    for (size_t i = 0; i < kFftSize; i++) {
+	samples[i] = ring[(m_captureData.writeIndex + i) % kFftSize] * m_window[i];
+    }
+    std::vector<kiss_fft_cpx> bins (kFftSize / 2 + 1);
+    kiss_fftr (m_fft, samples.data (), bins.data ());
 
-    // interpolate current values to the destination
-    for (int i = 0; i < 64; i++) {
-	this->audio64[i] = movetowards (this->audio64[i], this->m_FFTdestination64[i], 0.3f);
-	if (i >= 32) {
+    // amplitude of each bin, 1.0 for a full-scale sine (a Hann window sums to N/2)
+    const float norm = 2.0f / (kFftSize * 0.5f);
+    std::fill (bands64, bands64 + 64, 0.0f);
+    for (size_t k = 1; k < bins.size (); k++) {
+	const int band = m_binBand[k];
+	if (band < 0) {
 	    continue;
 	}
-	this->audio32[i] = movetowards (this->audio32[i], this->m_FFTdestination32[i], 0.3f);
-	if (i >= 16) {
-	    continue;
-	}
-	this->audio16[i] = movetowards (this->audio16[i], this->m_FFTdestination16[i], 0.3f);
+	const float amplitude = std::sqrt (bins[k].r * bins[k].r + bins[k].i * bins[k].i) * norm;
+	bands64[band] = std::max (bands64[band], amplitude * m_bandGain[band]);
     }
-
-    if (!this->m_captureData.fullFrameReady) {
-	return;
-    }
-
-    this->m_captureData.fullFrameReady = false;
-
-    // convert audio data to deltas so the fft library can properly handle it
-    for (int i = 0; i < WAVE_BUFFER_SIZE; i++) {
-	this->m_audioFFTbuffer[i] = (this->m_captureData.audioBuffer[i] - 128) / 128.0f;
-    }
-
-    // perform full fft pass
-    kiss_fftr (this->m_captureData.kisscfg, this->m_audioFFTbuffer, this->m_FFTinfo);
-
-    // now reduce to the different bands
-    // use just one for loop to produce all 3
     for (int band = 0; band < 64; band++) {
-	int index = band * 2;
-	float f1 = this->m_FFTinfo[index].r;
-	float f2 = this->m_FFTinfo[index].i;
-	f2 = f1 * f1 + f2 * f2; // magnitude
-	f1 = 0.0f;
-
-	if (f2 > 0.0f) {
-	    f1 = 0.35f * log10 (f2);
-	}
-
-	this->m_FFTdestination64[band]
-	    = fmin (1.0f, f1 * static_cast<float> (2.0f - pow (M_E, (1.0f - band / 63.0f) * 1.0f - 0.5f)));
-	this->m_FFTdestination32[band >> 1]
-	    = fmin (1.0f, f1 * static_cast<float> (2.0f - pow (M_E, (1.0f - band / 31.0f) * 1.0f - 0.5f)));
-	this->m_FFTdestination16[band >> 2]
-	    = fmin (1.0f, f1 * static_cast<float> (2.0f - pow (M_E, (1.0f - band / 15.0f) * 1.0f - 0.5f)));
+	bands64[band] = std::min (bands64[band], 1.0f);
     }
 }
 
+void PulseAudioPlaybackRecorder::update () {
+    pa_mainloop_iterate (this->m_mainloop, 0, nullptr);
+
+    const auto now = std::chrono::steady_clock::now ();
+    const float dt = m_lastUpdate.time_since_epoch ().count () == 0
+	? 0.0f
+	: std::chrono::duration<float> (now - m_lastUpdate).count ();
+    m_lastUpdate = now;
+
+    if (m_captureData.newFrames > 0) {
+	if (m_captureData.peak > kSilence) {
+	    m_lastSound = now;
+	}
+	m_captureData.peak = 0.0f;
+	m_captureData.newFrames = 0;
+	this->analyse (m_captureData.left, m_targetLeft);
+	this->analyse (m_captureData.right, m_targetRight);
+    }
+
+    // a second without sound (or without any data) clears the spectrum, as Wallpaper Engine does
+    if (now - m_lastSound > std::chrono::seconds (1)) {
+	std::fill (std::begin (m_targetLeft), std::end (m_targetLeft), 0.0f);
+	std::fill (std::begin (m_targetRight), std::end (m_targetRight), 0.0f);
+    }
+
+    // rise at once, fall smoothly (about 100 ms), so bars don't flicker between analyses
+    const float fall = std::min (1.0f, dt * 10.0f);
+    for (int band = 0; band < 64; band++) {
+	audio64Left[band] = m_targetLeft[band] > audio64Left[band]
+	    ? m_targetLeft[band]
+	    : audio64Left[band] + (m_targetLeft[band] - audio64Left[band]) * fall;
+	audio64Right[band] = m_targetRight[band] > audio64Right[band]
+	    ? m_targetRight[band]
+	    : audio64Right[band] + (m_targetRight[band] - audio64Right[band]) * fall;
+    }
+    // 32 and 16 bands are merged from the 64: each keeps its loudest band
+    for (int band = 0; band < 32; band++) {
+	audio32Left[band] = std::max (audio64Left[2 * band], audio64Left[2 * band + 1]);
+	audio32Right[band] = std::max (audio64Right[2 * band], audio64Right[2 * band + 1]);
+    }
+    for (int band = 0; band < 16; band++) {
+	audio16Left[band] = std::max (audio32Left[2 * band], audio32Left[2 * band + 1]);
+	audio16Right[band] = std::max (audio32Right[2 * band], audio32Right[2 * band + 1]);
+    }
+
+    if (m_debug && now - m_lastDebug > std::chrono::seconds (1)) {
+	m_lastDebug = now;
+	std::string line = "audio16L";
+	for (const float v : audio16Left) {
+	    char buf[16];
+	    snprintf (buf, sizeof (buf), " %.2f", v);
+	    line += buf;
+	}
+	sLog.out (line);
+    }
+}
 } // namespace WallpaperEngine::Audio::Drivers::Recorders

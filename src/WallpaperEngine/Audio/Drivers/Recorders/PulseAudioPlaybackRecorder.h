@@ -2,26 +2,36 @@
 
 #include "PlaybackRecorder.h"
 #include "kiss_fftr.h"
+#include <chrono>
 #include <pulse/pulseaudio.h>
 #include <string>
-
-#define WAVE_BUFFER_SIZE 1024
+#include <vector>
 
 namespace WallpaperEngine::Audio::Drivers::Recorders {
 class PlaybackRecorder;
 
+/**
+ * Records the default output's monitor (what is playing) in stereo float and turns it into
+ * Wallpaper Engine's spectrum (Research/NOTES.md, "The processor thread"): a windowed FFT per
+ * channel, 64 log-spaced bands keeping the peak of their FFT bins, a treble tilt, merged 32/16
+ * band arrays, and silence clearing to zero after one second.
+ */
 class PulseAudioPlaybackRecorder final : public PlaybackRecorder {
 public:
-    /**
-     * Struct that contains all the required data for the PulseAudio callbacks
-     */
+    static constexpr size_t kFftSize = 2048;
+    static constexpr unsigned kSampleRate = 44100;
+
+    /** State shared with the PulseAudio callbacks */
     struct PulseAudioData {
-	kiss_fftr_cfg kisscfg;
-	uint8_t* audioBuffer;
-	uint8_t* audioBufferTmp;
-	size_t currentWritePointer;
-	bool fullFrameReady;
-	pa_stream* captureStream;
+	/** Last kFftSize frames per channel, as a ring buffer */
+	std::vector<float> left = std::vector<float> (kFftSize, 0.0f);
+	std::vector<float> right = std::vector<float> (kFftSize, 0.0f);
+	size_t writeIndex = 0;
+	/** Frames received since the last analysis */
+	size_t newFrames = 0;
+	/** Loudest absolute sample since the last analysis */
+	float peak = 0.0f;
+	pa_stream* captureStream = nullptr;
 	std::string monitorName;
     };
 
@@ -31,15 +41,25 @@ public:
     void update () override;
 
 private:
+    void analyse (const std::vector<float>& ring, float* bands64) const;
+
     pa_mainloop* m_mainloop;
     pa_mainloop_api* m_mainloopApi;
     pa_context* m_context;
     PulseAudioData m_captureData;
 
-    float m_audioFFTbuffer[WAVE_BUFFER_SIZE] = { 0.0f };
-    kiss_fft_cpx m_FFTinfo[WAVE_BUFFER_SIZE / 2 + 1] = { { .r = 0.0f, .i = 0.0f } };
-    float m_FFTdestination64[64] = { 0 };
-    float m_FFTdestination32[32] = { 0 };
-    float m_FFTdestination16[16] = { 0 };
+    kiss_fftr_cfg m_fft;
+    std::vector<float> m_window;
+    /** FFT bin -> band (0..63), -1 for bins that feed no band */
+    std::vector<int> m_binBand;
+    /** Per-band gain: the treble tilt and the overall sensitivity */
+    float m_bandGain[64] = { 0 };
+
+    float m_targetLeft[64] = { 0 };
+    float m_targetRight[64] = { 0 };
+    std::chrono::steady_clock::time_point m_lastSound = {};
+    std::chrono::steady_clock::time_point m_lastUpdate = {};
+    bool m_debug = false;
+    std::chrono::steady_clock::time_point m_lastDebug = {};
 };
 } // namespace WallpaperEngine::Audio::Drivers::Recorders
