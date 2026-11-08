@@ -5,8 +5,11 @@
 #include "WallpaperEngine/Application/ApplicationContext.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include "WallpaperEngine/WebBrowser/CEF/WallpaperApi.h"
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
+#include "include/cef_render_process_handler.h"
+#include "include/cef_v8.h"
 
 WallpaperEngine::Application::WallpaperApplication* app;
 
@@ -28,8 +31,25 @@ void initLogging () {
 //
 // Custom schemes must match the browser process (SubprocessApp). BrowserApp
 // passes them via --wp-schemes=id1,id2 on child launches.
-class EarlyCefSubprocessApp : public CefApp {
+class EarlyCefSubprocessApp : public CefApp, public CefRenderProcessHandler {
 public:
+    CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler () override { return this; }
+
+    // Wallpaper Engine's page API (wallpaperRegisterAudioListener & co) must exist before the
+    // page's scripts run, so define it as each main frame's JavaScript context is created.
+    void OnContextCreated (
+	CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context
+    ) override {
+	if (!frame->IsMain ()) {
+	    return;
+	}
+	CefRefPtr<CefV8Value> result;
+	CefRefPtr<CefV8Exception> exception;
+	context->Eval (
+	    WallpaperEngine::WebBrowser::CEF::kWallpaperApiShim, "lwe://wallpaper-api", 1, result, exception
+	);
+    }
+
     void OnRegisterCustomSchemes (CefRawPtr<CefSchemeRegistrar> registrar) override {
 	const CefRefPtr<CefCommandLine> commandLine = CefCommandLine::GetGlobalCommandLine ();
 	if (!commandLine || !commandLine->HasSwitch ("wp-schemes")) {

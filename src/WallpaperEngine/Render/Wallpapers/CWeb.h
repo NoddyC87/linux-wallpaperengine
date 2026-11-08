@@ -5,6 +5,8 @@
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -36,6 +38,14 @@ public:
 
     void setSize (int width, int height);
 
+    /** Pause the page like Wallpaper Engine: wallpaperPropertyListener.setPaused and hidden */
+    void setPause (bool newState) override;
+    /**
+     * Hand the page a changed setting (wallpaperPropertyListener.applyUserProperties) without
+     * reloading it. Returns false when the page isn't ready yet.
+     */
+    bool applyUserProperty (const std::string& name);
+
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);
@@ -57,5 +67,18 @@ private:
 
     glm::vec2 m_mousePosition = {};
     glm::vec2 m_mousePositionLast = {};
+
+    // Wallpaper Engine page API
+    void runJavaScript (const std::string& code) const;
+    void sendUserProperties (const std::vector<std::string>& names) const;
+    void sendMedia (bool properties, bool thumbnail);
+    void pushAudio ();
+    bool m_loaded = false;
+    bool m_mediaDirty = true;
+    bool m_artDirty = true;
+    std::chrono::steady_clock::time_point m_lastAudio = {};
+    std::chrono::steady_clock::time_point m_lastTimeline = {};
+    std::function<void ()> m_removeMetadataListener = nullptr;
+    std::function<void ()> m_removeArtListener = nullptr;
 };
 }

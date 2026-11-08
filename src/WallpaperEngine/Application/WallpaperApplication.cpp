@@ -1,5 +1,6 @@
 #include "WallpaperApplication.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+#include "WallpaperEngine/Render/Wallpapers/CWeb.h"
 
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Application/ApplicationState.h"
@@ -572,6 +573,18 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	// Colours and sliders reach their bindings live. Combos, switches and text mostly turn
 	// effects or layers on and off, or feed SceneScript properties, which are only read when
 	// the scene is built: rebuild it shortly (several quick changes rebuild once).
+	// Web wallpapers take every change through wallpaperPropertyListener.applyUserProperties
+	if (project->wallpaper->is<Web> () && this->m_renderContext != nullptr) {
+	    const auto& wallpapers = this->m_renderContext->getWallpapers ();
+	    const auto live = wallpapers.find (background);
+	    auto* web = live != wallpapers.end ()
+		? dynamic_cast<WallpaperEngine::Render::Wallpapers::CWeb*> (live->second.get ())
+		: nullptr;
+	    if (web != nullptr && web->applyUserProperty (name)) {
+		continue;
+	    }
+	}
+
 	const Property* raw = property->second.get ();
 	if (dynamic_cast<const PropertyColor*> (raw) == nullptr
 	    && dynamic_cast<const PropertySlider*> (raw) == nullptr) {

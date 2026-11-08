@@ -4,8 +4,16 @@
 #include "CWeb.h"
 #include "WallpaperEngine/WebBrowser/CEF/WPSchemeHandlerFactory.h"
 
+#include "WallpaperEngine/Application/WallpaperApplication.h"
+#include "WallpaperEngine/Audio/AudioContext.h"
 #include "WallpaperEngine/Data/Model/Project.h"
+#include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
+#include "WallpaperEngine/Media/MediaSource.h"
+
+#include <fstream>
+#include <iterator>
+#include <nlohmann/json.hpp>
 
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Render::Wallpapers;
@@ -34,8 +42,195 @@ CWeb::CWeb (
     // use the custom scheme for the wallpaper's files
     const std::string htmlURL = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId)
 	+ "://root/" + this->getWeb ().filename;
+    // Hand the page its settings (and media state) once it has loaded, like Wallpaper Engine
+    this->m_client->onMainFrameLoaded = [this] () {
+	this->m_loaded = true;
+	std::vector<std::string> names;
+	for (const auto& name : this->getWeb ().project.properties | std::views::keys) {
+	    names.push_back (name);
+	}
+	this->sendUserProperties (names);
+	nlohmann::json general = { { "fps", this->getContext ().getApp ().getContext ().settings.render.maximumFPS } };
+	this->runJavaScript (
+	    "var l = window.wallpaperPropertyListener; if (l && l.applyGeneralProperties) l.applyGeneralProperties("
+	    + general.dump () + ");"
+	);
+	this->m_mediaDirty = true;
+	this->m_artDirty = true;
+    };
+    this->m_removeMetadataListener
+	= this->getContext ().getMediaSource ().addMetadataListener ([this] (const Media::MediaSource::MediaInfo&) {
+	      this->m_mediaDirty = true;
+	  });
+    this->m_removeArtListener
+	= this->getContext ().getMediaSource ().addAlbumArtListener ([this] (const Media::MediaSource::MediaInfo&) {
+	      this->m_artDirty = true;
+	  });
+
     this->m_browser
 	= CefBrowserHost::CreateBrowserSync (window_info, this->m_client, htmlURL, browserSettings, nullptr, nullptr);
+}
+
+void CWeb::runJavaScript (const std::string& code) const {
+    if (this->m_browser == nullptr || !this->m_loaded) {
+	return;
+    }
+    const CefRefPtr<CefFrame> frame = this->m_browser->GetMainFrame ();
+    if (frame != nullptr) {
+	// a page that throws must not break the next call
+	frame->ExecuteJavaScript ("try {" + code + "} catch (e) { console.error(e); }", "lwe://wallpaper-api", 1);
+    }
+}
+
+namespace {
+// The value Wallpaper Engine hands the page for a property: colours as "r g b" (0-1), switches as
+// booleans, sliders as numbers, everything else as its text.
+nlohmann::json propertyValue (const WallpaperEngine::Data::Model::Property& property) {
+    using namespace WallpaperEngine::Data::Model;
+    if (dynamic_cast<const PropertyColor*> (&property) != nullptr) {
+	const glm::vec4 c = property.getVec4 ();
+	char buffer[64];
+	snprintf (buffer, sizeof (buffer), "%.4g %.4g %.4g", c.r, c.g, c.b);
+	return buffer;
+    }
+    if (dynamic_cast<const PropertyBoolean*> (&property) != nullptr) {
+	return property.getBool ();
+    }
+    if (dynamic_cast<const PropertySlider*> (&property) != nullptr) {
+	return property.getFloat ();
+    }
+    return property.getString ();
+}
+
+std::string base64 (const std::string& data) {
+    static const char* alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve ((data.size () + 2) / 3 * 4);
+    for (size_t i = 0; i < data.size (); i += 3) {
+	const uint32_t n = (static_cast<uint8_t> (data[i]) << 16)
+	    | (i + 1 < data.size () ? static_cast<uint8_t> (data[i + 1]) << 8 : 0)
+	    | (i + 2 < data.size () ? static_cast<uint8_t> (data[i + 2]) : 0);
+	out += alphabet[(n >> 18) & 63];
+	out += alphabet[(n >> 12) & 63];
+	out += i + 1 < data.size () ? alphabet[(n >> 6) & 63] : '=';
+	out += i + 2 < data.size () ? alphabet[n & 63] : '=';
+    }
+    return out;
+}
+} // namespace
+
+void CWeb::sendUserProperties (const std::vector<std::string>& names) const {
+    nlohmann::json properties = nlohmann::json::object ();
+    for (const auto& name : names) {
+	const auto it = this->getWeb ().project.properties.find (name);
+	if (it != this->getWeb ().project.properties.end ()) {
+	    properties[name] = { { "value", propertyValue (*it->second) } };
+	}
+    }
+    if (properties.empty ()) {
+	return;
+    }
+    this->runJavaScript (
+	"var l = window.wallpaperPropertyListener; if (l && l.applyUserProperties) l.applyUserProperties("
+	+ properties.dump () + ");"
+    );
+}
+
+bool CWeb::applyUserProperty (const std::string& name) {
+    if (!this->m_loaded) {
+	return false;
+    }
+    this->sendUserProperties ({ name });
+    return true;
+}
+
+void CWeb::setPause (const bool newState) {
+    CWallpaper::setPause (newState);
+    if (this->m_browser != nullptr) {
+	// hidden pages stop requestAnimationFrame and throttle timers and media
+	this->m_browser->GetHost ()->WasHidden (newState);
+    }
+    this->runJavaScript (
+	std::string ("var l = window.wallpaperPropertyListener; if (l && l.setPaused) l.setPaused(")
+	+ (newState ? "true" : "false") + ");"
+    );
+}
+
+void CWeb::pushAudio () {
+    if (!this->getWeb ().project.supportsAudioProcessing) {
+	return;
+    }
+    // Wallpaper Engine calls audio listeners about 30 times a second with 128 values:
+    // 64 bands for the left channel, then 64 for the right
+    const auto now = std::chrono::steady_clock::now ();
+    if (now - this->m_lastAudio < std::chrono::milliseconds (33)) {
+	return;
+    }
+    this->m_lastAudio = now;
+    const auto& recorder = this->getAudioContext ().getRecorder ();
+    std::string values;
+    values.reserve (128 * 6);
+    char buffer[16];
+    for (int i = 0; i < 128; i++) {
+	const float v = i < 64 ? recorder.audio64Left[i] : recorder.audio64Right[i - 64];
+	snprintf (buffer, sizeof (buffer), i == 0 ? "%.3g" : ",%.3g", v);
+	values += buffer;
+    }
+    this->runJavaScript ("if (window.__lwe && window.__lwe.hasAudio()) window.__lwe.audio([" + values + "]);");
+}
+
+void CWeb::sendMedia (const bool properties, const bool thumbnail) {
+    const auto& info = this->getContext ().getMediaSource ().getMediaInfo ();
+    const auto media = [this] (const char* kind, const nlohmann::json& event) {
+	this->runJavaScript (
+	    std::string ("window.__lwe && window.__lwe.media('") + kind + "', " + event.dump () + ");"
+	);
+    };
+
+    if (properties) {
+	// the media source never sets `available`; a player with a track or a state counts
+	const bool enabled
+	    = info.available || !info.title.empty () || info.playbackState != Media::MediaSource::Stopped;
+	media ("status", { { "enabled", enabled } });
+	media (
+	    "properties",
+	    { { "title", info.title },
+	      { "artist", info.artist },
+	      { "subTitle", "" },
+	      { "albumTitle", info.album },
+	      { "albumArtist", info.artist },
+	      { "genres", "" },
+	      { "contentType", "music" } }
+	);
+	media ("playback", { { "state", static_cast<int> (info.playbackState) } });
+    }
+
+    if (thumbnail) {
+	std::string image;
+	if (info.url.has_value ()) {
+	    const std::string& url = info.url.value ();
+	    if (url.rfind ("file://", 0) == 0) {
+		std::ifstream file (url.substr (7), std::ios::binary);
+		const std::string data ((std::istreambuf_iterator<char> (file)), std::istreambuf_iterator<char> ());
+		// album art is small; don't push megabytes through ExecuteJavaScript
+		if (!data.empty () && data.size () < 4 * 1024 * 1024) {
+		    const bool png = data.size () > 4 && data.compare (1, 3, "PNG") == 0;
+		    image = std::string ("data:image/") + (png ? "png" : "jpeg") + ";base64," + base64 (data);
+		}
+	    } else {
+		image = url;
+	    }
+	}
+	media (
+	    "thumbnail",
+	    { { "thumbnail", image },
+	      { "primaryColor", "#202020" },
+	      { "secondaryColor", "#404040" },
+	      { "tertiaryColor", "#606060" },
+	      { "textColor", "#ffffff" },
+	      { "highContrastColor", "#ffffff" } }
+	);
+    }
 }
 
 void CWeb::setSize (const int width, const int height) {
@@ -79,6 +274,23 @@ void CWeb::renderFrame (const glm::ivec4& viewport) {
     // But for now let it be like this
     //  glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     CefDoMessageLoopWork ();
+
+    if (this->m_loaded) {
+	this->pushAudio ();
+	if (this->m_mediaDirty || this->m_artDirty) {
+	    this->sendMedia (this->m_mediaDirty, this->m_artDirty);
+	    this->m_mediaDirty = this->m_artDirty = false;
+	}
+	// the timeline moves on its own: once a second
+	const auto now = std::chrono::steady_clock::now ();
+	if (now - this->m_lastTimeline > std::chrono::seconds (1)) {
+	    this->m_lastTimeline = now;
+	    const auto& info = this->getContext ().getMediaSource ().getMediaInfo ();
+	    // MPRIS reports microseconds; pages expect seconds
+	    nlohmann::json event = { { "position", info.position / 1e6 }, { "duration", info.duration / 1e6 } };
+	    this->runJavaScript ("window.__lwe && window.__lwe.media('timeline', " + event.dump () + ");");
+	}
+    }
 }
 
 void CWeb::updateMouse (const glm::ivec4& viewport) {
@@ -117,6 +329,13 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 }
 
 CWeb::~CWeb () {
+    if (this->m_removeMetadataListener) {
+	this->m_removeMetadataListener ();
+    }
+    if (this->m_removeArtListener) {
+	this->m_removeArtListener ();
+    }
+    this->m_client->onMainFrameLoaded = nullptr;
     CefDoMessageLoopWork ();
     this->m_browser->GetHost ()->CloseBrowser (true);
     // m_renderHandler is ref-counted and still owned by the BrowserClient's CefRefPtr;
