@@ -560,26 +560,33 @@ void CText::render () {
     const glm::vec3 scale = transform.scale;
     glm::vec3 origin = transform.origin;
 
-    // Bounding-box layout (y up): the "anchor" point of the box sits at the origin, and the text
-    // is aligned inside the box (horizontalalign / verticalalign) with "padding". Without a box
-    // the text stays centred on the origin.
-    if (m_text.size.x > 0.0f && m_text.size.y > 0.0f) {
-	const glm::vec2 box = m_text.size * glm::vec2 (scale);
-	const glm::vec2 pad = m_text.padding * glm::vec2 (scale);
-	const glm::vec2 txt = m_quadSize * glm::vec2 (scale);
-	// (the anchor shift to the box centre is part of resolveTransform, so children inherit it)
-	glm::vec2 offset (0.0f);
+    // Anchor: keeps the layer glued to an edge or corner of the *visible* screen. Wallpaper Engine
+    // shifts anchored layers by the margins that fitting the scene to the output cut off (zero when
+    // the output has the scene's aspect ratio). Scene y is up. (Research/NOTES.md "Anchors")
+    const std::string& anchor = m_text.anchor;
+    if (!anchor.empty () && anchor != "none") {
+	const glm::vec4 m = this->getScene ().getVisibleMargins (); // left, top, right, bottom
+	const bool left = anchor.find ("left") != std::string::npos;
+	const bool right = anchor.find ("right") != std::string::npos;
+	const bool top = anchor.rfind ("top", 0) == 0;
+	const bool bottom = anchor.rfind ("bottom", 0) == 0;
+	origin.x += left ? m.x : right ? -m.z : (m.x - m.z) * 0.5f;
+	origin.y += bottom ? m.w : top ? -m.y : (m.w - m.y) * 0.5f;
+    }
 
-	if (m_text.alignment == "left") {
-	    offset.x += -box.x * 0.5f + pad.x + txt.x * 0.5f;
-	} else if (m_text.alignment == "right") {
-	    offset.x += box.x * 0.5f - pad.x - txt.x * 0.5f;
-	}
-	// verticalalign isn't applied: compared with Workshop previews, Wallpaper Engine keeps a
-	// bottom-aligned clock (Audi F1, 3651484075) near its origin rather than at the box bottom.
-
-	origin.x += offset.x;
-	origin.y += offset.y;
+    // Alignment pivots the text on its origin: right-aligned text ends at the origin, bottom-aligned
+    // text sits on it, and so on (consistent with the reference screenshots). Applied in the text's
+    // own unscaled space, after scale and rotation. Local -y is up on screen here.
+    glm::vec2 pivot (0.0f);
+    if (m_text.alignment == "left") {
+	pivot.x = m_quadSize.x * 0.5f;
+    } else if (m_text.alignment == "right") {
+	pivot.x = -m_quadSize.x * 0.5f;
+    }
+    if (m_text.verticalalign == "bottom") {
+	pivot.y = -m_quadSize.y * 0.5f;
+    } else if (m_text.verticalalign == "top") {
+	pivot.y = m_quadSize.y * 0.5f;
     }
 
     // Text origins use the same scene coordinates as images and particles: y is
@@ -599,6 +606,7 @@ void CText::render () {
 	model = glm::rotate (model, transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
     }
     model = glm::scale (model, scale);
+    model = glm::translate (model, glm::vec3 (pivot, 0.0f));
 
     const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;
 

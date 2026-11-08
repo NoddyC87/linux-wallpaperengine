@@ -148,6 +148,13 @@ public:
 	const uint32_t& clampMode
     );
 
+    /**
+     * Parts of the scene cut off by fitting it to the output (left, top, right, bottom), in scene
+     * units. Zero when the output has the scene's aspect ratio. Text anchors keep layers glued to
+     * the visible edges with these (Wallpaper Engine shifts anchored layers by the same margins).
+     */
+    [[nodiscard]] glm::vec4 getVisibleMargins () const;
+
 protected:
     CWallpaper (
 	const Wallpaper& wallpaperData, RenderContext& context, AudioContext& audioContext,

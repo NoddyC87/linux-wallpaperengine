@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "CWallpaper.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
@@ -364,4 +365,16 @@ std::unique_ptr<CWallpaper> CWallpaper::fromWallpaper (
     }
 
     sLog.exception ("Unsupported wallpaper type");
+}
+
+glm::vec4 CWallpaper::getVisibleMargins () const {
+    const auto uvs = this->m_state.getTextureUVs ();
+    const float w = static_cast<float> (this->getWidth ());
+    const float h = static_cast<float> (this->getHeight ());
+    const float u0 = std::clamp (std::min (uvs.ustart, uvs.uend), 0.0f, 1.0f);
+    const float u1 = std::clamp (std::max (uvs.ustart, uvs.uend), 0.0f, 1.0f);
+    const float v0 = std::clamp (std::min (uvs.vstart, uvs.vend), 0.0f, 1.0f);
+    const float v1 = std::clamp (std::max (uvs.vstart, uvs.vend), 0.0f, 1.0f);
+    // v runs from the top of the scene texture; scene y runs up from the bottom
+    return { u0 * w, v0 * h, (1.0f - u1) * w, (1.0f - v1) * h };
 }
