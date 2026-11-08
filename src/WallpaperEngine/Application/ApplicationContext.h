@@ -103,6 +103,8 @@ public:
 	    std::optional<PlaylistDefinition> defaultPlaylist;
 	    /** Span groups: multiple monitors sharing one stretched wallpaper */
 	    std::vector<SpanGroup> spanGroups;
+	    /** Unix socket to accept live commands on (empty: none) */
+	    std::filesystem::path controlSocket;
 	} general;
 
 	/**
@@ -198,6 +200,7 @@ public:
             .screenPlaylists = {},
             .defaultPlaylist = std::nullopt,
             .spanGroups = {},
+            .controlSocket = "",
         },
         .render = {
             .mode = NORMAL_WINDOW,

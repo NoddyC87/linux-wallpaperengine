@@ -4,6 +4,7 @@
 #include <random>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
+#include "WallpaperEngine/Application/ControlSocket.h"
 #include "WallpaperEngine/Assets/AssetLocator.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
@@ -114,6 +115,10 @@ private:
      * @param project
      */
     void setupPropertiesForProject (const Project& project);
+    /** Handles one live command from the control socket and returns the reply line */
+    std::string handleControlCommand (const std::string& command, const std::string& arguments);
+    /** Rebuilds the scene of one background in-process, keeping the current property values */
+    void reloadBackground (const std::string& background);
     /**
      * Prepares CEF browser to be used
      */
@@ -179,6 +184,10 @@ private:
     std::unique_ptr<WallpaperEngine::Render::Drivers::VideoDriver> m_videoDriver = nullptr;
     std::unique_ptr<WallpaperEngine::Render::Drivers::Detectors::FullScreenDetector> m_fullScreenDetector = nullptr;
     std::unique_ptr<WallpaperEngine::WebBrowser::WebBrowserContext> m_browserContext = nullptr;
+    std::unique_ptr<ControlSocket> m_controlSocket = nullptr;
+    /** Backgrounds to rebuild after live changes that bindings only read at load time */
+    std::set<std::string> m_pendingReloads = {};
+    std::chrono::steady_clock::time_point m_reloadAt = {};
     std::unique_ptr<WallpaperEngine::Media::MediaSource> m_mediaSource = nullptr;
     std::mt19937 m_playlistRng { std::random_device {}() };
     bool m_isPaused = false;

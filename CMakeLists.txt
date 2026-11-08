@@ -315,6 +315,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Application/ApplicationContext.cpp
     src/WallpaperEngine/Application/ApplicationContext.h
     src/WallpaperEngine/Application/WallpaperApplication.cpp
+    src/WallpaperEngine/Application/ControlSocket.cpp
+    src/WallpaperEngine/Application/ControlSocket.h
     src/WallpaperEngine/Application/WallpaperApplication.h
 
     src/WallpaperEngine/Assets/AssetLoadException.cpp

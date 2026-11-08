@@ -585,6 +585,10 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.flag ()
 	.store_into (this->settings.general.onlyListProperties);
 
+    configurationGroup.add_argument ("--control-socket")
+	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
+	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });
+
     configurationGroup.add_argument ("--set-property", "--property")
 	.help ("Overrides the default value of the given property")
 	.action ([this] (const std::string& value) -> void {

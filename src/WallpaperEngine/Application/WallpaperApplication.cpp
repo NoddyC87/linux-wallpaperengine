@@ -1,5 +1,5 @@
-#include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 #include "WallpaperApplication.h"
+#include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Application/ApplicationState.h"
@@ -523,6 +523,100 @@ void WallpaperApplication::setupPropertiesForProject (const Project& project) {
     }
 }
 
+std::string WallpaperApplication::handleControlCommand (const std::string& command, const std::string& arguments) {
+    if (command == "ping") {
+	return "ok";
+    }
+    if (command == "reload") {
+	for (const auto& [background, project] : this->m_backgrounds) {
+	    this->m_pendingReloads.insert (background);
+	}
+	this->m_reloadAt = std::chrono::steady_clock::now ();
+	return "ok";
+    }
+    if (command != "set") {
+	return "error unknown command";
+    }
+
+    const size_t space = arguments.find (' ');
+    const std::string name = arguments.substr (0, space);
+    const std::string value = space == std::string::npos ? "" : arguments.substr (space + 1);
+    if (name.empty ()) {
+	return "error usage: set <property> <value>";
+    }
+
+    bool found = false;
+    for (const auto& [background, project] : this->m_backgrounds) {
+	const auto property = project->properties.find (name);
+	if (property == project->properties.end ()) {
+	    continue;
+	}
+	try {
+	    property->second->update (value, DynamicValue::UpdateSource::User);
+	} catch (const std::exception& e) {
+	    return std::string ("error ") + e.what ();
+	}
+	// keep it for anything set up later (reloads and playlist switches reuse the overrides)
+	this->m_context.settings.general.properties[name] = value;
+	found = true;
+
+	// Colours and sliders reach their bindings live. Combos, switches and text mostly turn
+	// effects or layers on and off, or feed SceneScript properties, which are only read when
+	// the scene is built: rebuild it shortly (several quick changes rebuild once).
+	const Property* raw = property->second.get ();
+	if (dynamic_cast<const PropertyColor*> (raw) == nullptr
+	    && dynamic_cast<const PropertySlider*> (raw) == nullptr) {
+	    this->m_pendingReloads.insert (background);
+	    this->m_reloadAt = std::chrono::steady_clock::now () + std::chrono::milliseconds (150);
+	}
+    }
+
+    return found ? "ok" : "error unknown property " + name;
+}
+
+void WallpaperApplication::reloadBackground (const std::string& background) {
+    if (background.rfind ("span:", 0) == 0 || this->m_renderContext == nullptr) {
+	sLog.error ("Live reload is not supported for ", background);
+	return;
+    }
+
+    const auto screenIt = this->m_context.settings.general.screenBackgrounds.find (background);
+    const std::filesystem::path path = screenIt != this->m_context.settings.general.screenBackgrounds.end ()
+	? screenIt->second
+	: this->m_context.settings.general.defaultBackground;
+
+    try {
+	if (!this->makeAnyViewportCurrent ()) {
+	    throw std::runtime_error ("no active viewport");
+	}
+
+	auto project = this->loadBackground (path.string ());
+	this->setupPropertiesForProject (*project);
+	this->ensureBrowserForProject (*project);
+	this->m_backgrounds[background] = std::move (project);
+
+	const auto scalingIt = this->m_context.settings.general.screenScalings.find (background);
+	const auto clampIt = this->m_context.settings.general.screenClamps.find (background);
+	const auto scaling = scalingIt != this->m_context.settings.general.screenScalings.end ()
+	    ? scalingIt->second
+	    : this->m_context.settings.render.window.scalingMode;
+	const auto clamp = clampIt != this->m_context.settings.general.screenClamps.end ()
+	    ? clampIt->second
+	    : this->m_context.settings.render.window.clamp;
+
+	this->m_renderContext->setWallpaper (
+	    background,
+	    WallpaperEngine::Render::CWallpaper::fromWallpaper (
+		*this->m_backgrounds[background]->wallpaper, *this->m_renderContext, *this->m_audioContext,
+		this->m_browserContext.get (), scaling, clamp
+	    )
+	);
+	sLog.out ("Reloaded ", background, " with the current properties");
+    } catch (const std::exception& e) {
+	sLog.error ("Live reload of ", background, " failed: ", e.what ());
+    }
+}
+
 void WallpaperApplication::setupProperties () {
     for (const auto& [background, info] : this->m_backgrounds) {
 	this->setupPropertiesForProject (*info);
@@ -844,6 +938,14 @@ void WallpaperApplication::setupOpenGLDebugging () {
 }
 
 void WallpaperApplication::setup () {
+    if (!this->m_context.settings.general.controlSocket.empty ()) {
+	this->m_controlSocket = std::make_unique<ControlSocket> (
+	    this->m_context.settings.general.controlSocket,
+	    [this] (const std::string& command, const std::string& arguments) {
+		return this->handleControlCommand (command, arguments);
+	    }
+	);
+    }
     this->setupOutput ();
     this->setupAudio ();
     this->prepareOutputs ();
@@ -876,6 +978,17 @@ void WallpaperApplication::setup () {
 void WallpaperApplication::render () {
     static time_t seconds;
     static struct tm* timeinfo;
+
+    if (this->m_controlSocket != nullptr) {
+	this->m_controlSocket->poll ();
+	if (!this->m_pendingReloads.empty () && std::chrono::steady_clock::now () >= this->m_reloadAt) {
+	    const auto pending = std::move (this->m_pendingReloads);
+	    this->m_pendingReloads.clear ();
+	    for (const auto& background : pending) {
+		this->reloadBackground (background);
+	    }
+	}
+    }
 
     if (this->m_isPaused) {
 	usleep (FULLSCREEN_CHECK_WAIT_TIME);
