@@ -164,6 +164,14 @@ public:
 	    bool automute;
 	    /** If audio processing can be enabled or not */
 	    bool audioprocessing;
+	    /** PulseAudio source to analyse (empty: the default output's monitor, i.e. what is playing) */
+	    std::string source;
+	    /** Gain applied to the analysed input (1 = as is), for quiet microphones / line-in */
+	    float inputGain;
+	    /** Input level (0..1) below which the input counts as silence (noise gate) */
+	    float inputThreshold;
+	    /** Start with audio-reactive effects still (can be switched on over the control socket) */
+	    bool startMuted;
 	} audio;
 
 	/**
@@ -231,6 +239,10 @@ public:
             .volume = 15,
             .automute = true,
             .audioprocessing = true,
+            .source = "",
+            .inputGain = 1.0f,
+            .inputThreshold = 0.0f,
+            .startMuted = false,
         },
         .mouse = {
             .enabled = true,

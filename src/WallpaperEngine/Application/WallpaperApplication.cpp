@@ -527,6 +527,15 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
     if (command == "ping") {
 	return "ok";
     }
+    if (command == "audio") {
+	if (arguments != "on" && arguments != "off") {
+	    return "error usage: audio on|off";
+	}
+	if (this->m_audioRecorder != nullptr) {
+	    this->m_audioRecorder->enabled = arguments == "on";
+	}
+	return "ok";
+    }
     if (command == "reload") {
 	for (const auto& [background, project] : this->m_backgrounds) {
 	    this->m_pendingReloads.insert (background);
@@ -811,7 +820,11 @@ void WallpaperApplication::setupAudio () {
 
     if (audioProcessingRequired && this->m_context.settings.audio.audioprocessing) {
 	this->m_audioRecorder
-	    = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PulseAudioPlaybackRecorder> ();
+	    = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PulseAudioPlaybackRecorder> (
+		this->m_context.settings.audio.source, this->m_context.settings.audio.inputGain,
+		this->m_context.settings.audio.inputThreshold
+	    );
+	this->m_audioRecorder->enabled = !this->m_context.settings.audio.startMuted;
     } else {
 	this->m_audioRecorder = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PlaybackRecorder> ();
     }

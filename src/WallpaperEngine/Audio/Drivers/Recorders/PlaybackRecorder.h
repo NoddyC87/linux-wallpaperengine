@@ -7,6 +7,9 @@ public:
 
     virtual void update ();
 
+    /** When false the spectrum stays at zero (a wallpaper's "Audio responsive" switched off) */
+    bool enabled = true;
+
     /**
      * Audio spectrum as Wallpaper Engine hands it to shaders: 64 log-spaced bands per channel,
      * with the 32- and 16-band arrays merged from the 64 (each keeps the loudest of its bands).

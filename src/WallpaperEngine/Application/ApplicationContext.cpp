@@ -542,6 +542,25 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.flag ()
 	.action ([this] (const std::string& value) -> void { this->settings.audio.audioprocessing = false; });
 
+    audioGroup.add_argument ("--audio-source")
+	.help ("PulseAudio source to react to (default: the default output's monitor; see `pactl list short sources`)")
+	.action ([this] (const std::string& value) -> void { this->settings.audio.source = value; });
+
+    audioGroup.add_argument ("--audio-muted")
+	.help ("Start with audio-reactive effects still; \"audio on\" on the control socket switches them on")
+	.flag ()
+	.action ([this] (const std::string& value) -> void { this->settings.audio.startMuted = true; });
+
+    audioGroup.add_argument ("--audio-gain")
+	.help ("Gain for the audio being analysed (1 = as is; raise it for a quiet microphone or line-in)")
+	.action ([this] (const std::string& value) -> void { this->settings.audio.inputGain = std::stof (value); });
+
+    audioGroup.add_argument ("--audio-threshold")
+	.help ("Input level (0-1) below which the audio counts as silence")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.audio.inputThreshold = std::stof (value);
+	});
+
     auto& screenshotGroup = program.add_group ("Screenshot options");
 
     screenshotGroup.add_argument ("--screenshot")

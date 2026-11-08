@@ -15,7 +15,7 @@ namespace {
     constexpr float kTilt = 4.0f;
     // Scales the FFT amplitude (1.0 = a full-scale sine) to the 0..1 range visualisers expect;
     // calibrated on music at normal desktop volume
-    constexpr float kSensitivity = 5.0f;
+    constexpr float kSensitivity = 2.5f;
     // Below this the input counts as silence; after a second of it the spectrum is cleared
     constexpr float kSilence = 1.0e-4f;
 } // namespace
@@ -55,8 +55,8 @@ void pa_stream_read_cb (pa_stream* stream, const size_t /*nbytes*/, void* userda
 	const size_t frames = size / (2 * sizeof (float));
 	const size_t ring = PulseAudioPlaybackRecorder::kFftSize;
 	for (size_t i = 0; i < frames; i++) {
-	    const float l = samples[2 * i];
-	    const float r = samples[2 * i + 1];
+	    const float l = samples[2 * i] * recorder->gain;
+	    const float r = samples[2 * i + 1] * recorder->gain;
 	    recorder->left[recorder->writeIndex] = std::isfinite (l) ? l : 0.0f;
 	    recorder->right[recorder->writeIndex] = std::isfinite (r) ? r : 0.0f;
 	    recorder->writeIndex = (recorder->writeIndex + 1) % ring;
@@ -82,8 +82,10 @@ void pa_server_info_cb (pa_context* ctx, const pa_server_info* info, void* userd
     spec.rate = PulseAudioPlaybackRecorder::kSampleRate;
     spec.channels = 2;
 
-    std::string monitor_name (info->default_sink_name);
-    monitor_name += ".monitor";
+    std::string monitor_name = recorder->wantedSource;
+    if (monitor_name.empty ()) {
+	monitor_name = std::string (info->default_sink_name) + ".monitor";
+    }
 
     // Every sink/source event lands here; keep a healthy stream that already
     // records the default sink's monitor instead of opening another one.
@@ -168,9 +170,12 @@ void pa_context_notify_cb (pa_context* ctx, void* userdata) {
     }
 }
 
-PulseAudioPlaybackRecorder::PulseAudioPlaybackRecorder () :
+PulseAudioPlaybackRecorder::PulseAudioPlaybackRecorder (std::string source, float gain, float threshold) :
     m_fft (kiss_fftr_alloc (kFftSize, 0, nullptr, nullptr)), m_window (kFftSize), m_binBand (kFftSize / 2 + 1, -1) {
     m_debug = std::getenv ("LWE_AUDIO_DEBUG") != nullptr;
+    m_captureData.wantedSource = std::move (source);
+    m_captureData.gain = gain > 0.0f ? gain : 1.0f;
+    m_threshold = std::max (threshold, kSilence);
 
     // Hann window
     for (size_t i = 0; i < kFftSize; i++) {
@@ -251,7 +256,9 @@ void PulseAudioPlaybackRecorder::analyse (const std::vector<float>& ring, float*
 }
 
 void PulseAudioPlaybackRecorder::update () {
-    pa_mainloop_iterate (this->m_mainloop, 0, nullptr);
+    // one iteration handles one event, and capture packets arrive faster than frames are drawn:
+    // drain everything pending, or the stream falls behind and the spectrum keeps dropping out
+    for (int i = 0; i < 64 && pa_mainloop_iterate (this->m_mainloop, 0, nullptr) > 0; i++) { }
 
     const auto now = std::chrono::steady_clock::now ();
     const float dt = m_lastUpdate.time_since_epoch ().count () == 0
@@ -260,7 +267,7 @@ void PulseAudioPlaybackRecorder::update () {
     m_lastUpdate = now;
 
     if (m_captureData.newFrames > 0) {
-	if (m_captureData.peak > kSilence) {
+	if (m_captureData.peak > m_threshold) {
 	    m_lastSound = now;
 	}
 	m_captureData.peak = 0.0f;
@@ -269,8 +276,9 @@ void PulseAudioPlaybackRecorder::update () {
 	this->analyse (m_captureData.right, m_targetRight);
     }
 
-    // a second without sound (or without any data) clears the spectrum, as Wallpaper Engine does
-    if (now - m_lastSound > std::chrono::seconds (1)) {
+    // a second without sound (or without any data) clears the spectrum, as Wallpaper Engine does;
+    // so does switching the wallpaper's audio off
+    if (now - m_lastSound > std::chrono::seconds (1) || !this->enabled) {
 	std::fill (std::begin (m_targetLeft), std::end (m_targetLeft), 0.0f);
 	std::fill (std::begin (m_targetRight), std::end (m_targetRight), 0.0f);
     }

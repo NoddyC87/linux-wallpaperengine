@@ -33,9 +33,12 @@ public:
 	float peak = 0.0f;
 	pa_stream* captureStream = nullptr;
 	std::string monitorName;
+	/** Source asked for on the command line; empty = the default output's monitor */
+	std::string wantedSource;
+	float gain = 1.0f;
     };
 
-    PulseAudioPlaybackRecorder ();
+    PulseAudioPlaybackRecorder (std::string source = "", float gain = 1.0f, float threshold = 0.0f);
     ~PulseAudioPlaybackRecorder () override;
 
     void update () override;
@@ -59,6 +62,7 @@ private:
     float m_targetRight[64] = { 0 };
     std::chrono::steady_clock::time_point m_lastSound = {};
     std::chrono::steady_clock::time_point m_lastUpdate = {};
+    float m_threshold = 0.0f;
     bool m_debug = false;
     std::chrono::steady_clock::time_point m_lastDebug = {};
 };
