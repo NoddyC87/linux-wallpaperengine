@@ -333,6 +333,20 @@ CText::TextExtent CText::measureText (const std::string& text) const {
 	maxDescent = std::max (maxDescent, static_cast<int> (slot->bitmap.rows) - slot->bitmap_top);
     }
 
+    // Wallpaper Engine's text line is 1.25 x the pixel size tall whatever the font: the editor's
+    // stored box (minus 2 x padding when the layer has effects) is 1.22-1.25 x the size for every
+    // text layer in Audi F1, Vice City Landscape and Lonely Cat (e.g. 620 px for the 496 px Audi
+    // clock, whose ink is ~380 px). Effects such as Perspective rely on that headroom. Centre the
+    // font's ascender..descender in the line and never cut off ink that sticks out of it.
+    if (m_ftFace->size != nullptr) {
+	const int fontAscent = static_cast<int> (m_ftFace->size->metrics.ascender >> 6);
+	const int fontDescent = static_cast<int> (-(m_ftFace->size->metrics.descender >> 6));
+	const int line = static_cast<int> (std::lround (1.25 * m_ftFace->size->metrics.y_ppem));
+	const int ascent = fontAscent + std::max (0, line - fontAscent - fontDescent) / 2;
+	maxAscent = std::max (maxAscent, ascent);
+	maxDescent = std::max (maxDescent, line - ascent);
+    }
+
     return {
 	static_cast<int> (std::clamp<int64_t> (penX, 1, std::numeric_limits<int>::max ())),
 	std::max (1, maxAscent + maxDescent),
