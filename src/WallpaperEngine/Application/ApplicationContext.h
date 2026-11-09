@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WallpaperEngine/Render/DisplayOptions.h"
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -117,6 +118,8 @@ public:
 	    int maximumFPS;
 	    /** Hardware decoder passed to libmpv */
 	    std::string hwdec;
+	    /** Flip, colour options and playback rate applied to every wallpaper */
+	    WallpaperEngine::Render::DisplayOptions display;
 	    /** Indicates if pausing should happen when something goes fullscreen */
 	    bool pauseOnFullscreen;
 	    /**
@@ -214,6 +217,7 @@ public:
             .mode = NORMAL_WINDOW,
             .maximumFPS = 30,
             .hwdec = "auto",
+            .display = {},
             .pauseOnFullscreen = true,
             .pauseOnFullscreenOnlyWhenActive = false,
             .fullscreenPauseIgnoreAppIds = {},

@@ -58,6 +58,8 @@ public:
      * Pause the renderer
      */
     virtual void setPause (bool newState);
+    /** Playback speed for wallpapers with their own clock (videos); scenes follow g_Time */
+    virtual void setPlaybackRate (float rate) { }
 
     /**
      * @return Whether the wallpaper has content that can be captured by --screenshot
@@ -187,6 +189,8 @@ private:
     GLuint m_shader = GL_NONE;
     // shader variables
     GLint g_Texture0 = GL_NONE;
+    GLint g_ColorMatrix = GL_NONE;
+    GLint g_ColorOffset = GL_NONE;
     GLint a_Position = GL_NONE;
     GLint a_TexCoord = GL_NONE;
     /** The framebuffer to draw the background to */

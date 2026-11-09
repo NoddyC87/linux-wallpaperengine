@@ -1,9 +1,9 @@
-#include <algorithm>
 #include "CWallpaper.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Render/Wallpapers/CVideo.h"
 #include "WallpaperEngine/Render/Wallpapers/CWeb.h"
+#include <algorithm>
 
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
@@ -113,10 +113,13 @@ void CWallpaper::setupShaders () {
     sourcePointer = "#version 330\n"
 		    "precision highp float;\n"
 		    "uniform sampler2D g_Texture0;\n"
+		    "uniform mat3 g_ColorMatrix;\n"
+		    "uniform vec3 g_ColorOffset;\n"
 		    "in vec2 v_TexCoord;\n"
 		    "out vec4 out_FragColor;\n"
 		    "void main () {\n"
-		    "out_FragColor = texture (g_Texture0, v_TexCoord);\n"
+		    "vec4 color = texture (g_Texture0, v_TexCoord);\n"
+		    "out_FragColor = vec4 (clamp (g_ColorMatrix * color.rgb + g_ColorOffset, 0.0, 1.0), color.a);\n"
 		    "}";
 
     glShaderSource (fragmentShaderID, 1, &sourcePointer, nullptr);
@@ -179,6 +182,8 @@ void CWallpaper::setupShaders () {
 
     // get textures
     this->g_Texture0 = glGetUniformLocation (this->m_shader, "g_Texture0");
+    this->g_ColorMatrix = glGetUniformLocation (this->m_shader, "g_ColorMatrix");
+    this->g_ColorOffset = glGetUniformLocation (this->m_shader, "g_ColorOffset");
     this->a_Position = glGetAttribLocation (this->m_shader, "a_Position");
     this->a_TexCoord = glGetAttribLocation (this->m_shader, "a_TexCoord");
 }
@@ -272,6 +277,15 @@ void CWallpaper::render (
 	vend = uvs.vend;
     }
 
+    // per-wallpaper display options: mirror, colour options
+    const DisplayOptions& display = this->getContext ().getApp ().getContext ().settings.render.display;
+    if (display.flip) {
+	std::swap (ustart, uend);
+    }
+    glm::mat3 colorMatrix (1.0f);
+    glm::vec3 colorOffset (0.0f);
+    display.colourTransform (colorMatrix, colorOffset);
+
     const GLfloat texCoords[] = {
 	ustart, vstart, uend, vstart, ustart, vend, ustart, vend, uend, vstart, uend, vend,
     };
@@ -301,7 +315,9 @@ void CWallpaper::render (
     glVertexAttribPointer (this->a_Position, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
 
     glUniform1i (this->g_Texture0, 0);
-    // write the framebuffer as is to the screen
+    glUniformMatrix3fv (this->g_ColorMatrix, 1, GL_FALSE, &colorMatrix[0][0]);
+    glUniform3fv (this->g_ColorOffset, 1, &colorOffset[0]);
+    // write the framebuffer to the screen
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texCoordBuffer);
     glDrawArrays (GL_TRIANGLES, 0, 6);
 

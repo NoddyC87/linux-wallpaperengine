@@ -22,6 +22,7 @@ public:
     [[nodiscard]] int getHeight () const override;
 
     void setPause (bool newState) override;
+    void setPlaybackRate (float rate) override;
 
     [[nodiscard]] bool isReadyForScreenshot () const override;
 

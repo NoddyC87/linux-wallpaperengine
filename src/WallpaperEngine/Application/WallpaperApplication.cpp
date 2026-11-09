@@ -528,6 +528,38 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
     if (command == "ping") {
 	return "ok";
     }
+    if (command == "display") {
+	// display <flip|brightness|contrast|saturation|hue|rate> <value>
+	const size_t split = arguments.find (' ');
+	const std::string key = arguments.substr (0, split);
+	const std::string value = split == std::string::npos ? "" : arguments.substr (split + 1);
+	auto& display = this->m_context.settings.render.display;
+	try {
+	    if (key == "flip") {
+		display.flip = value == "on" || value == "1" || value == "true";
+	    } else if (key == "brightness") {
+		display.brightness = std::stof (value);
+	    } else if (key == "contrast") {
+		display.contrast = std::stof (value);
+	    } else if (key == "saturation") {
+		display.saturation = std::stof (value);
+	    } else if (key == "hue") {
+		display.hue = std::stof (value);
+	    } else if (key == "rate") {
+		display.rate = std::clamp (std::stof (value), 0.0f, 1000.0f);
+		if (this->m_renderContext != nullptr) {
+		    for (const auto& wallpaper : this->m_renderContext->getWallpapers () | std::views::values) {
+			wallpaper->setPlaybackRate (display.rate / 100.0f);
+		    }
+		}
+	    } else {
+		return "error usage: display flip|brightness|contrast|saturation|hue|rate <value>";
+	    }
+	} catch (const std::exception&) {
+	    return "error bad value";
+	}
+	return "ok";
+    }
     if (command == "audio") {
 	if (arguments != "on" && arguments != "off") {
 	    return "error usage: audio on|off";
@@ -741,7 +773,27 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	}
 
 	// Get the UV coordinates which define the visible portion based on scaling mode
-	const auto [ustart, uend, vstart, vend] = wallpaper->getState ().getTextureUVs ();
+	auto [ustart, uend, vstart, vend] = wallpaper->getState ().getTextureUVs ();
+
+	// the display options are applied when drawing to the screen, not in the wallpaper's own
+	// framebuffer: apply them here too so a screenshot shows what is on screen
+	const auto& display = this->m_context.settings.render.display;
+	if (display.flip) {
+	    std::swap (ustart, uend);
+	}
+	if (!display.colourNeutral ()) {
+	    glm::mat3 matrix (1.0f);
+	    glm::vec3 offset (0.0f);
+	    display.colourTransform (matrix, offset);
+	    for (int i = 0; i < bufferSize; i += 3) {
+		const glm::vec3 rgb = glm::clamp (
+		    matrix * (glm::vec3 (buffer[i], buffer[i + 1], buffer[i + 2]) / 255.0f) + offset, 0.0f, 1.0f
+		);
+		buffer[i] = static_cast<uint8_t> (rgb.r * 255.0f + 0.5f);
+		buffer[i + 1] = static_cast<uint8_t> (rgb.g * 255.0f + 0.5f);
+		buffer[i + 2] = static_cast<uint8_t> (rgb.b * 255.0f + 0.5f);
+	    }
+	}
 
 	captures.push_back (
 	    { buffer, readWidth, readHeight, vpWidth, vpHeight, currentXOffset, ustart, uend, vstart, vend }
@@ -1043,8 +1095,13 @@ void WallpaperApplication::render () {
 
 	// keep track of the previous frame's time
 	g_TimeLast = g_Time;
-	// calculate the current time value
-	g_Time = m_videoDriver->getRenderTime ();
+	// calculate the current time value; the playback rate scales how fast scene time runs
+	{
+	    static float lastRealTime = m_videoDriver->getRenderTime ();
+	    const float realTime = m_videoDriver->getRenderTime ();
+	    g_Time += (realTime - lastRealTime) * (this->m_context.settings.render.display.rate / 100.0f);
+	    lastRealTime = realTime;
+	}
 	// advance timeline (keyframe) animations before anything renders this frame
 	Data::Model::AnimationRegistry::tick (g_Time);
 	// update audio recorder

@@ -604,6 +604,26 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.flag ()
 	.store_into (this->settings.general.onlyListProperties);
 
+    configurationGroup.add_argument ("--flip")
+	.help ("Mirror the wallpaper horizontally")
+	.flag ()
+	.action ([this] (const std::string& value) -> void { this->settings.render.display.flip = true; });
+    for (const auto& [flag, member, help] :
+	 std::initializer_list<std::tuple<const char*, float WallpaperEngine::Render::DisplayOptions::*, const char*>> {
+	     { "--brightness", &WallpaperEngine::Render::DisplayOptions::brightness,
+	       "Brightness, 0-100 (50 = unchanged)" },
+	     { "--contrast", &WallpaperEngine::Render::DisplayOptions::contrast, "Contrast, 0-100 (50 = unchanged)" },
+	     { "--saturation", &WallpaperEngine::Render::DisplayOptions::saturation,
+	       "Saturation, 0-100 (50 = unchanged)" },
+	     { "--hue", &WallpaperEngine::Render::DisplayOptions::hue, "Hue shift, 0-100 (50 = unchanged)" },
+	     { "--playback-rate", &WallpaperEngine::Render::DisplayOptions::rate,
+	       "Playback rate in percent (100 = normal)" },
+	 }) {
+	configurationGroup.add_argument (flag).help (help).action ([this, member] (const std::string& value) -> void {
+	    this->settings.render.display.*member = std::stof (value);
+	});
+    }
+
     configurationGroup.add_argument ("--control-socket")
 	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });

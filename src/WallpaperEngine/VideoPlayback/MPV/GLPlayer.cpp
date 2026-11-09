@@ -96,6 +96,14 @@ void GLPlayer::clearMuted () {
     }
 }
 
+void GLPlayer::setSpeed (double speed) {
+    // mpv accepts 0.01 to 100
+    speed = speed < 0.01 ? 0.01 : (speed > 100.0 ? 100.0 : speed);
+    if (this->m_handle) {
+	mpv_set_property (this->m_handle, "speed", MPV_FORMAT_DOUBLE, &speed);
+    }
+}
+
 void GLPlayer::setVolume (double volume) {
     this->m_volume = volume;
 

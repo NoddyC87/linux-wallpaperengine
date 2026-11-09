@@ -29,6 +29,7 @@ CVideo::CVideo (
     // a volume of 0 mutes the mpv backend (matching what --volume 0 already does).
     const auto& audioSettings = this->getContext ().getApp ().getContext ().settings.audio;
     this->m_player->setVolume (audioSettings.enabled ? audioSettings.volume * 100.0 / 128.0 : 0.0);
+    this->m_player->setSpeed (this->getContext ().getApp ().getContext ().settings.render.display.rate / 100.0);
     // make sure the video has at least one usage marked, this ensures the video plays
     this->m_player->incrementUsageCount ();
 }
@@ -54,6 +55,8 @@ void CVideo::renderFrame (const glm::ivec4& viewport) {
 bool CVideo::isReadyForScreenshot () const { return this->m_player->hasFrame (); }
 
 const Data::Model::Video& CVideo::getVideo () const { return *this->getWallpaperData ().as<Data::Model::Video> (); }
+
+void CVideo::setPlaybackRate (const float rate) { this->m_player->setSpeed (rate); }
 
 void CVideo::setPause (bool newState) {
     if (newState) {

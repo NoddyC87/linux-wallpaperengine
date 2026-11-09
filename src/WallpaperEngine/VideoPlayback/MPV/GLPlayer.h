@@ -43,6 +43,8 @@ public:
     void setMuted ();
     void clearMuted ();
     void setVolume (double volume);
+    /** Playback speed, 1 = normal */
+    void setSpeed (double speed);
     void setPaused ();
     void clearPaused ();
 

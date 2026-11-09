@@ -14,6 +14,8 @@ namespace WallpaperEngine::Application {
  *   ping                  -> ok
  *   set <name> <value>    -> ok | error <reason>     (value is the rest of the line)
  *   reload                -> ok                      (rebuild the scenes with the current values)
+ *   display <key> <value> -> ok | error ...          (flip on|off; brightness, contrast, saturation,
+ *                                                     hue 0-100 with 50 neutral; rate in percent)
  *   audio on|off          -> ok                      (audio-reactive effects follow the sound, or stay still)
  */
 class ControlSocket {
