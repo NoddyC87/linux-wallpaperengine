@@ -40,7 +40,29 @@ MaterialPassUniquePtr MaterialParser::parsePass (const JSON& it, const Project& 
     const auto textures = it.optional ("textures");
     const auto usertextures = it.optional ("usertextures");
     const auto combos = it.optional ("combos");
-    const auto constants = it.optional ("constantshadervalues");
+    // "usershadervalues" binds a material constant to a project property the other way round
+    // from constantshadervalues: { "<property>": "<constant>" } (Eagle Flag's flag colours).
+    // Fold them into the constants as property-bound values so they follow the property.
+    JSON constantValues = it.optional ("constantshadervalues", JSON::object ());
+    if (!constantValues.is_object ()) {
+	constantValues = JSON::object ();
+    }
+    if (const auto userValues = it.optional ("usershadervalues"); userValues.has_value () && userValues->is_object ()) {
+	for (const auto& [property, constant] : userValues->items ()) {
+	    if (!constant.is_string () || !project.properties.contains (property)) {
+		continue;
+	    }
+	    const std::string name = constant.get<std::string> ();
+	    // the value is only a placeholder of the right kind: the property's value replaces it
+	    JSON bound = { { "user", property },
+			   { "value", constantValues.contains (name) ? constantValues[name] : JSON (0) } };
+	    if (bound["value"].is_object ()) {
+		continue; // already bound to something
+	    }
+	    constantValues[name] = bound;
+	}
+    }
+    const std::optional<JSON> constants = constantValues.empty () ? std::nullopt : std::optional<JSON> (constantValues);
 
     return std::make_unique<MaterialPass> (MaterialPass {
 	// TODO: REMOVE THIS UGLY STD::STRING CREATION

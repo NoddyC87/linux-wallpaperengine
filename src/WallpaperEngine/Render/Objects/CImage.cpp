@@ -214,15 +214,17 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     }
 
     // If the wallpaper doesn't specify a size, fall back to the texture or model dimensions
-    if ((size.x == 0.0f || size.y == 0.0f) && this->m_texture != nullptr) {
-	size.x = static_cast<float> (this->m_texture->getRealWidth ());
-	size.y = static_cast<float> (this->m_texture->getRealHeight ());
-    } else if (
-	(size.x == 0.0f || size.y == 0.0f) && this->getImage ().model->width.has_value ()
-	&& this->getImage ().model->height.has_value ()
-    ) {
+    // The model's width/height is the layer's authored size; the first texture can be something
+    // else entirely (Deep Space's background lists a 480x270 flow mask first, and was drawn
+    // quarter-size). Only fall back to the texture when the model gives no size.
+    if ((size.x == 0.0f || size.y == 0.0f) && this->getImage ().model->width.has_value ()
+	&& this->getImage ().model->height.has_value () && this->getImage ().model->width.value () > 0
+	&& this->getImage ().model->height.value () > 0) {
 	size.x = static_cast<float> (this->getImage ().model->width.value ());
 	size.y = static_cast<float> (this->getImage ().model->height.value ());
+    } else if ((size.x == 0.0f || size.y == 0.0f) && this->m_texture != nullptr) {
+	size.x = static_cast<float> (this->m_texture->getRealWidth ());
+	size.y = static_cast<float> (this->m_texture->getRealHeight ());
     }
 
     // fullscreen layers should use the whole projection's size
@@ -968,15 +970,17 @@ const glm::vec3& CImage::getCompositeColor () const { return this->m_image.color
 glm::vec2 CImage::resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const {
     glm::vec2 size = this->getSize ();
 
-    if ((size.x == 0.0f || size.y == 0.0f) && this->m_texture != nullptr) {
-	size.x = static_cast<float> (this->m_texture->getRealWidth ());
-	size.y = static_cast<float> (this->m_texture->getRealHeight ());
-    } else if (
-	(size.x == 0.0f || size.y == 0.0f) && this->getImage ().model->width.has_value ()
-	&& this->getImage ().model->height.has_value ()
-    ) {
+    // The model's width/height is the layer's authored size; the first texture can be something
+    // else entirely (Deep Space's background lists a 480x270 flow mask first, and was drawn
+    // quarter-size). Only fall back to the texture when the model gives no size.
+    if ((size.x == 0.0f || size.y == 0.0f) && this->getImage ().model->width.has_value ()
+	&& this->getImage ().model->height.has_value () && this->getImage ().model->width.value () > 0
+	&& this->getImage ().model->height.value () > 0) {
 	size.x = static_cast<float> (this->getImage ().model->width.value ());
 	size.y = static_cast<float> (this->getImage ().model->height.value ());
+    } else if ((size.x == 0.0f || size.y == 0.0f) && this->m_texture != nullptr) {
+	size.x = static_cast<float> (this->m_texture->getRealWidth ());
+	size.y = static_cast<float> (this->m_texture->getRealHeight ());
     }
 
     if (this->getImage ().model->fullscreen) {
@@ -1136,6 +1140,15 @@ const Image& CImage::getImage () const { return this->m_image; }
 glm::vec2 CImage::getSize () const {
     if (this->m_size.x > 0.0f && this->m_size.y > 0.0f) {
 	return this->m_size;
+    }
+    // the object's own size, then the model's, then the first texture's
+    if (this->getImage ().size.x > 0.0f && this->getImage ().size.y > 0.0f) {
+	return this->getImage ().size;
+    }
+    const auto& model = *this->getImage ().model;
+    if (model.width.has_value () && model.height.has_value () && model.width.value () > 0
+	&& model.height.value () > 0) {
+	return { static_cast<float> (model.width.value ()), static_cast<float> (model.height.value ()) };
     }
     if (this->m_texture == nullptr) {
 	return this->getImage ().size;
