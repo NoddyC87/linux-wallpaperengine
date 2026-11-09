@@ -194,6 +194,37 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	}
     );
 
+    // A text layer's content is text even when it looks like a number: the generic value parser
+    // turned Dino Run's score "00000" into the number 0, whose string form is empty, so the layer
+    // was never drawn. Keep the literal string.
+    if (const auto raw = it.find ("text"); raw != it.end ()) {
+	const JSON& literal = raw->is_object () && raw->contains ("value") ? (*raw)["value"] : *raw;
+	if (literal.is_string () && text->text->value->getType () != DynamicValue::UnderlyingType::String) {
+	    text->text->value->update (literal.get<std::string> (), DynamicValue::UpdateSource::Initialization);
+	}
+    }
+
+    // text styles (plain values; Wallpaper Engine lets users bind them, which nothing we have uses)
+    const auto flag = [&it] (const char* key) {
+	const auto value = it.find (key);
+	if (value == it.end ()) {
+	    return false;
+	}
+	const JSON& plain = value->is_object () && value->contains ("value") ? (*value)["value"] : *value;
+	return plain.is_boolean () ? plain.get<bool> () : (plain.is_number () && plain.get<double> () != 0.0);
+    };
+    text->style.outline = flag ("outline");
+    text->style.outlineThickness = it.optional ("outlinethickness", 1.0f);
+    text->style.outlineColor = it.optional ("outlinecolor", glm::vec3 (0.0f));
+    text->style.dropShadow = flag ("dropshadow");
+    text->style.shadowSize = it.optional ("dropshadowsize", 1.0f);
+    text->style.shadowOpacity = it.optional ("dropshadowopacity", 0.5f);
+    text->style.shadowColor = it.optional ("dropshadowcolor", glm::vec3 (0.0f));
+    text->style.shadowOffset = it.optional ("dropshadowoffset", glm::vec2 (0.0f));
+    text->style.background = flag ("opaquebackground");
+    text->style.backgroundColor = it.optional ("backgroundcolor", glm::vec3 (0.0f));
+    text->style.backgroundBrightness = it.optional ("backgroundbrightness", 1.0f);
+
     const auto effects = it.find ("effects");
     if (effects == it.end () || !effects->is_array () || effects->empty ()) {
 	return text;

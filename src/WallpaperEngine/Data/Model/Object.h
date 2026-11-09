@@ -623,6 +623,23 @@ struct TextData {
     std::unique_ptr<class Image> effectLayer;
     std::string targetName;
     glm::ivec2 targetSize = { 0, 0 };
+    /**
+     * Wallpaper Engine's text styles. Sizes are in scene pixels at the text's own scale (the
+     * engine's units are not decoded; these names are the keys it registers).
+     */
+    struct Style {
+	bool outline = false;
+	float outlineThickness = 1.0f;
+	glm::vec3 outlineColor = glm::vec3 (0.0f);
+	bool dropShadow = false;
+	float shadowSize = 1.0f;
+	float shadowOpacity = 0.5f;
+	glm::vec3 shadowColor = glm::vec3 (0.0f);
+	glm::vec2 shadowOffset = glm::vec2 (0.0f);
+	bool background = false;
+	glm::vec3 backgroundColor = glm::vec3 (0.0f);
+	float backgroundBrightness = 1.0f;
+    } style = {};
     // TODO: PARSE LIMITS TOO!
 };
 

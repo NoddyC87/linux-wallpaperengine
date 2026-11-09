@@ -78,6 +78,10 @@ GLuint compileShader (GLenum type, const char* source) {
 }
 } // namespace
 
+namespace {
+void uploadMask (GLuint& texture, int width, int height, const std::vector<uint8_t>& pixels);
+} // namespace
+
 CText::CText (Wallpapers::CScene& scene, const Text& text) :
     CObject (scene, text), ScriptableObject (scene, text), m_text (text) {
     this->registerProperty ("color", *text.color->value);
@@ -106,6 +110,11 @@ CText::~CText () {
     }
     if (m_texture != 0) {
 	glDeleteTextures (1, &m_texture);
+    }
+    for (GLuint* texture : { &m_outlineTexture, &m_shadowTexture, &m_whiteTexture }) {
+	if (*texture != 0) {
+	    glDeleteTextures (1, texture);
+	}
     }
     if (m_ftFace != nullptr) {
 	FT_Done_Face (m_ftFace);
@@ -143,6 +152,10 @@ void CText::setup () {
 
     if (scripted) {
 	initScriptLayer ();
+    }
+
+    if (m_text.style.background) {
+	uploadMask (m_whiteTexture, 1, 1, { 255 });
     }
 
     m_valid = m_texture != 0 && m_program != 0 && m_vao != 0;
@@ -474,7 +487,14 @@ void CText::rebuildTextureFrom (const std::string& text) {
     // end; quad y- is the top of the text (see uploadQuadVertices)
     m_quadOffset = -(quadSize - quadSize * kept) * 0.5f;
     quadSize *= kept;
-    uploadTexture (extent.width, extent.height, rasterize (text, extent));
+    const std::vector<uint8_t> pixels = rasterize (text, extent);
+    uploadTexture (extent.width, extent.height, pixels);
+    if (m_text.style.outline || m_text.style.dropShadow) {
+	// bitmap pixels per unit of the text's own space
+	buildStyleTextures (
+	    pixels, extent.width, extent.height, static_cast<float> (extent.width) / std::max (quadSize.x, 1.0f)
+	);
+    }
 
     if (shrunk) {
 	FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (m_lastPixelSize));
@@ -485,6 +505,158 @@ void CText::rebuildTextureFrom (const std::string& text) {
     m_lastRenderedText = text;
 
     uploadQuadVertices ();
+}
+
+namespace {
+// Grows the mask by `radius` pixels: a max filter, horizontal then vertical (a square
+// neighbourhood, close enough to round at outline widths and linear in the radius)
+void dilate (std::vector<uint8_t>& mask, int width, int height, int radius) {
+    if (radius <= 0) {
+	return;
+    }
+    std::vector<uint8_t> pass (mask.size ());
+    for (int y = 0; y < height; y++) {
+	for (int x = 0; x < width; x++) {
+	    uint8_t best = 0;
+	    for (int k = std::max (0, x - radius); k <= std::min (width - 1, x + radius) && best < 255; k++) {
+		best = std::max (best, mask[static_cast<size_t> (y) * width + k]);
+	    }
+	    pass[static_cast<size_t> (y) * width + x] = best;
+	}
+    }
+    for (int y = 0; y < height; y++) {
+	for (int x = 0; x < width; x++) {
+	    uint8_t best = 0;
+	    for (int k = std::max (0, y - radius); k <= std::min (height - 1, y + radius) && best < 255; k++) {
+		best = std::max (best, pass[static_cast<size_t> (k) * width + x]);
+	    }
+	    mask[static_cast<size_t> (y) * width + x] = best;
+	}
+    }
+}
+
+// Box blur with running sums, twice per axis (close to a Gaussian)
+void blur (std::vector<uint8_t>& mask, int width, int height, int radius) {
+    if (radius <= 0) {
+	return;
+    }
+    std::vector<uint8_t> pass (mask.size ());
+    const int window = 2 * radius + 1;
+    for (int round = 0; round < 2; round++) {
+	for (int y = 0; y < height; y++) {
+	    int sum = 0;
+	    for (int x = -radius; x < width; x++) {
+		if (x + radius < width) {
+		    sum += mask[static_cast<size_t> (y) * width + x + radius];
+		}
+		if (x - radius - 1 >= 0) {
+		    sum -= mask[static_cast<size_t> (y) * width + x - radius - 1];
+		}
+		if (x >= 0) {
+		    pass[static_cast<size_t> (y) * width + x] = static_cast<uint8_t> (sum / window);
+		}
+	    }
+	}
+	for (int x = 0; x < width; x++) {
+	    int sum = 0;
+	    for (int y = -radius; y < height; y++) {
+		if (y + radius < height) {
+		    sum += pass[static_cast<size_t> (y + radius) * width + x];
+		}
+		if (y - radius - 1 >= 0) {
+		    sum -= pass[static_cast<size_t> (y - radius - 1) * width + x];
+		}
+		if (y >= 0) {
+		    mask[static_cast<size_t> (y) * width + x] = static_cast<uint8_t> (sum / window);
+		}
+	    }
+	}
+    }
+}
+
+void uploadMask (GLuint& texture, int width, int height, const std::vector<uint8_t>& pixels) {
+    const bool first = texture == 0;
+    if (first) {
+	glGenTextures (1, &texture);
+    }
+    glBindTexture (GL_TEXTURE_2D, texture);
+    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D (GL_TEXTURE_2D, 0, GL_RED, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels.data ());
+    if (first) {
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+}
+} // namespace
+
+void CText::buildStyleTextures (const std::vector<uint8_t>& pixels, int width, int height, float pixelsPerUnit) {
+    const auto& style = m_text.style;
+    const int outlineRadius = style.outline
+	? std::clamp (static_cast<int> (std::lround (style.outlineThickness * pixelsPerUnit)), 1, 64)
+	: 0;
+    const int shadowRadius
+	= style.dropShadow ? std::clamp (static_cast<int> (std::lround (style.shadowSize * pixelsPerUnit)), 0, 64) : 0;
+    // room for the grown outline and for the blurred shadow (which starts from the outlined shape)
+    const int margin = outlineRadius + 2 * shadowRadius + 1;
+    const int paddedWidth = width + 2 * margin;
+    const int paddedHeight = height + 2 * margin;
+
+    std::vector<uint8_t> padded (static_cast<size_t> (paddedWidth) * paddedHeight, 0);
+    for (int y = 0; y < height; y++) {
+	std::copy_n (
+	    pixels.begin () + static_cast<size_t> (y) * width, width,
+	    padded.begin () + static_cast<size_t> (y + margin) * paddedWidth + margin
+	);
+    }
+
+    dilate (padded, paddedWidth, paddedHeight, outlineRadius);
+    if (style.outline) {
+	uploadMask (m_outlineTexture, paddedWidth, paddedHeight, padded);
+    }
+    if (style.dropShadow) {
+	blur (padded, paddedWidth, paddedHeight, shadowRadius);
+	uploadMask (m_shadowTexture, paddedWidth, paddedHeight, padded);
+    }
+    m_styleScale = { static_cast<float> (paddedWidth) / width, static_cast<float> (paddedHeight) / height };
+}
+
+void CText::drawMask (const glm::mat4& mvp, GLuint texture, const glm::vec4& color) const {
+    glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
+    glUniform4f (m_uColor, color.r, color.g, color.b, color.a);
+    glActiveTexture (GL_TEXTURE0);
+    glBindTexture (GL_TEXTURE_2D, texture);
+    glUniform1i (m_uTexture, 0);
+    glBindVertexArray (m_vao);
+    glDrawArrays (GL_TRIANGLES, 0, 6);
+    glBindVertexArray (0);
+}
+
+void CText::drawStyled (const glm::mat4& mvp, const glm::vec4& color) const {
+    const auto& style = m_text.style;
+    glUseProgram (m_program);
+
+    if (style.background && m_whiteTexture != 0 && m_quadSize.x > 0.0f && m_quadSize.y > 0.0f) {
+	// a panel behind the text: its bounds plus the padding on every side
+	const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
+	const glm::vec3 grow ((m_quadSize + 2.0f * pad) / m_quadSize, 1.0f);
+	this->drawMask (
+	    glm::scale (mvp, grow), m_whiteTexture,
+	    glm::vec4 (style.backgroundColor * style.backgroundBrightness, color.a)
+	);
+    }
+    const glm::mat4 styleMvp = glm::scale (mvp, glm::vec3 (m_styleScale, 1.0f));
+    if (style.dropShadow && m_shadowTexture != 0) {
+	// offset in the text's own space, y up (the quad's local -y is up on screen)
+	const glm::mat4 shifted = glm::translate (mvp, glm::vec3 (style.shadowOffset.x, -style.shadowOffset.y, 0.0f))
+	    * glm::scale (glm::mat4 (1.0f), glm::vec3 (m_styleScale, 1.0f));
+	this->drawMask (shifted, m_shadowTexture, glm::vec4 (style.shadowColor, color.a * style.shadowOpacity));
+    }
+    if (style.outline && m_outlineTexture != 0) {
+	this->drawMask (styleMvp, m_outlineTexture, glm::vec4 (style.outlineColor, color.a));
+    }
+    this->drawMask (mvp, m_texture, color);
 }
 
 void CText::buildShader () {
@@ -667,17 +839,12 @@ void CText::render () {
     glEnable (GL_BLEND);
     glBlendFunc (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    glUseProgram (m_program);
-    glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
-    glUniform4f (m_uColor, color.r, color.g, color.b, color.a * alpha);
-
-    glActiveTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, m_texture);
-    glUniform1i (m_uTexture, 0);
-
-    glBindVertexArray (m_vao);
-    glDrawArrays (GL_TRIANGLES, 0, 6);
-    glBindVertexArray (0);
+    // Image layers can leave depth testing or face culling on, and alpha writes off; text is a flat
+    // overlay drawn in scene order, so none of that may hide it
+    glDisable (GL_DEPTH_TEST);
+    glDisable (GL_CULL_FACE);
+    glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    this->drawStyled (mvp, glm::vec4 (color.r, color.g, color.b, color.a * alpha));
 #if !NDEBUG
     glPopDebugGroup ();
 #endif /* DEBUG */
@@ -722,15 +889,7 @@ void CText::renderIntoTarget (const glm::vec4& color, float alpha) {
     glEnable (GL_BLEND);
     // keep a straight alpha in the target so the layer composites like an image
     glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    glUseProgram (m_program);
-    glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
-    glUniform4f (m_uColor, color.r, color.g, color.b, color.a);
-    glActiveTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, m_texture);
-    glUniform1i (m_uTexture, 0);
-    glBindVertexArray (m_vao);
-    glDrawArrays (GL_TRIANGLES, 0, 6);
-    glBindVertexArray (0);
+    this->drawStyled (mvp, color);
 
     glBindFramebuffer (GL_FRAMEBUFFER, static_cast<GLuint> (previousFramebuffer));
     glViewport (previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);

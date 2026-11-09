@@ -107,5 +107,17 @@ private:
     glm::ivec2 m_targetSize = { 0, 0 };
     void ensureEffectLayer ();
     void renderIntoTarget (const glm::vec4& color, float alpha);
+
+    // Text styles: the outline is the glyph mask grown by its thickness, the shadow the mask
+    // blurred; both live in textures a margin larger than the glyph bitmap on every side.
+    void buildStyleTextures (const std::vector<uint8_t>& pixels, int width, int height, float pixelsPerUnit);
+    void drawMask (const glm::mat4& mvp, GLuint texture, const glm::vec4& color) const;
+    /** Background panel, shadow, outline, then the glyphs */
+    void drawStyled (const glm::mat4& mvp, const glm::vec4& color) const;
+    GLuint m_outlineTexture = 0;
+    GLuint m_shadowTexture = 0;
+    GLuint m_whiteTexture = 0;
+    /** How much larger than the glyph quad the style quads are (per axis) */
+    glm::vec2 m_styleScale = { 1.0f, 1.0f };
 };
 } // namespace WallpaperEngine::Render::Objects
