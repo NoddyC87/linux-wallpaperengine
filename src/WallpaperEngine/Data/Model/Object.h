@@ -139,6 +139,13 @@ struct ImageData {
     std::vector<ImageEffectUniquePtr> effects;
     /** The animation layers used in the puppet warp */
     std::vector<ImageAnimationLayerUniquePtr> animationLayers;
+    /** Sample the layer's own render targets without filtering */
+    bool noInterpolation = false;
+    /** Clamp instead of repeating when the layer's render targets are sampled outside 0-1 */
+    bool clampUVs = false;
+    /** Parsed for later phases */
+    bool perspective = false;
+    bool copyBackground = false;
 };
 
 class Image : public Object, public ImageData {

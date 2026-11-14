@@ -86,6 +86,8 @@ private:
 	const glm::vec3& origin, const glm::vec2& size, const glm::vec3& scale, float sceneWidth, float sceneHeight
     );
     void uploadGeometryBuffers (const glm::vec2& size);
+    void applyQuadInset (float& x, float& y, float& width, float& height) const;
+    [[nodiscard]] uint32_t getLayerTextureFlags () const;
     [[nodiscard]] bool shouldRenderFinalPass (bool isLastPass) const;
     bool configurePassTarget (
 	Effects::CPass* pass, std::shared_ptr<const CFBO>& drawTo,

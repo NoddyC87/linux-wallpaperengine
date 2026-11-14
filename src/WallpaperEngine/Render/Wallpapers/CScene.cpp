@@ -338,6 +338,8 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // ensure the virtual mouse position is up to date
     this->updateMouse (viewport);
 
+    this->m_frametime = glm::clamp (g_Time - g_TimeLast, 0.0001f, 0.25f);
+
     // zoom and camera shake
     this->m_camera->update (g_Time);
 

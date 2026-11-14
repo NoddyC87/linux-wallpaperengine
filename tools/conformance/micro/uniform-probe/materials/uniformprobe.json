@@ -1,0 +1,9 @@
+{
+	"passes" : [ {
+		"shader" : "uniformprobe",
+		"cullmode" : "nocull",
+		"depthtest" : "disabled",
+		"depthwrite" : "disabled",
+		"blending" : "normal"
+	} ]
+}

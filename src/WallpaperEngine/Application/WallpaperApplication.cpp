@@ -1500,9 +1500,10 @@ void WallpaperApplication::render () {
 	// update g_Daytime
 	time (&seconds);
 	timeinfo = localtime (&seconds);
+	// fraction of the day gone, down to the second
 	g_Daytime = Determinism::get ().enabled
 	    ? 0.5f
-	    : static_cast<float> ((timeinfo->tm_hour * 60) + timeinfo->tm_min) / (24.0f * 60.0f);
+	    : static_cast<float> (timeinfo->tm_hour * 3600 + timeinfo->tm_min * 60 + timeinfo->tm_sec) / 86400.0f;
 
 	// keep track of the previous frame's time
 	g_TimeLast = g_Time;
@@ -1512,9 +1513,16 @@ void WallpaperApplication::render () {
 	    if (this->m_lastRealTime < 0.0f) {
 		this->m_lastRealTime = realTime;
 	    }
-	    const float elapsed
-		= Determinism::get ().enabled ? Determinism::get ().step : realTime - this->m_lastRealTime;
+	    // a frame never counts for less than 0.1 ms or more than a quarter of a second, so a
+	    // stall does not make everything jump
+	    const float elapsed = Determinism::get ().enabled
+		? Determinism::get ().step
+		: std::clamp (realTime - this->m_lastRealTime, 0.0001f, 0.25f);
 	    g_Time += elapsed * (this->m_context.settings.render.display.rate / 100.0f);
+	    // scene time starts again after five days, as in Wallpaper Engine
+	    if (g_Time > 432000.0f) {
+		g_Time = 0.0f;
+	    }
 	    this->m_lastRealTime = realTime;
 	}
 	// advance timeline (keyframe) animations before anything renders this frame

@@ -64,6 +64,8 @@ public:
      * the centre of the scene, y down), including this frame's parallax shift for the layer
      */
     [[nodiscard]] glm::mat4 getSceneToDraw (const WallpaperEngine::Data::Model::Object& object) const;
+    /** Seconds the last frame took, kept between 0.0001 and 0.25 (g_Frametime) */
+    [[nodiscard]] const float* getFrametime () const { return &this->m_frametime; }
     /** The smoothed parallax position as a 0-1 fraction of the scene (g_ParallaxPosition) */
     [[nodiscard]] const glm::vec2* getParallaxPosition () const;
 
@@ -101,6 +103,7 @@ private:
     glm::vec2 m_mousePositionNormalized = {};
     /** Smoothed parallax position in scene units (y up); starts at the centre of the scene */
     glm::vec2 m_parallaxPosition = {};
+    float m_frametime = 1.0f / 30.0f;
     /** Pointer as a 0-1 fraction of the scene with y up, whatever way the output is flipped */
     glm::vec2 m_pointerScene = { 0.5f, 0.5f };
     glm::vec2 m_parallaxPositionNormalized = { 0.5f, 0.5f };

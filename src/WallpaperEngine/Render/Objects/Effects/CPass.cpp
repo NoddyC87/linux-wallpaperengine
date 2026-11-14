@@ -184,6 +184,15 @@ void CPass::setupRenderTexture () {
     // use the shader we have registered
     glUseProgram (this->m_programID);
 
+    // slots nothing is bound to report a 2 x 2 texture, as Wallpaper Engine does
+    for (int slot = 0; slot < TEXTURE_SLOTS; slot++) {
+	this->m_slotResolution[slot] = glm::vec4 (2.0f);
+	this->m_slotTexel[slot] = { 0.5f, 0.5f, 2.0f, 2.0f };
+	this->m_slotMipMapInfo[slot] = 1.0f;
+	this->m_slotRotation[slot] = glm::vec4 (0.0f);
+	this->m_slotTranslation[slot] = glm::vec2 (0.0f);
+    }
+
     auto texture0 = this->resolveTexture0 ();
     const auto animation = this->resolveTextureAnimationState (texture0);
 
@@ -194,18 +203,24 @@ void CPass::setupRenderTexture () {
 	this->m_texture0Resolution = *texture0->getResolution ();
     }
 
-    // used in animations when one of the frames is vertical instead of horizontal
-    // rotation with translation = origin and end of the image to display
-    if (this->g_Texture0Rotation != -1) {
-	glUniform4f (
-	    this->g_Texture0Rotation, animation.rotation.x, animation.rotation.y, animation.rotation.z,
-	    animation.rotation.w
-	);
+    this->updateDerivedUniforms ();
+}
+
+void CPass::updateDerivedUniforms () {
+    if (this->m_modelMatrix != nullptr) {
+	const glm::mat4& model = *this->m_modelMatrix;
+	this->m_modelMatrixInverse = glm::inverse (model);
+	// the model's three axes, each brought to unit length
+	for (int axis = 0; axis < 3; axis++) {
+	    const glm::vec3 column (model[axis]);
+	    const float length = glm::length (column);
+	    this->m_normalModelMatrix[axis] = length > 0.0f ? column / length : column;
+	}
     }
-    // this actually picks the origin point of the image from the atlast
-    if (this->g_Texture0Translation != -1) {
-	glUniform2f (this->g_Texture0Translation, animation.translation.x, animation.translation.y);
-    }
+
+    const bool pressed = this->getContext ().getInputContext ().getMouseInput ().leftClick ()
+	== WallpaperEngine::Input::MouseClickStatus::Clicked;
+    this->m_pointerState = { pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f, 0.0f };
 }
 
 std::shared_ptr<const TextureProvider> CPass::resolveTexture0 () {
@@ -281,16 +296,32 @@ CPass::resolveTextureAnimationState (const std::shared_ptr<const TextureProvider
     return state;
 }
 
-void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& texture, uint32_t frame) const {
+void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& texture, uint32_t frame) {
     if (texture == nullptr) {
 	return;
     }
 
+    // every slot plays its own animation; slot 0's frame is chosen by the caller
+    TextureAnimationState animation = this->resolveTextureAnimationState (texture);
+    if (index != 0) {
+	frame = animation.currentTexture;
+    }
+
     glActiveTexture (GL_TEXTURE0 + index);
     glBindTexture (GL_TEXTURE_2D, texture->getTextureID (frame));
+
+    if (index >= 0 && index < TEXTURE_SLOTS) {
+	const glm::vec4& resolution = *texture->getResolution ();
+	this->m_slotResolution[index] = resolution;
+	this->m_slotTexel[index] = { resolution.x > 0.0f ? 1.0f / resolution.x : 0.0f,
+				     resolution.y > 0.0f ? 1.0f / resolution.y : 0.0f, resolution.x, resolution.y };
+	this->m_slotMipMapInfo[index] = static_cast<float> (texture->getMipmapCount ());
+	this->m_slotRotation[index] = animation.rotation;
+	this->m_slotTranslation[index] = animation.translation;
+    }
 }
 
-void CPass::bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const TextureProvider>& texture0) const {
+void CPass::bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const TextureProvider>& texture0) {
     for (auto [index, chain] : this->m_textures) {
 	// find the expected texture
 	auto expectedTexture = chain->texture;
@@ -690,8 +721,6 @@ void CPass::setupShaders () {
     this->setupAttributes ();
     // get information from the program, like uniforms, etc
     // support three textures for now
-    this->g_Texture0Rotation = glGetUniformLocation (this->m_programID, "g_Texture0Rotation");
-    this->g_Texture0Translation = glGetUniformLocation (this->m_programID, "g_Texture0Translation");
 }
 
 void CPass::setupAttributes () {
@@ -826,28 +855,21 @@ void CPass::setupTextureUniforms () {
     // resolve the main texture
     std::shared_ptr<const TextureProvider> texture = this->resolveTexture (this->m_renderable.getTexture (), 0);
     // register all the texture uniforms with correct values
-    this->addUniform ("g_Texture0", 0);
-    this->addUniform ("g_Texture1", 1);
-    this->addUniform ("g_Texture2", 2);
-    this->addUniform ("g_Texture3", 3);
-    this->addUniform ("g_Texture4", 4);
-    this->addUniform ("g_Texture5", 5);
-    this->addUniform ("g_Texture6", 6);
-    this->addUniform ("g_Texture7", 7);
-    this->addUniform ("g_TextureReductionScale", 1.0f);
-    this->m_texture0Resolution = *texture->getResolution ();
-    this->addUniform ("g_Texture0Resolution", &this->m_texture0Resolution);
-
-    for (const auto& [textureIndex, expectedTexture] : this->m_textures) {
-	std::ostringstream namestream;
-
-	namestream << "g_Texture" << textureIndex << "Resolution";
-
-	texture = this->resolveTexture (expectedTexture->texture, textureIndex, texture);
-	this->addUniform (namestream.str (), texture->getResolution ());
+    // ten slots, each with its sampler and its information uniforms; the information is filled in
+    // for every draw from whatever is bound to the slot at that moment
+    for (int slot = 0; slot < TEXTURE_SLOTS; slot++) {
+	const std::string prefix = "g_Texture" + std::to_string (slot);
+	this->addUniform (prefix, slot);
+	this->addUniform (prefix + "Resolution", &this->m_slotResolution[slot]);
+	this->addUniform (prefix + "Texel", &this->m_slotTexel[slot]);
+	this->addUniform (prefix + "MipMapInfo", &this->m_slotMipMapInfo[slot]);
+	this->addUniform (prefix + "Rotation", &this->m_slotRotation[slot]);
+	this->addUniform (prefix + "Translation", &this->m_slotTranslation[slot]);
     }
-
-    this->addUniform ("g_Texture0Resolution", &this->m_texture0Resolution);
+    this->addUniform ("g_TextureReductionScale", 1.0f);
+    if (texture != nullptr) {
+	this->m_texture0Resolution = *texture->getResolution ();
+    }
 }
 
 void CPass::setupUniforms () {
@@ -881,7 +903,31 @@ void CPass::setupUniforms () {
     this->addUniform ("g_EffectModelViewProjectionMatrix", &this->m_modelViewProjectionMatrix);
     this->addUniform ("g_ModelMatrix", &this->m_modelMatrix);
     this->addUniform ("g_EffectModelMatrix", &this->m_modelMatrix);
-    this->addUniform ("g_NormalModelMatrix", glm::identity<glm::mat3> ());
+    this->addUniform ("g_NormalModelMatrix", &this->m_normalModelMatrix);
+    this->addUniform ("g_ModelMatrixInverse", &this->m_modelMatrixInverse);
+    this->addUniform ("g_LayerModelMatrix", &this->m_modelMatrix);
+    this->addUniform ("g_EffectModelViewProjectionMatrixInverse", &this->m_modelViewProjectionMatrixInverse);
+    // a flat scene is looked at straight on; particle systems replace these with their own
+    this->addUniform ("g_EyePosition", glm::vec3 (0.0f, 0.0f, 2000.0f));
+    this->addUniform ("g_ViewForward", glm::vec3 (0.0f, 0.0f, -1.0f));
+    this->addUniform ("g_ViewRight", glm::vec3 (1.0f, 0.0f, 0.0f));
+    this->addUniform ("g_ViewUp", glm::vec3 (0.0f, 1.0f, 0.0f));
+    this->addUniform ("g_OrientationForward", glm::vec3 (0.0f, 0.0f, 1.0f));
+    this->addUniform ("g_OrientationRight", glm::vec3 (1.0f, 0.0f, 0.0f));
+    this->addUniform ("g_OrientationUp", glm::vec3 (0.0f, 1.0f, 0.0f));
+    this->addUniform ("g_Frametime", scene.getFrametime ());
+    this->addUniform (
+	"g_Screen",
+	glm::vec3 (
+	    scene.getWidth (), scene.getHeight (),
+	    static_cast<float> (scene.getWidth ()) / static_cast<float> (scene.getHeight ())
+	)
+    );
+    this->addUniform ("g_PointerState", &this->m_pointerState);
+    this->addUniform ("g_ParallaxPosition", scene.getParallaxPosition ());
+    for (const char* name : { "g_RenderVar0", "g_RenderVar1", "g_RenderVar2", "g_RenderVar3", "g_RenderVar4" }) {
+	this->addUniform (name, glm::vec4 (0.0f));
+    }
     this->addUniform ("g_ViewProjectionMatrix", &this->m_viewProjectionMatrix);
     this->addUniform ("g_PointerPosition", scene.getMousePosition ());
     this->addUniform ("g_PointerPositionLast", scene.getMousePositionLast ());

@@ -160,8 +160,10 @@ private:
     [[nodiscard]] std::shared_ptr<const TextureProvider> resolveTexture0 ();
     [[nodiscard]] TextureAnimationState
     resolveTextureAnimationState (const std::shared_ptr<const TextureProvider>& texture) const;
-    void bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& texture, uint32_t frame) const;
-    void bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const TextureProvider>& texture0) const;
+    void bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& texture, uint32_t frame);
+    /** Values that follow the model matrix and the pointer, refreshed for every draw */
+    void updateDerivedUniforms ();
+    void bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const TextureProvider>& texture0);
     void setupRenderUniforms ();
     void setupRenderReferenceUniforms ();
     void setupRenderAttributes () const;
@@ -202,11 +204,26 @@ private:
     std::shared_ptr<const TextureProvider> m_previousInput = nullptr;
     glm::vec4 m_texture0Resolution = {};
 
+    /** Wallpaper Engine has ten texture slots; each has its own information uniforms */
+    static constexpr int TEXTURE_SLOTS = 10;
+    /** g_TextureNResolution: texture width and height, then the size of the picture inside it */
+    glm::vec4 m_slotResolution[TEXTURE_SLOTS] = {};
+    /** g_TextureNTexel: 1 / width, 1 / height, width, height */
+    glm::vec4 m_slotTexel[TEXTURE_SLOTS] = {};
+    /** g_TextureNMipMapInfo: number of mip levels */
+    float m_slotMipMapInfo[TEXTURE_SLOTS] = {};
+    /** g_TextureNRotation / g_TextureNTranslation: where the current animation frame is in the texture */
+    glm::vec4 m_slotRotation[TEXTURE_SLOTS] = {};
+    glm::vec2 m_slotTranslation[TEXTURE_SLOTS] = {};
+
+    glm::mat4 m_modelMatrixInverse = glm::mat4 (1.0f);
+    glm::mat3 m_normalModelMatrix = glm::mat3 (1.0f);
+    /** g_PointerState: x and y are 1 while the button is held, z too unless the press was consumed */
+    glm::vec4 m_pointerState = {};
+
     GLuint m_programID;
 
     // shader variables used temporary
-    GLint g_Texture0Rotation;
-    GLint g_Texture0Translation;
     GLuint a_TexCoord;
     GLuint a_Position;
     GLuint m_vao;

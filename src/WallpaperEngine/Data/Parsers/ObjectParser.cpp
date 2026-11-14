@@ -323,6 +323,20 @@ ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData bas
 	}
     );
 
+    // layer switches that may be a plain bool or a {user, value} object
+    const auto flag = [&it] (const char* key) {
+	const auto found = it.find (key);
+	if (found == it.end ()) {
+	    return false;
+	}
+	const auto& value = found->is_object () && found->contains ("value") ? (*found)["value"] : *found;
+	return value.is_boolean () && value.get<bool> ();
+    };
+    result->noInterpolation = flag ("nointerpolation");
+    result->clampUVs = flag ("clampuvs");
+    result->perspective = flag ("perspective");
+    result->copyBackground = flag ("copybackground");
+
     const auto instance = it.optional ("instance");
 
     if (instance.has_value () && instance->is_object () && !result->model->material->passes.empty ()) {

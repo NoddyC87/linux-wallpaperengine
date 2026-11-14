@@ -221,10 +221,10 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     nameB << "_rt_imageLayerComposite_" << this->getImage ().id << "_b";
 
     this->m_currentMainFBO = this->m_mainFBO = scene.create (
-	nameA.str (), TextureFormat_ARGB8888, this->m_texture->getFlags (), 1, { size.x, size.y }, { size.x, size.y }
+	nameA.str (), TextureFormat_ARGB8888, this->getLayerTextureFlags (), 1, { size.x, size.y }, { size.x, size.y }
     );
     this->m_currentSubFBO = this->m_subFBO = scene.create (
-	nameB.str (), TextureFormat_ARGB8888, this->m_texture->getFlags (), 1, { size.x, size.y }, { size.x, size.y }
+	nameB.str (), TextureFormat_ARGB8888, this->getLayerTextureFlags (), 1, { size.x, size.y }, { size.x, size.y }
     );
 
     // build a list of vertices, these might need some change later (or maybe invert the camera)
@@ -297,6 +297,7 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
 	}
     }
 
+    this->applyQuadInset (x, y, width, height);
     GLfloat texcoordCopy[] = { x, height, x, y, width, height, width, height, x, y, width, y };
 
     GLfloat copySpacePosition[] = { realX,     realHeight, 0.0f, realX, realY, 0.0f, realWidth, realHeight, 0.0f,
@@ -607,7 +608,7 @@ void CImage::setup () {
 
 	    // create all the fbos for this effect
 	    for (const auto& fbo : cur->effect->fbos) {
-		fboProvider->create (*fbo, this->m_texture->getFlags (), this->getSize ());
+		fboProvider->create (*fbo, this->getLayerTextureFlags (), this->getSize ());
 	    }
 
 	    // TODO: MAKE USE OF ZIP OPERATOR IN BOOST? WAY OVERKILL JUST FOR THIS...
@@ -918,6 +919,33 @@ const glm::vec4& CImage::getColor4 () const { return this->m_image.color->value-
 
 const glm::vec3& CImage::getCompositeColor () const { return this->m_image.color->value->getVec3 (); }
 
+void CImage::applyQuadInset (float& x, float& y, float& width, float& height) const {
+    // Ordinary image layers sample 0.15 of a texel in from each edge, so filtering never pulls
+    // in the neighbouring texel (or the padding of a texture that is larger than its picture)
+    const auto& model = *this->getImage ().model;
+    const auto texture = this->getTexture ();
+    if (model.fullscreen || model.nopadding || model.passthrough || model.solidlayer || texture == nullptr
+	|| texture->isAnimated () || texture->getTextureWidth (0) == 0 || texture->getTextureHeight (0) == 0) {
+	return;
+    }
+    x = 0.15f / static_cast<float> (texture->getTextureWidth (0));
+    y = 0.15f / static_cast<float> (texture->getTextureHeight (0));
+    width -= x;
+    height -= y;
+}
+
+uint32_t CImage::getLayerTextureFlags () const {
+    // the layer's render targets take the sampling of its texture, plus the layer's own switches
+    uint32_t flags = this->m_texture->getFlags ();
+    if (this->getImage ().noInterpolation) {
+	flags |= TextureFlags_NoInterpolation;
+    }
+    if (this->getImage ().clampUVs) {
+	flags |= TextureFlags_ClampUVs;
+    }
+    return flags;
+}
+
 glm::vec2 CImage::resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const {
     glm::vec2 size = this->getSize ();
 
@@ -1017,6 +1045,7 @@ void CImage::uploadGeometryBuffers (const glm::vec2& size) {
 	}
     }
 
+    this->applyQuadInset (x, y, width, height);
     GLfloat texcoordCopy[] = { x, height, x, y, width, height, width, height, x, y, width, y };
     GLfloat copySpacePosition[] = { realX,     realHeight, 0.0f, realX, realY, 0.0f, realWidth, realHeight, 0.0f,
 				    realWidth, realHeight, 0.0f, realX, realY, 0.0f, realWidth, realY,      0.0f };

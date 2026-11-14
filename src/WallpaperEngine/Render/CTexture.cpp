@@ -266,3 +266,8 @@ void CTexture::update () const {
 
 // CTextures are always ready to be rendered at all times
 bool CTexture::isReady () const { return true; }
+
+uint32_t CTexture::getMipmapCount () const {
+    const auto first = this->m_header->images.find (0);
+    return first == this->m_header->images.end () ? 1 : std::max<uint32_t> (1, first->second.size ());
+}

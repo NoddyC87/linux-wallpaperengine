@@ -1,0 +1,13 @@
+{
+	"camera" : { "center" : "0 0 -1", "eye" : "0 0 0", "up" : "0 1 0" },
+	"general" : {
+		"ambientcolor" : "0.3 0.3 0.3", "bloom" : false, "clearcolor" : "0.05 0.05 0.08",
+		"orthogonalprojection" : { "width" : 1920, "height" : 1080 }, "skylightcolor" : "0.3 0.3 0.3"
+	},
+	"objects" : [ {
+		"id" : 1, "name" : "probe",
+		"image" : "models/uniformprobe.json",
+		"origin" : "960 540 0", "scale" : "1 1 1", "angles" : "0 0 0",
+		"size" : "1200 600", "color" : "0.25 0.5 1", "alpha" : 0.75, "visible" : true
+	} ]
+}

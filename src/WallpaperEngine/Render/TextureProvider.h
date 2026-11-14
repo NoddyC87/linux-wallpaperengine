@@ -58,6 +58,8 @@ public:
      * @return The texture's resolution vector
      */
     [[nodiscard]] virtual const glm::vec4* getResolution () const = 0;
+    /** @return How many mip levels the texture has (render targets and videos have one) */
+    [[nodiscard]] virtual uint32_t getMipmapCount () const { return 1; }
     /**
      * @return If the texture is animated or not
      */

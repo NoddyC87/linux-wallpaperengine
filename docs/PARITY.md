@@ -222,8 +222,8 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `perspective` | missing | R2b | Deferred with the perspective mesh |
 | `castshadow` | missing | R6b | |
 | `ledsource` | missing | A5 | |
-| `nointerpolation` | partial | R2a | Texture flag honoured; layer key not |
-| `clampuvs` | partial | R2a | Texture flag honoured; layer key not |
+| `nointerpolation` | done | R2a | Layer key and texture flag |
+| `clampuvs` | done | R2a | Layer key and texture flag |
 | `config` | missing | R1 | unchecked |
 
 ### 3.4 Keys of the image model JSON
@@ -234,7 +234,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `width` / `height` | done | R1 | |
 | `fullscreen` | partial | R1 | |
 | `autosize` | partial | R2a | Texture size is used when the layer gives none; sprite-sheet frame size is R2a |
-| `nopadding` | missing | R2a | Deferred with the texture work |
+| `nopadding` | done | R2a | Switches off the 0.15-texel edge inset |
 | `passthrough` | partial | R2b | |
 | `solidlayer` | partial | R1 | Parsed |
 | `projectlayer` | missing | R2b | |
@@ -311,7 +311,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `texSample2DCompare` as shadow samplers | missing | R2a | |
 | `texLoad2D` | missing | R2a | unchecked |
 | Legacy lighting include (`LightingV1`) | partial | R6b | Stub |
-| Uniforms such as `g_Alpha` and `g_Color` read live every draw | partial | R1 | Some are captured by value |
+| Uniforms such as `g_Alpha` and `g_Color` read live every draw | done | R1 |  |
 
 ### 5.2 Builtin uniforms
 
@@ -319,31 +319,31 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| Core (5): `g_Alpha`, `g_Color`, `g_Color4`, `g_Time`, `g_Daytime` | done | R2a | |
-| Core (1): `g_Frametime` | missing | R2a | |
+| Core (5): `g_Alpha`, `g_Color`, `g_Color4`, `g_Time`, `g_Daytime` | done | R2a | `g_Time` starts again after 432,000 s; `g_Daytime` counts seconds too |
+| Core (1): `g_Frametime` | done | R2a | Kept between 0.0001 and 0.25 s |
 | Screen (2): `g_TexelSize`, `g_TexelSizeHalf` | done | R2a | |
-| Screen (1): `g_Screen` | missing | R2a | |
+| Screen (1): `g_Screen` | partial | R2b | Scene size and aspect; Windows reports the render target, which is screen-sized there (changes with the frame buffer work in R2b) |
 | Screen (1): `g_TextureReductionScale` | partial | R2a | Always 1 |
-| Matrices (5): `g_ModelMatrix`, `g_ViewProjectionMatrix`, `g_ModelViewProjectionMatrix`, `g_ModelViewProjectionMatrixInverse`, `g_ModelMatrixInverse` | done | R2a | `g_ModelMatrixInverse` on particles only |
-| Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | partial | R2a | Identity or aliases of the model matrices |
-| Matrices (6): `g_AltModelMatrix`, `g_AltNormalModelMatrix`, `g_AltViewProjectionMatrix`, `g_ViewportViewProjectionMatrices`, `g_EffectModelViewProjectionMatrixInverse`, `g_LayerModelMatrix` | missing | R2a | |
-| View vectors (6): `g_EyePosition`, `g_ViewRight`, `g_ViewUp`, `g_OrientationForward`, `g_OrientationRight`, `g_OrientationUp` | partial | R2a | Set for particles only |
-| View vectors (1): `g_ViewForward` | missing | R6a | |
+| Matrices (5): `g_ModelMatrix`, `g_ViewProjectionMatrix`, `g_ModelViewProjectionMatrix`, `g_ModelViewProjectionMatrixInverse`, `g_ModelMatrixInverse` | done | R2a |  |
+| Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | partial | R2b | `g_NormalModelMatrix` is real; the effect matrices are still the layer matrices or identity |
+| Matrices (6): `g_AltModelMatrix`, `g_AltNormalModelMatrix`, `g_AltViewProjectionMatrix`, `g_ViewportViewProjectionMatrices`, `g_EffectModelViewProjectionMatrixInverse`, `g_LayerModelMatrix` | partial | R6a | `g_EffectModelViewProjectionMatrixInverse` and `g_LayerModelMatrix` are set; the `Alt` and viewport matrices are 3D |
+| View vectors (6): `g_EyePosition`, `g_ViewRight`, `g_ViewUp`, `g_OrientationForward`, `g_OrientationRight`, `g_OrientationUp` | done | R2a | Defaults for a flat scene; particle systems set their own |
+| View vectors (1): `g_ViewForward` | done | R6a | Default for a flat scene |
 | Texture samplers (8): `g_Texture0` to `g_Texture7` | done | R2a | |
-| Texture samplers (2): `g_Texture8`, `g_Texture9` | missing | R2a | |
-| Texture resolution (8): `g_Texture0Resolution` to `g_Texture7Resolution` | done | R2a | |
-| Texture resolution (2): `g_Texture8Resolution`, `g_Texture9Resolution` | missing | R2a | |
+| Texture samplers (2): `g_Texture8`, `g_Texture9` | done | R2a |  |
+| Texture resolution (8): `g_Texture0Resolution` to `g_Texture7Resolution` | done | R2a | Refreshed for every draw from what is bound; (2, 2, 2, 2) for an empty slot |
+| Texture resolution (2): `g_Texture8Resolution`, `g_Texture9Resolution` | done | R2a |  |
 | Texture rotation (1): `g_Texture0Rotation` | done | R2a | |
-| Texture rotation (9): `g_Texture1Rotation` to `g_Texture9Rotation` | missing | R2a | |
+| Texture rotation (9): `g_Texture1Rotation` to `g_Texture9Rotation` | done | R2a | Every slot plays its own animation |
 | Texture translation (1): `g_Texture0Translation` | done | R2a | |
-| Texture translation (9): `g_Texture1Translation` to `g_Texture9Translation` | missing | R2a | |
-| Texture texel (10): `g_Texture0Texel` to `g_Texture9Texel` | missing | R2a | |
-| Texture mip info (10): `g_Texture0MipMapInfo` to `g_Texture9MipMapInfo` | missing | R2a | |
+| Texture translation (9): `g_Texture1Translation` to `g_Texture9Translation` | done | R2a |  |
+| Texture texel (10): `g_Texture0Texel` to `g_Texture9Texel` | done | R2a |  |
+| Texture mip info (10): `g_Texture0MipMapInfo` to `g_Texture9MipMapInfo` | done | R2a |  |
 | Audio (6): `g_AudioSpectrum16Left`, `g_AudioSpectrum16Right`, `g_AudioSpectrum32Left`, `g_AudioSpectrum32Right`, `g_AudioSpectrum64Left`, `g_AudioSpectrum64Right` | done | R2a | Values come from our own spectrum maths, see section 13 |
 | Pointer (2): `g_PointerPosition`, `g_PointerPositionLast` | done | R2a | |
-| Pointer (2): `g_PointerState`, `g_ParallaxPosition` | missing | R2a | |
-| Render variables (2): `g_RenderVar0`, `g_RenderVar1` | partial | R2a | Set for particles only |
-| Render variables (3): `g_RenderVar2`, `g_RenderVar3`, `g_RenderVar4` | missing | R2a | |
+| Pointer (2): `g_PointerState`, `g_ParallaxPosition` | partial | R5a | `g_ParallaxPosition` done; `g_PointerState` follows the left button but not "press consumed" |
+| Render variables (2): `g_RenderVar0`, `g_RenderVar1` | partial | R2a | Zero outside particle systems; what Windows puts there for other layers is not known |
+| Render variables (3): `g_RenderVar2`, `g_RenderVar3`, `g_RenderVar4` | partial | R2a | Zero; meaning not known |
 | Scene light colours (2): `g_LightAmbientColor`, `g_LightSkylightColor` | done | R2a | |
 | Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | missing | R6a | |
 | Point lights (2): `g_LPoint_Color`, `g_LPoint_Origin` | missing | R6b | |
@@ -1535,9 +1535,9 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 8 | 12 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 29 | 17 | 20 | 0 | 7 | 0 | 73 |
-| 3. Layers | 14 | 19 | 27 | 0 | 1 | 2 | 63 |
+| 3. Layers | 13 | 17 | 30 | 0 | 1 | 2 | 63 |
 | 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 29 | 13 | 17 | 0 | 0 | 0 | 59 |
+| 5. Shaders and uniforms | 17 | 15 | 27 | 0 | 0 | 0 | 59 |
 | 6. Textures | 9 | 10 | 19 | 0 | 0 | 0 | 38 |
 | 7. Effects executor and materials | 17 | 7 | 19 | 0 | 0 | 0 | 43 |
 | 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
@@ -1562,4 +1562,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **652** | **234** | **267** | **0** | **14** | **38** | **1205** |
+| **Total** | **639** | **234** | **280** | **0** | **14** | **38** | **1205** |
