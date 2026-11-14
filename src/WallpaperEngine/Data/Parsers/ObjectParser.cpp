@@ -214,7 +214,7 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	}
     }
 
-    // text styles (plain values; Wallpaper Engine lets users bind them, which nothing we have uses)
+    // plain switches
     const auto flag = [&it] (const char* key) {
 	const auto value = it.find (key);
 	if (value == it.end ()) {
@@ -230,17 +230,22 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
     text->limitRows = flag ("limitrows");
     text->limitUseEllipsis = flag ("limituseellipsis");
     text->blockAlign = flag ("blockalign");
-    text->style.outline = flag ("outline");
-    text->style.outlineThickness = it.optional ("outlinethickness", 1.0f);
-    text->style.outlineColor = it.optional ("outlinecolor", glm::vec3 (0.0f));
-    text->style.dropShadow = flag ("dropshadow");
-    text->style.shadowSize = it.optional ("dropshadowsize", 1.0f);
-    text->style.shadowOpacity = it.optional ("dropshadowopacity", 0.5f);
-    text->style.shadowColor = it.optional ("dropshadowcolor", glm::vec3 (0.0f));
-    text->style.shadowOffset = it.optional ("dropshadowoffset", glm::vec2 (0.0f));
-    text->style.background = flag ("opaquebackground");
-    text->style.backgroundColor = it.optional ("backgroundcolor", glm::vec3 (0.0f));
-    text->style.backgroundBrightness = it.optional ("backgroundbrightness", 1.0f);
+    // styles, with the engine's defaults
+    const auto& properties = project.properties;
+    text->style.msdf = flag ("msdf");
+    text->style.outline = it.user ("outline", properties, false);
+    text->style.outlineThickness = it.user ("outlinethickness", properties, 4.0f);
+    text->style.outlineColor = it.user ("outlinecolor", properties, glm::vec3 (0.0f));
+    text->style.blur = it.user ("blur", properties, false);
+    text->style.blurSize = it.user ("blursize", properties, 6.0f);
+    text->style.dropShadow = it.user ("dropshadow", properties, false);
+    text->style.shadowSize = it.user ("dropshadowsize", properties, 6.0f);
+    text->style.shadowOpacity = it.user ("dropshadowopacity", properties, 1.0f);
+    text->style.shadowColor = it.user ("dropshadowcolor", properties, glm::vec3 (0.0f));
+    text->style.shadowOffset = it.user ("dropshadowoffset", properties, glm::vec2 (4.0f));
+    text->style.background = it.user ("opaquebackground", properties, false);
+    text->style.backgroundColor = it.user ("backgroundcolor", properties, glm::vec3 (0.0f));
+    text->style.backgroundBrightness = it.user ("backgroundbrightness", properties, 1.0f);
 
     const auto effects = it.find ("effects");
     if (effects == it.end () || !effects->is_array () || effects->empty ()) {

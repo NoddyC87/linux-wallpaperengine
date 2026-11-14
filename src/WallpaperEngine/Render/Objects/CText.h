@@ -29,17 +29,18 @@ namespace WallpaperEngine::Render::Objects {
 using namespace WallpaperEngine::Data::Model;
 
 /**
- * Phase 1 text renderer.
+ * A text layer.
  *
- * Renders static text objects as a single FreeType-rasterized RGBA texture
- * drawn on a textured quad with its own minimal GLSL shader. Does NOT go
- * through CRenderable / materials / passes — Phase 1 does not need effects.
+ * The text is laid out by Typography (fonts, shaping, rows, pivot) and drawn with the `font`
+ * shader that ships with Wallpaper Engine, the way its own font materials use it:
  *
- * Phase 2 (scripted/dynamic text, alignment from properties, effect passes)
- * is intentionally not implemented here. When the scene provides a dynamic
- * `text: { script: "..." }` object this class captures the script source in
- * the data model but renders an empty string — the Wallpaper Engine JS
- * runtime required to evaluate it is out of scope for Phase 1.
+ *  - plain text is one picture of the glyphs' coverage, drawn by the shader's basic path;
+ *  - text with an outline, blur or drop shadow (or the `msdf` switch) is drawn glyph by glyph
+ *    from a shared atlas of signed distance fields, by the shader's distance path;
+ *  - colour glyphs (emoji) are a second picture drawn with the COLORFONT option.
+ *
+ * A text layer with effects draws into its own render target and an image layer built by the
+ * parser runs the effects on it.
  */
 class CText final : virtual public CObject, public Scripting::ScriptableObject {
 public:
@@ -51,13 +52,15 @@ public:
     [[nodiscard]] bool isOwnVisible () const override;
 
 private:
-    // Rebuilds the glyph texture (and matching quad VBO) from the given string.
-    // Reuses existing GL handles if already allocated, so this is safe to call
-    // every time the rendered text changes.
-    void rebuildTextureFrom (const std::string& text);
-
-    void buildShader ();
+    /** Lays the text out again and rebuilds what is drawn from it */
+    void rebuild (const std::string& text);
+    void buildPictures ();
+    void buildGlyphMesh ();
     void uploadQuadVertices ();
+    /** Outline, blur or shadow in use (or `msdf` set): glyphs are drawn from distance fields */
+    [[nodiscard]] bool distanceMode () const;
+    /** Background panel, then the glyphs; `mvp` takes the text's own space (y up, box centred) */
+    void draw (const glm::mat4& mvp, const glm::vec4& color);
 
     /** Shift (scene space) that keeps an anchored layer on its edge of the visible screen */
     [[nodiscard]] glm::vec3 anchorShift () const;
@@ -66,19 +69,25 @@ private:
     const Text& m_text;
     std::string m_lastRenderedText;
     float m_lastPointSize = 0.0f;
+    bool m_lastDistanceMode = false;
+    uint64_t m_atlasGeneration = 0;
     Scripting::ScriptLayerHandle m_layerHandle = Scripting::kInvalidLayerHandle;
 
     std::unique_ptr<Typography::FontSet> m_fonts;
     Typography::Layout m_layout;
 
-    GLuint m_texture = 0;
-    GLuint m_program = 0;
-    GLuint m_vao = 0;
-    GLuint m_vbo = 0;
-
-    GLint m_uMVP = -1;
-    GLint m_uColor = -1;
-    GLint m_uTexture = -1;
+    /** Coverage of the plain glyphs and the colour glyphs, each the size of the text's box */
+    GLuint m_plainTexture = 0;
+    GLuint m_colourTexture = 0;
+    bool m_hasPlain = false;
+    bool m_hasColour = false;
+    /** One quad the size of the pictures */
+    GLuint m_quadVao = 0;
+    GLuint m_quadVbo = 0;
+    /** One quad per glyph, reading the distance atlas */
+    GLuint m_glyphVao = 0;
+    GLuint m_glyphVbo = 0;
+    GLsizei m_glyphVertices = 0;
 
     glm::ivec2 m_textureSize = { 0, 0 };
     glm::vec2 m_quadSize = { 0.0f, 0.0f };
@@ -94,17 +103,5 @@ private:
     glm::ivec2 m_targetSize = { 0, 0 };
     void ensureEffectLayer ();
     void renderIntoTarget (const glm::vec4& color, float alpha);
-
-    // Text styles: the outline is the glyph mask grown by its thickness, the shadow the mask
-    // blurred; both live in textures a margin larger than the glyph bitmap on every side.
-    void buildStyleTextures (const std::vector<uint8_t>& pixels, int width, int height, float pixelsPerUnit);
-    void drawMask (const glm::mat4& mvp, GLuint texture, const glm::vec4& color) const;
-    /** Background panel, shadow, outline, then the glyphs */
-    void drawStyled (const glm::mat4& mvp, const glm::vec4& color) const;
-    GLuint m_outlineTexture = 0;
-    GLuint m_shadowTexture = 0;
-    GLuint m_whiteTexture = 0;
-    /** How much larger than the glyph quad the style quads are (per axis) */
-    glm::vec2 m_styleScale = { 1.0f, 1.0f };
 };
 } // namespace WallpaperEngine::Render::Objects

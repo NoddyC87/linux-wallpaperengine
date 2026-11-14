@@ -2,11 +2,9 @@
 #include "CImage.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
-#include <filesystem>
 #include <iterator>
-#include <limits>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -18,39 +16,33 @@
 #include "WallpaperEngine/Data/Model/UserSetting.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/Shaders/GLSLContext.h"
+#include "WallpaperEngine/Render/Shaders/Shader.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 
 using namespace WallpaperEngine::Render::Objects;
+using namespace WallpaperEngine::Render;
 
 namespace {
-const char* kVertexShader = R"glsl(
-#version 330 core
-layout(location = 0) in vec2 aPos;
-layout(location = 1) in vec2 aUV;
-uniform mat4 uMVP;
-out vec2 vUV;
-void main() {
-    vUV = aUV;
-    gl_Position = uMVP * vec4(aPos, 0.0, 1.0);
-}
-)glsl";
+/**
+ * Wallpaper Engine keeps its distance fields at 32 pixels per em with 24 pixels of range, and
+ * all the shader's style values are in those pixels. Ours are single-channel fields (it uses
+ * multi-channel ones, which keep corners sharp at this size), so they are kept three times
+ * larger and every value is scaled to match.
+ */
+constexpr int kAtlasScale = 3;
+constexpr int kAtlasPixelsPerEm = 32 * kAtlasScale;
+constexpr int kAtlasRange = 24 * kAtlasScale;
+constexpr int kAtlasSize = 2048;
 
-const char* kFragmentShader = R"glsl(
-#version 330 core
-in vec2 vUV;
-uniform sampler2D uTexture;
-uniform vec4 uColor;
-out vec4 FragColor;
-void main() {
-    // glyph picture: white with coverage in alpha, colour glyphs in their own colours
-    vec4 glyph = texture(uTexture, vUV);
-    FragColor = vec4(uColor.rgb * glyph.rgb, uColor.a * glyph.a);
-}
-)glsl";
+/** Vertex layout shared by every text draw: position (3 floats), texture coordinate (2) */
+constexpr GLuint kPositionAttribute = 0;
+constexpr GLuint kTexCoordAttribute = 1;
+constexpr GLsizei kVertexSize = 5 * sizeof (float);
 
-GLuint compileShader (GLenum type, const char* source) {
-    GLuint shader = glCreateShader (type);
+GLuint compileShader (const GLenum type, const char* source) {
+    const GLuint shader = glCreateShader (type);
     glShaderSource (shader, 1, &source, nullptr);
     glCompileShader (shader);
 
@@ -59,16 +51,271 @@ GLuint compileShader (GLenum type, const char* source) {
     if (status != GL_TRUE) {
 	char log[1024];
 	glGetShaderInfoLog (shader, sizeof (log), nullptr, log);
-	sLog.error ("CText shader compile failed: ", log);
+	sLog.error ("Text shader compile failed: ", log);
 	glDeleteShader (shader);
 	return 0;
     }
     return shader;
 }
-} // namespace
 
-namespace {
-void uploadMask (GLuint& texture, int width, int height, const std::vector<uint8_t>& pixels);
+GLuint linkProgram (const char* vertex, const char* fragment) {
+    const GLuint vs = compileShader (GL_VERTEX_SHADER, vertex);
+    const GLuint fs = compileShader (GL_FRAGMENT_SHADER, fragment);
+    if (vs == 0 || fs == 0) {
+	glDeleteShader (vs);
+	glDeleteShader (fs);
+	return 0;
+    }
+    const GLuint program = glCreateProgram ();
+    glAttachShader (program, vs);
+    glAttachShader (program, fs);
+    glBindAttribLocation (program, kPositionAttribute, "a_Position");
+    glBindAttribLocation (program, kTexCoordAttribute, "a_TexCoord");
+    glLinkProgram (program);
+    glDeleteShader (vs);
+    glDeleteShader (fs);
+
+    GLint status = GL_FALSE;
+    glGetProgramiv (program, GL_LINK_STATUS, &status);
+    if (status != GL_TRUE) {
+	char log[1024];
+	glGetProgramInfoLog (program, sizeof (log), nullptr, log);
+	sLog.error ("Text shader link failed: ", log);
+	glDeleteProgram (program);
+	return 0;
+    }
+    return program;
+}
+
+/** One build of the shipped `font` shader */
+struct FontProgram {
+    GLuint id = 0;
+    GLint mvp = -1;
+    GLint color = -1;
+    GLint texture0 = -1;
+    GLint texture0Resolution = -1;
+    GLint texture1 = -1;
+    GLint renderVar[4] = { -1, -1, -1, -1 };
+};
+
+enum FontVariant : int {
+    Variant_Outline = 1,
+    Variant_Blur = 2,
+    Variant_Shadow = 4,
+    Variant_Distance = 8,
+    Variant_Colour = 16,
+};
+
+/** The `font` shader with the options of `variant`, built once and kept (id 0 when it cannot be built) */
+const FontProgram& fontProgram (const WallpaperEngine::Assets::AssetLocator& assets, const int variant) {
+    static std::map<int, FontProgram> programs;
+    if (const auto found = programs.find (variant); found != programs.end ()) {
+	return found->second;
+    }
+    FontProgram program;
+    try {
+	WallpaperEngine::Data::Model::ComboMap combos;
+	if (variant & Variant_Distance) {
+	    combos["MSDF"] = 1;
+	}
+	if (variant & Variant_Colour) {
+	    combos["COLORFONT"] = 1;
+	}
+	if (variant & Variant_Outline) {
+	    combos["OUTLINE_ENABLED"] = 1;
+	}
+	if (variant & Variant_Blur) {
+	    combos["BLUR_ENABLED"] = 1;
+	}
+	if (variant & Variant_Shadow) {
+	    combos["DROP_SHADOW_ENABLED"] = 1;
+	}
+	Shaders::Shader shader (assets, "font", combos, {}, {}, {}, {});
+	const auto [vertex, fragment] = Shaders::GLSLContext::get ().toGlsl (shader.vertex (), shader.fragment ());
+	program.id = linkProgram (vertex.c_str (), fragment.c_str ());
+    } catch (const std::exception& e) {
+	sLog.error ("Text: the font shader cannot be built: ", e.what ());
+    }
+    if (program.id != 0) {
+	program.mvp = glGetUniformLocation (program.id, "g_ModelViewProjectionMatrix");
+	program.color = glGetUniformLocation (program.id, "g_Color4");
+	program.texture0 = glGetUniformLocation (program.id, "g_Texture0");
+	program.texture0Resolution = glGetUniformLocation (program.id, "g_Texture0Resolution");
+	program.texture1 = glGetUniformLocation (program.id, "g_Texture1");
+	for (int i = 0; i < 4; i++) {
+	    program.renderVar[i] = glGetUniformLocation (program.id, ("g_RenderVar" + std::to_string (i)).c_str ());
+	}
+    }
+    return programs.emplace (variant, program).first->second;
+}
+
+/** A plain colour, for the opaque background */
+GLuint solidProgram () {
+    static GLuint program = 0;
+    if (program == 0) {
+	program = linkProgram (
+	    "#version 330 core\n"
+	    "in vec3 a_Position;\n"
+	    "in vec2 a_TexCoord;\n"
+	    "uniform mat4 uMVP;\n"
+	    "void main () { gl_Position = uMVP * vec4 (a_Position.xy, 0.0, 1.0); }\n",
+	    "#version 330 core\n"
+	    "uniform vec4 uColor;\n"
+	    "out vec4 FragColor;\n"
+	    "void main () { FragColor = uColor; }\n"
+	);
+    }
+    return program;
+}
+
+/**
+ * The distance fields of every glyph text layers have drawn, in one texture. When it is full it
+ * starts over: `generation` changes and the layers put their glyphs in again.
+ */
+class DistanceAtlas {
+public:
+    struct Cell {
+	int x = 0;
+	int y = 0;
+	int width = 0;
+	int height = 0;
+	float left = 0.0f;
+	float top = 0.0f;
+    };
+
+    static DistanceAtlas& get () {
+	static DistanceAtlas instance;
+	return instance;
+    }
+
+    [[nodiscard]] uint64_t generation () const { return this->m_generation; }
+    [[nodiscard]] GLuint texture () const { return this->m_texture; }
+
+    /** The glyph's cell, drawn on first use; null for glyphs without an outline or ink */
+    const Cell* cell (Typography::FontSet& fonts, const int face, const uint32_t glyph) {
+	const std::string key = fonts.faces ()[face].id + "#" + std::to_string (glyph);
+	if (const auto found = this->m_cells.find (key); found != this->m_cells.end ()) {
+	    return found->second.width > 0 ? &found->second : nullptr;
+	}
+	Cell cell;
+	const auto field = fonts.distanceGlyph (face, glyph, kAtlasPixelsPerEm, kAtlasRange);
+	if (field.has_value () && field->width + 1 < kAtlasSize && field->height + 1 < kAtlasSize) {
+	    if (this->m_penX + field->width + 1 > kAtlasSize) {
+		this->m_penX = 0;
+		this->m_penY += this->m_rowHeight;
+		this->m_rowHeight = 0;
+	    }
+	    if (this->m_penY + field->height + 1 > kAtlasSize) {
+		this->reset ();
+	    }
+	    this->ensureTexture ();
+	    cell = { this->m_penX, this->m_penY, field->width, field->height, field->left, field->top };
+	    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+	    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+	    glTexSubImage2D (
+		GL_TEXTURE_2D, 0, cell.x, cell.y, cell.width, cell.height, GL_RED, GL_UNSIGNED_BYTE,
+		field->values.data ()
+	    );
+	    this->m_penX += field->width + 1;
+	    this->m_rowHeight = std::max (this->m_rowHeight, field->height + 1);
+	}
+	const auto& stored = this->m_cells.emplace (key, cell).first->second;
+	return stored.width > 0 ? &stored : nullptr;
+    }
+
+private:
+    void reset () {
+	this->m_cells.clear ();
+	this->m_penX = this->m_penY = this->m_rowHeight = 0;
+	this->m_generation++;
+	if (this->m_texture != 0) {
+	    const std::vector<uint8_t> empty (static_cast<size_t> (kAtlasSize) * kAtlasSize, 0);
+	    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+	    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+	    glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, kAtlasSize, kAtlasSize, GL_RED, GL_UNSIGNED_BYTE, empty.data ());
+	}
+    }
+
+    void ensureTexture () {
+	if (this->m_texture != 0) {
+	    return;
+	}
+	const std::vector<uint8_t> empty (static_cast<size_t> (kAtlasSize) * kAtlasSize, 0);
+	glGenTextures (1, &this->m_texture);
+	glBindTexture (GL_TEXTURE_2D, this->m_texture);
+	glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+	glTexImage2D (GL_TEXTURE_2D, 0, GL_R8, kAtlasSize, kAtlasSize, 0, GL_RED, GL_UNSIGNED_BYTE, empty.data ());
+	// the shader takes the median of three channels: the same field in each gives the field
+	const GLint swizzle[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
+	glTexParameteriv (GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+
+    std::map<std::string, Cell> m_cells;
+    GLuint m_texture = 0;
+    int m_penX = 0;
+    int m_penY = 0;
+    int m_rowHeight = 0;
+    uint64_t m_generation = 1;
+};
+
+void uploadPicture (GLuint& texture, const GLint format, const int width, const int height, const uint8_t* pixels) {
+    const bool first = texture == 0;
+    if (first) {
+	glGenTextures (1, &texture);
+    }
+    glBindTexture (GL_TEXTURE_2D, texture);
+    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, format == GL_RED ? GL_R8 : GL_RGBA8, width, height, 0, static_cast<GLenum> (format),
+	GL_UNSIGNED_BYTE, pixels
+    );
+    // text is often drawn well below its laid-out size
+    glGenerateMipmap (GL_TEXTURE_2D);
+    if (first) {
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+}
+
+void uploadVertices (GLuint& vao, GLuint& vbo, const std::vector<float>& vertices) {
+    const bool first = vao == 0;
+    if (first) {
+	glGenVertexArrays (1, &vao);
+	glGenBuffers (1, &vbo);
+    }
+    glBindVertexArray (vao);
+    glBindBuffer (GL_ARRAY_BUFFER, vbo);
+    glBufferData (
+	GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (vertices.size () * sizeof (float)), vertices.data (), GL_DYNAMIC_DRAW
+    );
+    if (first) {
+	glEnableVertexAttribArray (kPositionAttribute);
+	glVertexAttribPointer (kPositionAttribute, 3, GL_FLOAT, GL_FALSE, kVertexSize, nullptr);
+	glEnableVertexAttribArray (kTexCoordAttribute);
+	glVertexAttribPointer (
+	    kTexCoordAttribute, 2, GL_FLOAT, GL_FALSE, kVertexSize, reinterpret_cast<void*> (3 * sizeof (float))
+	);
+    }
+    glBindVertexArray (0);
+}
+
+/** Two triangles: corners given as left, bottom, right, top with the texture coordinates of each side */
+void addQuad (std::vector<float>& out, const glm::vec4& box, const glm::vec4& uv) {
+    const float vertices[] = {
+	box.x, box.y, 0.0f, uv.x, uv.y, box.z, box.y, 0.0f, uv.z, uv.y, box.z, box.w, 0.0f, uv.z, uv.w,
+	box.x, box.y, 0.0f, uv.x, uv.y, box.z, box.w, 0.0f, uv.z, uv.w, box.x, box.w, 0.0f, uv.x, uv.w,
+    };
+    out.insert (out.end (), std::begin (vertices), std::end (vertices));
+}
+
+int horizontalIndex (const std::string& name) { return name == "center" ? 1 : name == "right" ? 2 : 0; }
+int verticalIndex (const std::string& name) { return name == "center" ? 1 : name == "top" ? 2 : 0; }
 } // namespace
 
 CText::CText (Wallpapers::CScene& scene, const Text& text) :
@@ -80,7 +327,6 @@ CText::CText (Wallpapers::CScene& scene, const Text& text) :
     this->registerProperty ("visible", *text.visible->value);
     this->registerProperty ("pointSize", *text.pointSize->value);
     this->registerProperty ("text", *text.text->value);
-    this->registerProperty ("pointSize", *text.pointSize->value);
 }
 
 CText::~CText () {
@@ -88,19 +334,17 @@ CText::~CText () {
 	this->getScene ().getScriptEngine ().destroyLayer (m_layerHandle);
 	m_layerHandle = Scripting::kInvalidLayerHandle;
     }
-    if (m_vbo != 0) {
-	glDeleteBuffers (1, &m_vbo);
+    for (GLuint* buffer : { &m_quadVbo, &m_glyphVbo }) {
+	if (*buffer != 0) {
+	    glDeleteBuffers (1, buffer);
+	}
     }
-    if (m_vao != 0) {
-	glDeleteVertexArrays (1, &m_vao);
+    for (GLuint* array : { &m_quadVao, &m_glyphVao }) {
+	if (*array != 0) {
+	    glDeleteVertexArrays (1, array);
+	}
     }
-    if (m_program != 0) {
-	glDeleteProgram (m_program);
-    }
-    if (m_texture != 0) {
-	glDeleteTextures (1, &m_texture);
-    }
-    for (GLuint* texture : { &m_outlineTexture, &m_shadowTexture, &m_whiteTexture }) {
+    for (GLuint* texture : { &m_plainTexture, &m_colourTexture }) {
 	if (*texture != 0) {
 	    glDeleteTextures (1, texture);
 	}
@@ -110,18 +354,13 @@ CText::~CText () {
 void CText::setup () {
     const bool scripted = m_text.text->value->getScriptSource ().has_value ();
 
-    buildShader ();
-    rebuildTextureFrom (m_text.text->value->getString ());
+    rebuild (m_text.text->value->getString ());
 
     if (scripted) {
 	initScriptLayer ();
     }
 
-    if (m_text.style.background) {
-	uploadMask (m_whiteTexture, 1, 1, { 255 });
-    }
-
-    m_valid = m_fonts != nullptr && m_fonts->valid () && m_program != 0;
+    m_valid = m_fonts != nullptr && m_fonts->valid ();
 
     if (m_valid) {
 	this->ensureEffectLayer ();
@@ -171,14 +410,13 @@ void CText::initScriptLayer () {
     }
 }
 
-namespace {
-int horizontalIndex (const std::string& name) { return name == "center" ? 1 : name == "right" ? 2 : 0; }
-int verticalIndex (const std::string& name) { return name == "center" ? 1 : name == "top" ? 2 : 0; }
-} // namespace
+bool CText::distanceMode () const {
+    const auto& style = m_text.style;
+    return style.msdf || style.outline->value->getBool () || style.blur->value->getBool ()
+	|| style.dropShadow->value->getBool ();
+}
 
-void CText::rebuildTextureFrom (const std::string& text) {
-    // Lays the text out again and draws it into one picture the size of its ink. Called whenever
-    // the text or the point size changes; GL handles are reused.
+void CText::rebuild (const std::string& text) {
     const float pointSize = m_text.pointSize->value->getFloat ();
     if (m_fonts == nullptr || pointSize != m_lastPointSize) {
 	m_fonts = std::make_unique<Typography::FontSet> (
@@ -196,6 +434,7 @@ void CText::rebuildTextureFrom (const std::string& text) {
 	m_lastPointSize = pointSize;
     }
     m_lastRenderedText = text;
+    m_lastDistanceMode = this->distanceMode ();
 
     const Typography::LayoutOptions options {
 	.spacing = m_text.spacing,
@@ -208,272 +447,203 @@ void CText::rebuildTextureFrom (const std::string& text) {
     };
     m_layout = Typography::layoutText (*m_fonts, Typography::decodeUtf8 (text), options);
 
+    this->buildPictures ();
+    if (m_lastDistanceMode) {
+	this->buildGlyphMesh ();
+    } else {
+	m_glyphVertices = 0;
+    }
+}
+
+void CText::buildPictures () {
+    m_hasPlain = false;
+    m_hasColour = false;
+    if (m_fonts->valid ()) {
+	for (const auto& glyph : m_layout.glyphs) {
+	    if (m_fonts->faces ()[glyph.face].colour) {
+		m_hasColour = true;
+	    } else if (!m_lastDistanceMode) {
+		m_hasPlain = true;
+	    }
+	}
+    }
+
     GLint maxTextureSize = 0;
     glGetIntegerv (GL_MAX_TEXTURE_SIZE, &maxTextureSize);
-    const Typography::Bitmap bitmap
-	= Typography::rasterize (*m_fonts, m_layout, std::min<GLint> (maxTextureSize, 8192));
-
-    const bool first = m_texture == 0;
-    if (first) {
-	glGenTextures (1, &m_texture);
-    }
-    glBindTexture (GL_TEXTURE_2D, m_texture);
-    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D (
-	GL_TEXTURE_2D, 0, GL_RGBA8, bitmap.width, bitmap.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, bitmap.rgba.data ()
-    );
-    // text is often drawn well below its laid-out size
-    glGenerateMipmap (GL_TEXTURE_2D);
-    if (first) {
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
+    const int maxSide = std::min<GLint> (maxTextureSize, 8192);
 
     // a picture cut at the texture limit keeps the text's top left corner in place
-    const glm::vec2 size = m_layout.size ();
-    m_quadSize = { static_cast<float> (bitmap.width), static_cast<float> (bitmap.height) };
-    m_quadOffset
-	= { -(std::max (size.x, 1.0f) - m_quadSize.x) * 0.5f, (std::max (size.y, 1.0f) - m_quadSize.y) * 0.5f };
-    m_textureSize = { bitmap.width, bitmap.height };
+    const glm::vec2 size = glm::max (m_layout.size (), glm::vec2 (1.0f));
+    m_quadSize = glm::min (size, glm::vec2 (static_cast<float> (maxSide)));
+    m_quadOffset = { -(size.x - m_quadSize.x) * 0.5f, (size.y - m_quadSize.y) * 0.5f };
+    m_textureSize = glm::ivec2 (m_quadSize);
 
-    if (m_text.style.outline || m_text.style.dropShadow) {
+    if (m_hasPlain) {
+	const Typography::Bitmap bitmap
+	    = Typography::rasterize (*m_fonts, m_layout, maxSide, Typography::GlyphKind::Plain);
 	std::vector<uint8_t> coverage (static_cast<size_t> (bitmap.width) * bitmap.height);
 	for (size_t i = 0; i < coverage.size (); i++) {
 	    coverage[i] = bitmap.rgba[i * 4 + 3];
 	}
-	buildStyleTextures (coverage, bitmap.width, bitmap.height, 1.0f);
+	uploadPicture (m_plainTexture, GL_RED, bitmap.width, bitmap.height, coverage.data ());
     }
-
-    uploadQuadVertices ();
-}
-
-namespace {
-// Grows the mask by `radius` pixels: a max filter, horizontal then vertical (a square
-// neighbourhood, close enough to round at outline widths and linear in the radius)
-void dilate (std::vector<uint8_t>& mask, int width, int height, int radius) {
-    if (radius <= 0) {
-	return;
+    if (m_hasColour) {
+	const Typography::Bitmap bitmap
+	    = Typography::rasterize (*m_fonts, m_layout, maxSide, Typography::GlyphKind::Colour);
+	uploadPicture (m_colourTexture, GL_RGBA, bitmap.width, bitmap.height, bitmap.rgba.data ());
     }
-    std::vector<uint8_t> pass (mask.size ());
-    for (int y = 0; y < height; y++) {
-	for (int x = 0; x < width; x++) {
-	    uint8_t best = 0;
-	    for (int k = std::max (0, x - radius); k <= std::min (width - 1, x + radius) && best < 255; k++) {
-		best = std::max (best, mask[static_cast<size_t> (y) * width + k]);
-	    }
-	    pass[static_cast<size_t> (y) * width + x] = best;
-	}
-    }
-    for (int y = 0; y < height; y++) {
-	for (int x = 0; x < width; x++) {
-	    uint8_t best = 0;
-	    for (int k = std::max (0, y - radius); k <= std::min (height - 1, y + radius) && best < 255; k++) {
-		best = std::max (best, pass[static_cast<size_t> (k) * width + x]);
-	    }
-	    mask[static_cast<size_t> (y) * width + x] = best;
-	}
-    }
-}
-
-// Box blur with running sums, twice per axis (close to a Gaussian)
-void blur (std::vector<uint8_t>& mask, int width, int height, int radius) {
-    if (radius <= 0) {
-	return;
-    }
-    std::vector<uint8_t> pass (mask.size ());
-    const int window = 2 * radius + 1;
-    for (int round = 0; round < 2; round++) {
-	for (int y = 0; y < height; y++) {
-	    int sum = 0;
-	    for (int x = -radius; x < width; x++) {
-		if (x + radius < width) {
-		    sum += mask[static_cast<size_t> (y) * width + x + radius];
-		}
-		if (x - radius - 1 >= 0) {
-		    sum -= mask[static_cast<size_t> (y) * width + x - radius - 1];
-		}
-		if (x >= 0) {
-		    pass[static_cast<size_t> (y) * width + x] = static_cast<uint8_t> (sum / window);
-		}
-	    }
-	}
-	for (int x = 0; x < width; x++) {
-	    int sum = 0;
-	    for (int y = -radius; y < height; y++) {
-		if (y + radius < height) {
-		    sum += pass[static_cast<size_t> (y + radius) * width + x];
-		}
-		if (y - radius - 1 >= 0) {
-		    sum -= pass[static_cast<size_t> (y - radius - 1) * width + x];
-		}
-		if (y >= 0) {
-		    mask[static_cast<size_t> (y) * width + x] = static_cast<uint8_t> (sum / window);
-		}
-	    }
-	}
-    }
-}
-
-void uploadMask (GLuint& texture, int width, int height, const std::vector<uint8_t>& pixels) {
-    const bool first = texture == 0;
-    if (first) {
-	glGenTextures (1, &texture);
-    }
-    glBindTexture (GL_TEXTURE_2D, texture);
-    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RED, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels.data ());
-    if (first) {
-	// read as white with the coverage in alpha, like the glyph picture
-	const GLint swizzle[] = { GL_ONE, GL_ONE, GL_ONE, GL_RED };
-	glTexParameteriv (GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-}
-} // namespace
-
-void CText::buildStyleTextures (const std::vector<uint8_t>& pixels, int width, int height, float pixelsPerUnit) {
-    const auto& style = m_text.style;
-    const int outlineRadius = style.outline
-	? std::clamp (static_cast<int> (std::lround (style.outlineThickness * pixelsPerUnit)), 1, 64)
-	: 0;
-    const int shadowRadius
-	= style.dropShadow ? std::clamp (static_cast<int> (std::lround (style.shadowSize * pixelsPerUnit)), 0, 64) : 0;
-    // room for the grown outline and for the blurred shadow (which starts from the outlined shape)
-    const int margin = outlineRadius + 2 * shadowRadius + 1;
-    const int paddedWidth = width + 2 * margin;
-    const int paddedHeight = height + 2 * margin;
-
-    std::vector<uint8_t> padded (static_cast<size_t> (paddedWidth) * paddedHeight, 0);
-    for (int y = 0; y < height; y++) {
-	std::copy_n (
-	    pixels.begin () + static_cast<size_t> (y) * width, width,
-	    padded.begin () + static_cast<size_t> (y + margin) * paddedWidth + margin
-	);
-    }
-
-    dilate (padded, paddedWidth, paddedHeight, outlineRadius);
-    if (style.outline) {
-	uploadMask (m_outlineTexture, paddedWidth, paddedHeight, padded);
-    }
-    if (style.dropShadow) {
-	blur (padded, paddedWidth, paddedHeight, shadowRadius);
-	uploadMask (m_shadowTexture, paddedWidth, paddedHeight, padded);
-    }
-    m_styleScale = { static_cast<float> (paddedWidth) / width, static_cast<float> (paddedHeight) / height };
-}
-
-void CText::drawMask (const glm::mat4& mvp, GLuint texture, const glm::vec4& color) const {
-    glUniformMatrix4fv (m_uMVP, 1, GL_FALSE, glm::value_ptr (mvp));
-    glUniform4f (m_uColor, color.r, color.g, color.b, color.a);
-    glActiveTexture (GL_TEXTURE0);
-    glBindTexture (GL_TEXTURE_2D, texture);
-    glUniform1i (m_uTexture, 0);
-    glBindVertexArray (m_vao);
-    glDrawArrays (GL_TRIANGLES, 0, 6);
-    glBindVertexArray (0);
-}
-
-void CText::drawStyled (const glm::mat4& mvp, const glm::vec4& color) const {
-    const auto& style = m_text.style;
-    glUseProgram (m_program);
-
-    if (style.background && m_whiteTexture != 0 && m_quadSize.x > 0.0f && m_quadSize.y > 0.0f) {
-	// a panel behind the text: its bounds plus the padding on every side
-	const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
-	const glm::vec3 grow ((m_quadSize + 2.0f * pad) / m_quadSize, 1.0f);
-	this->drawMask (
-	    glm::scale (mvp, grow), m_whiteTexture,
-	    glm::vec4 (style.backgroundColor * style.backgroundBrightness, color.a)
-	);
-    }
-    const glm::mat4 styleMvp = glm::scale (mvp, glm::vec3 (m_styleScale, 1.0f));
-    if (style.dropShadow && m_shadowTexture != 0) {
-	// offset in the text's own space, y up (the quad's local -y is up on screen)
-	const glm::mat4 shifted = glm::translate (mvp, glm::vec3 (style.shadowOffset.x, -style.shadowOffset.y, 0.0f))
-	    * glm::scale (glm::mat4 (1.0f), glm::vec3 (m_styleScale, 1.0f));
-	this->drawMask (shifted, m_shadowTexture, glm::vec4 (style.shadowColor, color.a * style.shadowOpacity));
-    }
-    if (style.outline && m_outlineTexture != 0) {
-	this->drawMask (styleMvp, m_outlineTexture, glm::vec4 (style.outlineColor, color.a));
-    }
-    this->drawMask (mvp, m_texture, color);
-}
-
-void CText::buildShader () {
-    GLuint vs = compileShader (GL_VERTEX_SHADER, kVertexShader);
-    GLuint fs = compileShader (GL_FRAGMENT_SHADER, kFragmentShader);
-    if (vs == 0 || fs == 0) {
-	if (vs) {
-	    glDeleteShader (vs);
-	}
-	if (fs) {
-	    glDeleteShader (fs);
-	}
-	return;
-    }
-
-    m_program = glCreateProgram ();
-    glAttachShader (m_program, vs);
-    glAttachShader (m_program, fs);
-    glLinkProgram (m_program);
-    glDeleteShader (vs);
-    glDeleteShader (fs);
-
-    GLint status = GL_FALSE;
-    glGetProgramiv (m_program, GL_LINK_STATUS, &status);
-    if (status != GL_TRUE) {
-	char log[1024];
-	glGetProgramInfoLog (m_program, sizeof (log), nullptr, log);
-	sLog.error ("CText program link failed: ", log);
-	glDeleteProgram (m_program);
-	m_program = 0;
-	return;
-    }
-
-    m_uMVP = glGetUniformLocation (m_program, "uMVP");
-    m_uColor = glGetUniformLocation (m_program, "uColor");
-    m_uTexture = glGetUniformLocation (m_program, "uTexture");
+    this->uploadQuadVertices ();
 }
 
 void CText::uploadQuadVertices () {
-    // Quad centered at the origin, sized in pixels. Scene-space placement is
-    // done via the model matrix using the object's origin/scale. VBO contents
-    // are re-uploaded whenever the glyph bitmap is rebuilt so the quad always
-    // matches the current texture dimensions.
+    // the text's own space: y up, the centre of its box at the origin; the first picture row is
+    // the top of the text
     const float hx = m_quadSize.x * 0.5f;
     const float hy = m_quadSize.y * 0.5f;
-    const float ox = m_quadOffset.x;
-    // the offset is in the layer's space (y up); the quad is laid out with y down
-    const float oy = -m_quadOffset.y;
-    // v=0 is the first bitmap row, which FreeType fills with the top of the glyphs.
-    // It sits on the quad's low-y edge, which ends up at the top of the screen like
-    // CImage's texcoords do, so the text comes out upright.
-    const float verts[] = {
-	// pos        // uv
-	ox - hx, oy - hy, 0.0f, 0.0f, ox + hx, oy - hy, 1.0f, 0.0f, ox + hx, oy + hy, 1.0f, 1.0f,
-	ox - hx, oy - hy, 0.0f, 0.0f, ox + hx, oy + hy, 1.0f, 1.0f, ox - hx, oy + hy, 0.0f, 1.0f,
+    std::vector<float> vertices;
+    addQuad (
+	vertices, { m_quadOffset.x - hx, m_quadOffset.y - hy, m_quadOffset.x + hx, m_quadOffset.y + hy },
+	{ 0.0f, 1.0f, 1.0f, 0.0f }
+    );
+    uploadVertices (m_quadVao, m_quadVbo, vertices);
+}
+
+void CText::buildGlyphMesh () {
+    auto& atlas = DistanceAtlas::get ();
+    const glm::vec2 centre (
+	(m_layout.bounds.x + m_layout.bounds.z) * 0.5f, (m_layout.bounds.y + m_layout.bounds.w) * 0.5f
+    );
+    std::vector<float> vertices;
+    // a full atlas starts over while this runs: the cells handed out before are gone, go again
+    for (int attempt = 0; attempt < 2; attempt++) {
+	vertices.clear ();
+	bool lost = false;
+	uint64_t generation = atlas.generation ();
+	for (const auto& glyph : m_layout.glyphs) {
+	    if (m_fonts->faces ()[glyph.face].colour) {
+		continue;
+	    }
+	    const auto* cell = atlas.cell (*m_fonts, glyph.face, glyph.glyph);
+	    if (atlas.generation () != generation) {
+		lost = !vertices.empty ();
+		generation = atlas.generation ();
+		if (lost) {
+		    break;
+		}
+	    }
+	    if (cell == nullptr) {
+		continue;
+	    }
+	    // atlas pixels to text pixels
+	    const float scale = m_fonts->pixelSizeOf (glyph.face) / static_cast<float> (kAtlasPixelsPerEm);
+	    const float left = glyph.x + cell->left * scale - centre.x;
+	    const float top = glyph.y + cell->top * scale - centre.y;
+	    const auto size = static_cast<float> (kAtlasSize);
+	    addQuad (
+		vertices,
+		{ left, top - static_cast<float> (cell->height) * scale,
+		  left + static_cast<float> (cell->width) * scale, top },
+		{ static_cast<float> (cell->x) / size, static_cast<float> (cell->y + cell->height) / size,
+		  static_cast<float> (cell->x + cell->width) / size, static_cast<float> (cell->y) / size }
+	    );
+	}
+	if (!lost) {
+	    break;
+	}
+    }
+    m_atlasGeneration = atlas.generation ();
+    m_glyphVertices = static_cast<GLsizei> (vertices.size () / 5);
+    uploadVertices (m_glyphVao, m_glyphVbo, vertices);
+}
+
+void CText::draw (const glm::mat4& mvp, const glm::vec4& color) {
+    const auto& style = m_text.style;
+
+    if (style.background->value->getBool () && m_quadSize.x > 0.0f && m_quadSize.y > 0.0f) {
+	// a panel behind the text: its box plus the padding on every side
+	const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
+	const glm::vec3 grow ((m_quadSize + 2.0f * pad) / m_quadSize, 1.0f);
+	const glm::mat4 panel = glm::scale (mvp, grow);
+	const glm::vec3 panelColor
+	    = style.backgroundColor->value->getVec3 () * style.backgroundBrightness->value->getFloat ();
+	const GLuint program = solidProgram ();
+	glUseProgram (program);
+	glUniformMatrix4fv (glGetUniformLocation (program, "uMVP"), 1, GL_FALSE, glm::value_ptr (panel));
+	glUniform4f (glGetUniformLocation (program, "uColor"), panelColor.r, panelColor.g, panelColor.b, color.a);
+	glBindVertexArray (m_quadVao);
+	glDrawArrays (GL_TRIANGLES, 0, 6);
+    }
+
+    const auto use = [&mvp, &color] (const FontProgram& program, const GLuint texture, const glm::vec2& size) {
+	if (program.id == 0) {
+	    return false;
+	}
+	glUseProgram (program.id);
+	glUniformMatrix4fv (program.mvp, 1, GL_FALSE, glm::value_ptr (mvp));
+	glUniform4f (program.color, color.r, color.g, color.b, color.a);
+	glActiveTexture (GL_TEXTURE0);
+	glBindTexture (GL_TEXTURE_2D, texture);
+	glUniform1i (program.texture0, 0);
+	glUniform4f (program.texture0Resolution, size.x, size.y, size.x, size.y);
+	return true;
     };
 
-    const bool firstUpload = (m_vao == 0);
-    if (firstUpload) {
-	glGenVertexArrays (1, &m_vao);
-	glGenBuffers (1, &m_vbo);
+    if (m_lastDistanceMode && m_glyphVertices > 0) {
+	// The style values in atlas pixels, with the engine's limits (its atlas is 32 pixels per
+	// em and the sizes are text pixels at 300 dpi, hence 0.24 = 72 / 300)
+	const float pointSize = std::clamp (m_text.pointSize->value->getFloat (), 1.0f, 256.0f);
+	const auto scale = static_cast<float> (kAtlasScale);
+	const float k = 32.0f / pointSize * 0.24f * scale;
+	const bool shadowOn = style.dropShadow->value->getBool ();
+	const float outline
+	    = style.outline->value->getBool () ? std::max (style.outlineThickness->value->getFloat (), 1.0f) : 0.0f;
+	const float blur = style.blur->value->getBool () ? std::max (style.blurSize->value->getFloat (), 0.01f) : 0.0f;
+	const float shadow = shadowOn ? std::max (style.shadowSize->value->getFloat (), 0.01f) : 0.0f;
+	const glm::vec2 offset = shadowOn ? style.shadowOffset->value->getVec2 () : glm::vec2 (0.0f);
+
+	float outlineWidth = std::min (k * outline, 5.1f * scale);
+	const float blurRadius = std::min (k * blur, 6.0f * scale);
+	if (outlineWidth + blurRadius > 5.1f * scale) {
+	    outlineWidth = std::max (5.1f * scale - blurRadius, 0.0f);
+	}
+	const float shadowRadius = std::min (k * shadow, 6.0f * scale);
+	const glm::vec2 shadowOffset = glm::clamp (k * offset, glm::vec2 (-6.0f * scale), glm::vec2 (6.0f * scale));
+
+	int variant = Variant_Distance;
+	if (outline >= 1.0f) {
+	    variant |= Variant_Outline;
+	}
+	if (blur > 0.0f) {
+	    variant |= Variant_Blur;
+	}
+	if (shadow > 0.0f || glm::dot (offset, offset) > 1.1920929e-7f) {
+	    variant |= Variant_Shadow;
+	}
+	const FontProgram& program = fontProgram (this->getAssetLocator (), variant);
+	if (use (program, DistanceAtlas::get ().texture (), glm::vec2 (static_cast<float> (kAtlasSize)))) {
+	    const glm::vec3& outlineColor = style.outlineColor->value->getVec3 ();
+	    const glm::vec3& shadowColor = style.shadowColor->value->getVec3 ();
+	    glUniform4f (
+		program.renderVar[0], static_cast<float> (kAtlasRange), outlineWidth, blurRadius, shadowRadius
+	    );
+	    glUniform4f (program.renderVar[1], outlineColor.r, outlineColor.g, outlineColor.b, shadowOffset.x);
+	    glUniform4f (program.renderVar[2], shadowColor.r, shadowColor.g, shadowColor.b, shadowOffset.y);
+	    glUniform4f (program.renderVar[3], style.shadowOpacity->value->getFloat (), 0.0f, 0.0f, 0.0f);
+	    glBindVertexArray (m_glyphVao);
+	    glDrawArrays (GL_TRIANGLES, 0, m_glyphVertices);
+	}
+    } else if (m_hasPlain) {
+	if (use (fontProgram (this->getAssetLocator (), 0), m_plainTexture, glm::vec2 (m_textureSize))) {
+	    glBindVertexArray (m_quadVao);
+	    glDrawArrays (GL_TRIANGLES, 0, 6);
+	}
     }
-    glBindVertexArray (m_vao);
-    glBindBuffer (GL_ARRAY_BUFFER, m_vbo);
-    glBufferData (GL_ARRAY_BUFFER, sizeof (verts), verts, GL_DYNAMIC_DRAW);
-    if (firstUpload) {
-	glEnableVertexAttribArray (0);
-	glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof (float), reinterpret_cast<void*> (0));
-	glEnableVertexAttribArray (1);
-	glVertexAttribPointer (
-	    1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof (float), reinterpret_cast<void*> (2 * sizeof (float))
-	);
+
+    if (m_hasColour) {
+	if (use (fontProgram (this->getAssetLocator (), Variant_Colour), m_colourTexture, glm::vec2 (m_textureSize))) {
+	    glBindVertexArray (m_quadVao);
+	    glDrawArrays (GL_TRIANGLES, 0, 6);
+	}
     }
     glBindVertexArray (0);
 }
@@ -490,21 +660,26 @@ void CText::render () {
     std::string str = "Text " + this->getObject ().name + " (" + std::to_string (this->getObject ().id) + ")";
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
 #endif /* DEBUG */
-    std::string renderedText = m_lastRenderedText;
+    std::string renderedText;
     if (m_layerHandle != Scripting::kInvalidLayerHandle) {
 	auto& se = this->getScene ().getScriptEngine ();
 	se.tickLayer (
 	    m_layerHandle, static_cast<double> (getScene ().getTime ()),
 	    static_cast<double> (getScene ().getDeltaTime ()), static_cast<double> (getScene ().getFps ())
 	);
-	const std::string current = se.layerText (m_layerHandle);
-	renderedText = current;
+	renderedText = se.layerText (m_layerHandle);
+    } else {
+	// a text bound to a user property changes with it
+	renderedText = m_text.text->value->getString ();
     }
 
-    if (renderedText != m_lastRenderedText || m_text.pointSize->value->getFloat () != m_lastPointSize) {
-	rebuildTextureFrom (renderedText);
+    if (renderedText != m_lastRenderedText || m_text.pointSize->value->getFloat () != m_lastPointSize
+	|| this->distanceMode () != m_lastDistanceMode) {
+	rebuild (renderedText);
+    } else if (m_lastDistanceMode && m_atlasGeneration != DistanceAtlas::get ().generation ()) {
+	this->buildGlyphMesh ();
     }
-    if (m_layout.glyphs.empty () && !m_text.style.background) {
+    if (m_layout.glyphs.empty () && !m_text.style.background->value->getBool ()) {
 #if !NDEBUG
 	glPopDebugGroup ();
 #endif /* DEBUG */
@@ -525,15 +700,12 @@ void CText::render () {
 #endif /* DEBUG */
 	return;
     }
-    const glm::vec3 origin = this->anchorShift ();
 
     // The layer's world matrix (its own transform inside its parents') in scene space, the pivot
-    // the layout worked out from the alignment, then into the draw space. The text quad is laid
-    // out with y down, hence the flip.
-    glm::mat4 model = getScene ().getSceneToDraw (m_text) * glm::translate (glm::mat4 (1.0f), origin)
+    // the layout worked out from the alignment, then into the draw space.
+    glm::mat4 model = getScene ().getSceneToDraw (m_text) * glm::translate (glm::mat4 (1.0f), this->anchorShift ())
 	* getScene ().getWorldMatrix (m_text);
     model = glm::translate (model, glm::vec3 (m_layout.pivot, 0.0f));
-    model = glm::scale (model, glm::vec3 (1.0f, -1.0f, 1.0f));
 
     const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;
 
@@ -545,7 +717,7 @@ void CText::render () {
     glDisable (GL_DEPTH_TEST);
     glDisable (GL_CULL_FACE);
     glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    this->drawStyled (mvp, glm::vec4 (color.r, color.g, color.b, color.a * alpha));
+    this->draw (mvp, glm::vec4 (color.r, color.g, color.b, color.a * alpha));
 #if !NDEBUG
     glPopDebugGroup ();
 #endif /* DEBUG */
@@ -583,20 +755,19 @@ void CText::renderIntoTarget (const glm::vec4& color, float alpha) {
     // image layers leave alpha writes off after their final pass; the target needs alpha
     glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDisable (GL_DEPTH_TEST);
+    glDisable (GL_CULL_FACE);
     glViewport (0, 0, static_cast<GLsizei> (size.x), static_cast<GLsizei> (size.y));
     glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
     glClear (GL_COLOR_BUFFER_BIT);
 
-    // the text's box sits in the middle of the target
-    const glm::vec2 at (0.0f);
-
-    const glm::mat4 projection = glm::ortho (-size.x * 0.5f, size.x * 0.5f, -size.y * 0.5f, size.y * 0.5f);
-    const glm::mat4 mvp = projection * glm::translate (glm::mat4 (1.0f), glm::vec3 (at, 0.0f));
+    // the text's box sits in the middle of the target; the target's first row is the top
+    const glm::mat4 mvp = glm::ortho (-size.x * 0.5f, size.x * 0.5f, -size.y * 0.5f, size.y * 0.5f)
+	* glm::scale (glm::mat4 (1.0f), glm::vec3 (1.0f, -1.0f, 1.0f));
 
     glEnable (GL_BLEND);
     // keep a straight alpha in the target so the layer composites like an image
     glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-    this->drawStyled (mvp, color);
+    this->draw (mvp, color);
 
     glBindFramebuffer (GL_FRAMEBUFFER, static_cast<GLuint> (previousFramebuffer));
     glViewport (previousViewport[0], previousViewport[1], previousViewport[2], previousViewport[3]);

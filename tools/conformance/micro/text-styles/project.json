@@ -1,0 +1,8 @@
+{
+	"file" : "scene.json",
+	"general" : { "properties" : {
+		"outlinecolour" : { "order" : 1, "text" : "Outline colour", "type" : "color", "value" : "0.9 0.2 0.2" }
+	} },
+	"title" : "Micro: text styles",
+	"type" : "scene"
+}

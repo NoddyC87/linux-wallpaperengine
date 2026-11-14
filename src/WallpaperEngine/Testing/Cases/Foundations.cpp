@@ -701,3 +701,48 @@ TEST_CASE ("Text layout: rows, wrapping, limits and pivots") {
     REQUIRE (bitmap.height == static_cast<int> (one.size ().y));
     REQUIRE (std::ranges::any_of (bitmap.rgba, [] (const uint8_t value) { return value != 255 && value != 0; }));
 }
+
+TEST_CASE ("Glyph distance fields: outline at the middle value, margin of half the range") {
+    using namespace WallpaperEngine::Render::Typography;
+    FontSet fonts ("systemfont_arial", 10.0f, nullptr);
+    if (!fonts.valid ()) {
+	SKIP ("no system font available");
+    }
+    const Layout layout = layoutText (fonts, U"H", LayoutOptions ());
+    REQUIRE (layout.glyphs.size () == 1);
+    const float advanceBefore = layoutText (fonts, U"HHHH", LayoutOptions ()).rowWidths[0];
+
+    const auto field = fonts.distanceGlyph (layout.glyphs[0].face, layout.glyphs[0].glyph, 96, 72);
+    REQUIRE (field.has_value ());
+    // 36 pixels of margin on every side of the ink
+    REQUIRE (field->width > 72);
+    REQUIRE (field->height > 72);
+    REQUIRE (field->values.size () == static_cast<size_t> (field->width) * field->height);
+    // far outside in the corner, inside on a stem of the H, about half way on its edge
+    REQUIRE (field->values[0] == 0);
+    uint8_t highest = 0;
+    for (const uint8_t value : field->values) {
+	highest = std::max (highest, value);
+    }
+    REQUIRE (highest > 128);
+    REQUIRE (highest < 180);
+    // the first ink column starts after the margin: the row through the middle crosses 128 there
+    const uint8_t* row = &field->values[static_cast<size_t> (field->height / 2) * field->width];
+    int crossing = -1;
+    for (int x = 1; x < field->width; x++) {
+	if (row[x - 1] < 128 && row[x] >= 128) {
+	    crossing = x;
+	    break;
+	}
+    }
+    REQUIRE (crossing >= 35);
+    REQUIRE (crossing <= 38);
+    // the picture's left edge is the margin before the ink
+    REQUIRE (field->left < 0.0f);
+
+    // the layout size is untouched by drawing the field
+    REQUIRE (layoutText (fonts, U"HHHH", LayoutOptions ()).rowWidths[0] == advanceBefore);
+    // nothing for a glyph without ink
+    const Layout space = layoutText (fonts, U" ", LayoutOptions ());
+    REQUIRE (space.glyphs.empty ());
+}

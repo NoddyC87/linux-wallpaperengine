@@ -36,6 +36,8 @@ public:
 	/** Bitmap-only fonts come in fixed sizes: glyphs and advances are multiplied by this */
 	float scale = 1.0f;
 	bool colour = false;
+	/** Tells the same font apart from others across text layers (family, style, file size) */
+	std::string id;
 	std::shared_ptr<const std::vector<uint8_t>> data;
     };
 
@@ -59,12 +61,31 @@ public:
     [[nodiscard]] const std::vector<Face>& faces () const { return this->m_faces; }
     [[nodiscard]] GlyphBox glyphBox (int face, uint32_t glyph);
 
+    /** A glyph as a signed distance field: 128 on the outline, more inside, less outside */
+    struct DistanceGlyph {
+	int width = 0;
+	int height = 0;
+	/** Top row first */
+	std::vector<uint8_t> values;
+	/** The picture's left and top edge relative to the glyph origin, in its own pixels (top: y up) */
+	float left = 0.0f;
+	float top = 0.0f;
+    };
+    /**
+     * Draws the distance field of an outline glyph at `pixelsPerEm`, `range` pixels of distance
+     * mapped onto 0-255 and half of that as margin around the ink. Nothing for bitmap and colour
+     * glyphs, and for glyphs without ink.
+     */
+    [[nodiscard]] std::optional<DistanceGlyph> distanceGlyph (int face, uint32_t glyph, int pixelsPerEm, int range);
+
     /** Whole pixels, from the first font: ascender (up), descender (negative), line height */
     [[nodiscard]] float ascender () const { return this->m_ascender; }
     [[nodiscard]] float descender () const { return this->m_descender; }
     [[nodiscard]] float lineHeight () const { return this->m_lineHeight; }
     /** Pixels per em of the first font */
     [[nodiscard]] float pixelSize () const { return this->m_pixelSize; }
+    /** Pixels per em one of the fonts is laid out at */
+    [[nodiscard]] float pixelSizeOf (int face) const;
 
     /** The Windows font family a `systemfont_*` name stands for (empty for other names) */
     [[nodiscard]] static std::string systemFamily (const std::string& font);
@@ -140,6 +161,11 @@ struct Bitmap {
     std::vector<uint8_t> rgba;
 };
 
-/** Draws the layout's ink box (at most `maxSide` pixels on a side: the rest is cut off) */
-[[nodiscard]] Bitmap rasterize (FontSet& fonts, const Layout& layout, int maxSide);
+enum class GlyphKind { All, Plain, Colour };
+
+/**
+ * Draws the layout's box (at most `maxSide` pixels on a side: the rest is cut off), all glyphs
+ * or only the plain or the colour ones
+ */
+[[nodiscard]] Bitmap rasterize (FontSet& fonts, const Layout& layout, int maxSide, GlyphKind kind = GlyphKind::All);
 } // namespace WallpaperEngine::Render::Typography

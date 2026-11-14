@@ -269,8 +269,15 @@ bool FontSet::addFace (std::shared_ptr<const std::vector<uint8_t>> data, const i
     const bool colour = FT_HAS_COLOR (face);
     hb_font_t* shaper = hb_ft_font_create_referenced (face);
     hb_ft_font_set_load_flags (shaper, colour ? FT_LOAD_COLOR : FT_LOAD_NO_BITMAP);
+    std::string id = std::string (face->family_name != nullptr ? face->family_name : "?") + "/"
+	+ (face->style_name != nullptr ? face->style_name : "?") + "/" + std::to_string (data->size ());
     this->m_faces.push_back (
-	{ .face = face, .shaper = shaper, .scale = scale, .colour = colour, .data = std::move (data) }
+	{ .face = face,
+	  .shaper = shaper,
+	  .scale = scale,
+	  .colour = colour,
+	  .id = std::move (id),
+	  .data = std::move (data) }
     );
     return true;
 }
@@ -357,6 +364,11 @@ int FontSet::faceFor (const char32_t codepoint) {
     return face;
 }
 
+float FontSet::pixelSizeOf (const int face) const {
+    const auto& font = this->m_faces[face];
+    return static_cast<float> (font.face->size->metrics.y_ppem) * font.scale;
+}
+
 FontSet::GlyphBox FontSet::glyphBox (const int face, const uint32_t glyph) {
     const auto key = std::make_pair (face, glyph);
     if (const auto cached = this->m_boxes.find (key); cached != this->m_boxes.end ()) {
@@ -382,6 +394,142 @@ FontSet::GlyphBox FontSet::glyphBox (const int face, const uint32_t glyph) {
     }
     this->m_boxes[key] = box;
     return box;
+}
+
+namespace {
+constexpr float kFar = 1e20f;
+
+/** Squared distance transform of one row or column (Felzenszwalb and Huttenlocher) */
+void distanceTransform1D (const float* f, const int n, float* d, int* v, float* z) {
+    int k = 0;
+    v[0] = 0;
+    z[0] = -kFar;
+    z[1] = kFar;
+    for (int q = 1; q < n; q++) {
+	float s;
+	while (true) {
+	    const int p = v[k];
+	    s = ((f[q] + static_cast<float> (q) * static_cast<float> (q))
+		 - (f[p] + static_cast<float> (p) * static_cast<float> (p)))
+		/ (2.0f * static_cast<float> (q - p));
+	    if (s > z[k] || k == 0) {
+		break;
+	    }
+	    k--;
+	}
+	if (s <= z[k]) {
+	    // only reachable with k == 0: the new parabola replaces the first one
+	    v[0] = q;
+	    z[0] = -kFar;
+	    z[1] = kFar;
+	    continue;
+	}
+	k++;
+	v[k] = q;
+	z[k] = s;
+	z[k + 1] = kFar;
+    }
+    k = 0;
+    for (int q = 0; q < n; q++) {
+	while (z[k + 1] < static_cast<float> (q)) {
+	    k++;
+	}
+	const auto delta = static_cast<float> (q - v[k]);
+	d[q] = delta * delta + f[v[k]];
+    }
+}
+
+/** Distance from every cell to the nearest cell where `inside` equals `target` (0 on those cells) */
+std::vector<float>
+distanceTo (const std::vector<uint8_t>& inside, const int width, const int height, const bool target) {
+    std::vector<float> grid (static_cast<size_t> (width) * height);
+    for (size_t i = 0; i < grid.size (); i++) {
+	grid[i] = (inside[i] != 0) == target ? 0.0f : kFar;
+    }
+    const int longest = std::max (width, height);
+    std::vector<float> f (longest), d (longest), z (longest + 1);
+    std::vector<int> v (longest);
+    for (int x = 0; x < width; x++) {
+	for (int y = 0; y < height; y++) {
+	    f[y] = grid[static_cast<size_t> (y) * width + x];
+	}
+	distanceTransform1D (f.data (), height, d.data (), v.data (), z.data ());
+	for (int y = 0; y < height; y++) {
+	    grid[static_cast<size_t> (y) * width + x] = d[y];
+	}
+    }
+    for (int y = 0; y < height; y++) {
+	float* row = &grid[static_cast<size_t> (y) * width];
+	std::copy_n (row, width, f.data ());
+	distanceTransform1D (f.data (), width, d.data (), v.data (), z.data ());
+	for (int x = 0; x < width; x++) {
+	    row[x] = std::sqrt (d[x]);
+	}
+    }
+    return grid;
+}
+} // namespace
+
+std::optional<FontSet::DistanceGlyph>
+FontSet::distanceGlyph (const int face, const uint32_t glyph, const int pixelsPerEm, const int range) {
+    const auto& font = this->m_faces[face];
+    if (font.colour || !FT_IS_SCALABLE (font.face)) {
+	return std::nullopt;
+    }
+    // The glyph is drawn several times larger and reduced afterwards, so the field is finer than
+    // whole pixels. The face is set back to the layout size before returning.
+    constexpr int kSuper = 4;
+    const int margin = (range + 1) / 2;
+    std::optional<DistanceGlyph> result;
+    if (FT_Set_Pixel_Sizes (font.face, 0, static_cast<FT_UInt> (pixelsPerEm * kSuper)) == 0
+	&& FT_Load_Glyph (font.face, glyph, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0
+	&& font.face->glyph->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY && font.face->glyph->bitmap.width > 0
+	&& font.face->glyph->bitmap.rows > 0) {
+	const FT_GlyphSlot slot = font.face->glyph;
+	const int inkWidth = static_cast<int> (slot->bitmap.width);
+	const int inkHeight = static_cast<int> (slot->bitmap.rows);
+	DistanceGlyph out;
+	out.width = (inkWidth + kSuper - 1) / kSuper + 2 * margin;
+	out.height = (inkHeight + kSuper - 1) / kSuper + 2 * margin;
+	const int width = out.width * kSuper;
+	const int height = out.height * kSuper;
+	const int offset = margin * kSuper;
+
+	std::vector<uint8_t> inside (static_cast<size_t> (width) * height, 0);
+	for (int y = 0; y < inkHeight; y++) {
+	    const uint8_t* row = slot->bitmap.buffer + static_cast<ptrdiff_t> (y) * slot->bitmap.pitch;
+	    for (int x = 0; x < inkWidth; x++) {
+		inside[static_cast<size_t> (y + offset) * width + x + offset] = row[x] > 127 ? 1 : 0;
+	    }
+	}
+	const std::vector<float> toInside = distanceTo (inside, width, height, true);
+	const std::vector<float> toOutside = distanceTo (inside, width, height, false);
+
+	out.values.resize (static_cast<size_t> (out.width) * out.height);
+	for (int y = 0; y < out.height; y++) {
+	    for (int x = 0; x < out.width; x++) {
+		float sum = 0.0f;
+		for (int sy = 0; sy < kSuper; sy++) {
+		    for (int sx = 0; sx < kSuper; sx++) {
+			const size_t at = static_cast<size_t> (y * kSuper + sy) * width + x * kSuper + sx;
+			// the outline runs between cells: half a cell from either side
+			sum += inside[at] != 0 ? toOutside[at] - 0.5f : -(toInside[at] - 0.5f);
+		    }
+		}
+		const float distance = sum / static_cast<float> (kSuper * kSuper * kSuper);
+		const float value = 0.5f + distance / static_cast<float> (range);
+		out.values[static_cast<size_t> (y) * out.width + x]
+		    = static_cast<uint8_t> (std::lround (std::clamp (value, 0.0f, 1.0f) * 255.0f));
+	    }
+	}
+	out.left = static_cast<float> (slot->bitmap_left) / static_cast<float> (kSuper) - static_cast<float> (margin);
+	out.top = static_cast<float> (slot->bitmap_top) / static_cast<float> (kSuper) + static_cast<float> (margin);
+	result = std::move (out);
+    }
+
+    FT_Set_Char_Size (font.face, 0, static_cast<FT_F26Dot6> (this->m_pointSize * 64.0f), kResolution, kResolution);
+    hb_ft_font_changed (font.shaper);
+    return result;
 }
 
 Layout WallpaperEngine::Render::Typography::layoutText (
@@ -533,7 +681,9 @@ Layout WallpaperEngine::Render::Typography::layoutText (
     return layout;
 }
 
-Bitmap WallpaperEngine::Render::Typography::rasterize (FontSet& fonts, const Layout& layout, const int maxSide) {
+Bitmap WallpaperEngine::Render::Typography::rasterize (
+    FontSet& fonts, const Layout& layout, const int maxSide, const GlyphKind kind
+) {
     Bitmap bitmap;
     const glm::vec2 size = layout.size ();
     bitmap.width = std::clamp (static_cast<int> (size.x), 1, std::max (maxSide, 1));
@@ -561,6 +711,9 @@ Bitmap WallpaperEngine::Render::Typography::rasterize (FontSet& fonts, const Lay
 
     for (const auto& placed : layout.glyphs) {
 	const auto& font = fonts.faces ()[placed.face];
+	if ((kind == GlyphKind::Plain && font.colour) || (kind == GlyphKind::Colour && !font.colour)) {
+	    continue;
+	}
 	const FT_Int32 flags = FT_LOAD_RENDER | (font.colour ? FT_LOAD_COLOR : FT_LOAD_NO_BITMAP);
 	if (FT_Load_Glyph (font.face, placed.glyph, flags) != 0) {
 	    continue;

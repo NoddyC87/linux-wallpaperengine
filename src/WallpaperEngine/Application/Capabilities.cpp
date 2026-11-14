@@ -54,7 +54,8 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "multiline", true },   { "shaping", true },
 	{ "utf8", true },        { "wrapping", true },
 	{ "systemFonts", true }, { "fontFallback", true },
-	{ "effects", true },     { "styles", { "background", "outline", "shadow" } },
+	{ "effects", true },     { "styles", { "background", "outline", "shadow", "blur", "msdf" } },
+	{ "fontShader", true },  { "colourGlyphs", true },
     };
     caps["particles"] = {
 	{ "emitters", { "boxrandom", "sphererandom" } },

@@ -547,7 +547,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `font` from the project (`.ttf`, `.otf`) | done | R3 | FreeType; default `systemfont_arial` |
 | `font` `systemfont_*` names | done | R3 | The eight names map to their Windows families and fontconfig picks the nearest installed font (Liberation Sans for Arial, a monospace font for Consolas...), so widths and wrapping can differ from Windows |
 | Font fallback chain | done | R3 | The named font, the shipped emoji font, then the system's font for the character. Windows falls back to Arial Unicode and Segoe UI Symbol instead |
-| Colour emoji | partial | R3 | Drawn from the shipped emoji font; tinted by the text colour until the glyph atlas (R3-2) |
+| Colour emoji | done | R3 | From the shipped emoji font, drawn with the font shader's colour option; not outlined or shadowed |
 | `pointsize` | done | R3 | 300 dpi, clamped to 1-256; matches a Windows capture of Audi F1 |
 | `size` | done | R3 | |
 | `padding` | done | R3 | Default 32 32, clamped to 512; sizes the layer's own target |
@@ -563,15 +563,16 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Multi-line text | done | R3 | Line height is the font's; rows are aligned inside the widest row |
 | UTF-8 decoding | done | R3 | |
 | Complex shaping (HarfBuzz) | done | R3 | Per font run, direction guessed per run as the engine does; no bidirectional reordering |
-| Signed-distance glyph atlas with the shipped font materials | missing | R3 | |
-| `opaquebackground`, `backgroundcolor`, `backgroundbrightness` | partial | R3 | Own approximation |
-| `outline`, `outlinethickness`, `outlinecolor` | partial | R3 | Own approximation |
-| `dropshadow`, `dropshadowsize`, `dropshadowopacity`, `dropshadowcolor`, `dropshadowoffset` | partial | R3 | Own approximation |
-| `blursize` | missing | R3 | |
-| `depthtest` | missing | R3 | |
-| Style keys bindable to properties and scripts | missing | R3 | |
-| Effects on text layers | partial | R3 | unchecked |
-| Relayout when text or style changes | partial | R3 | Text and point size; the other keys are fixed at load until they are bindable (R3-2) |
+| Signed-distance glyph atlas with the shipped font materials | partial | R3 | The shipped `font` shader draws all text, with the engine's constants and limits. Our fields are single-channel (the engine's are multi-channel), kept three times larger so corners stay sharp; the multi-channel generator is a library not added yet |
+| `msdf` switch | done | R3 | Draws plain text from distance fields too |
+| `opaquebackground`, `backgroundcolor`, `backgroundbrightness` | done | R3 | The text's box plus padding, in the background colour times brightness |
+| `outline`, `outlinethickness`, `outlinecolor` | inferred | R3 | Shader path with the engine's scaling (thickness in text pixels, limit 5.1 atlas pixels); needs a capture |
+| `dropshadow`, `dropshadowsize`, `dropshadowopacity`, `dropshadowcolor`, `dropshadowoffset` | inferred | R3 | Shader path; positive offset is right and down; needs a capture |
+| `blur`, `blursize` | inferred | R3 | Shader path; needs a capture |
+| `depthtest` | missing | R6a | Only matters in 3D scenes |
+| Style keys bindable to properties and scripts | partial | R3 | Outline, blur, shadow and background keys follow user properties live; script access comes with R5a; layout keys (font, alignment, limits) are fixed at load |
+| Effects on text layers | done | R3 | The text draws into a target of its box plus padding and an image layer runs the effects; Audi F1's Perspective clock matches a Windows capture within a few pixels |
+| Relayout when text or style changes | partial | R3 | Text, point size and switching styles on or off; layout keys are fixed at load |
 | Rotation and pivots | done | R3 | Full world matrix, pivot from the layout |
 
 ## 11. Particles
@@ -1552,7 +1553,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
-| 10. Text | 4 | 7 | 18 | 0 | 3 | 0 | 32 |
+| 10. Text | 1 | 4 | 22 | 0 | 6 | 0 | 33 |
 | 11. Particles | 34 | 13 | 31 | 0 | 0 | 0 | 78 |
 | 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
@@ -1572,4 +1573,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **601** | **178** | **335** | **0** | **62** | **38** | **1214** |
+| **Total** | **598** | **175** | **339** | **0** | **65** | **38** | **1215** |

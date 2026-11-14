@@ -655,21 +655,25 @@ struct TextData {
     std::string targetName;
     glm::ivec2 targetSize = { 0, 0 };
     /**
-     * Wallpaper Engine's text styles. Sizes are in scene pixels at the text's own scale (the
-     * engine's units are not decoded; these names are the keys it registers).
+     * Wallpaper Engine's text styles; every one can be bound to a user property. Sizes are in
+     * text pixels (the size the text is laid out at, before the layer's scale).
      */
     struct Style {
-	bool outline = false;
-	float outlineThickness = 1.0f;
-	glm::vec3 outlineColor = glm::vec3 (0.0f);
-	bool dropShadow = false;
-	float shadowSize = 1.0f;
-	float shadowOpacity = 0.5f;
-	glm::vec3 shadowColor = glm::vec3 (0.0f);
-	glm::vec2 shadowOffset = glm::vec2 (0.0f);
-	bool background = false;
-	glm::vec3 backgroundColor = glm::vec3 (0.0f);
-	float backgroundBrightness = 1.0f;
+	/** Draw through distance fields even without outline, blur or shadow */
+	bool msdf = false;
+	UserSettingUniquePtr outline;
+	UserSettingUniquePtr outlineThickness;
+	UserSettingUniquePtr outlineColor;
+	UserSettingUniquePtr blur;
+	UserSettingUniquePtr blurSize;
+	UserSettingUniquePtr dropShadow;
+	UserSettingUniquePtr shadowSize;
+	UserSettingUniquePtr shadowOpacity;
+	UserSettingUniquePtr shadowColor;
+	UserSettingUniquePtr shadowOffset;
+	UserSettingUniquePtr background;
+	UserSettingUniquePtr backgroundColor;
+	UserSettingUniquePtr backgroundBrightness;
     } style = {};
     /** How strongly camera parallax moves the layer (x, y) */
     UserSettingUniquePtr parallaxDepth = nullptr;
