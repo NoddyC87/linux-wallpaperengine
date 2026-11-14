@@ -308,7 +308,7 @@ void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvi
     }
 
     glActiveTexture (GL_TEXTURE0 + index);
-    glBindTexture (GL_TEXTURE_2D, texture->getTextureID (frame));
+    glBindTexture (texture->getTarget (), texture->getTextureID (frame));
 
     if (index >= 0 && index < TEXTURE_SLOTS) {
 	const glm::vec4& resolution = *texture->getResolution ();
@@ -316,6 +316,9 @@ void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvi
 	this->m_slotTexel[index] = { resolution.x > 0.0f ? 1.0f / resolution.x : 0.0f,
 				     resolution.y > 0.0f ? 1.0f / resolution.y : 0.0f, resolution.x, resolution.y };
 	this->m_slotMipMapInfo[index] = static_cast<float> (texture->getMipmapCount ());
+	if (index == 0) {
+	    this->m_textureReductionScale = texture->getReductionScale ();
+	}
 	this->m_slotRotation[index] = animation.rotation;
 	this->m_slotTranslation[index] = animation.translation;
     }
@@ -484,6 +487,7 @@ void CPass::cleanupRenderSetup () {
     for (const auto& index : this->m_textures | std::views::keys) {
 	glActiveTexture (GL_TEXTURE0 + index);
 	glBindTexture (GL_TEXTURE_2D, 0);
+	glBindTexture (GL_TEXTURE_3D, 0);
     }
 }
 
@@ -866,7 +870,7 @@ void CPass::setupTextureUniforms () {
 	this->addUniform (prefix + "Rotation", &this->m_slotRotation[slot]);
 	this->addUniform (prefix + "Translation", &this->m_slotTranslation[slot]);
     }
-    this->addUniform ("g_TextureReductionScale", 1.0f);
+    this->addUniform ("g_TextureReductionScale", &this->m_textureReductionScale);
     if (texture != nullptr) {
 	this->m_texture0Resolution = *texture->getResolution ();
     }

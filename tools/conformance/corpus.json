@@ -58,6 +58,28 @@
       "note": "Our own shader: ten bands, green when a source-level rule holds (undefined names in #if, option defaults, shader version, includes used before declarations and included once, tolerant uniform defaults, dialect helpers, arrays sized by a local name)"
     },
     {
+      "id": "micro-texture-formats",
+      "source": "micro:texture-formats",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.002,
+      "note": "Our own textures: every pixel format, container versions 1 to 3 and the legacy container, a mip chain (red = top level), a volume and a shipped colour lookup table. Written by make-textures.py"
+    },
+    {
+      "id": "micro-texture-formats-half",
+      "source": "micro:texture-formats",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.002,
+      "args": [
+        "--texture-resolution",
+        "half"
+      ],
+      "note": "The same at half texture resolution: the mip tile turns green (second level)"
+    },
+    {
       "id": "micro-camera-zoom",
       "source": "micro:camera-zoom",
       "frames": [

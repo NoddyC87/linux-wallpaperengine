@@ -365,7 +365,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | `TEXV0005` container with `TEXI0001` header | done | R2a | |
-| Legacy `TEXV0004` container | missing | R2a | |
+| Legacy `TEXV0004` container | done | R2a |  |
 | Image blocks `TEXB0001` to `TEXB0004` | done | R2a | |
 | Sprite-sheet blocks `TEXS0001` to `TEXS0003` | done | R2a | |
 | Format RGBA8888 | done | R2a | |
@@ -374,26 +374,29 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Format DXT5 | done | R2a | |
 | Format RG88 | done | R2a | |
 | Format R8 | done | R2a | |
-| Format BC7 | partial | R2a | unchecked; needs the newer GL context |
-| Format RGB888 | partial | R2a | unchecked |
-| Format RGB565 | partial | R2a | unchecked |
-| Format RGBA1010102 | partial | R2a | unchecked |
-| Float formats (`r16f`, `rg1616f`, `rgba16161616f`) | partial | R2a | unchecked |
-| Signed format `rgba8888s` | missing | R2a | |
+| Format BC7 | inferred | R2a | Uploaded as BPTC; no shipped or test texture uses it, so it is untested |
+| Format RGB888 | done | R2a | Checked with our own test texture |
+| Format RGB565 | done | R2a | Checked with our own test texture |
+| Format RGBA1010102 | inferred | R2a | Renders our own test texture; the bit order on Windows is assumed |
+| Float formats (`r16f`, `rg1616f`, `rgba16161616f`) | done | R2a | `r16f`, `rg1616f`, `rgb161616f`, `rgba16161616f`, checked with our own test textures |
+| Signed format `rgba8888s` | missing | R2b | Named in the format list; its number is not known and no file uses it |
 | LZ4-compressed mip levels | done | R2a | |
-| Mip chain upload and sampling | partial | R2a | unchecked |
+| Mip chain upload and sampling | done | R2a | Every level is uploaded; trilinear filtering |
 | Embedded PNG and JPEG payloads | done | R2a | |
 | Animated GIF textures (frame data) | done | R2a | |
 | Video textures (MP4 payload) | partial | R5b | See section 14 |
 | Flag: no interpolation | done | R2a | |
 | Flag: clamp UVs | done | R2a | |
 | Flag: sprite sheet | done | R2a | |
-| Flag: 3D slices | missing | R2a | unchecked |
+| Flag: 3D slices | done | R2a | Volume textures (the colour lookup tables), from raw slices or an embedded strip image |
+| Unknown header flag bits are kept, not fatal | done | R2a | |
+| Size limits (8192 x 8192, 128 slices) | done | R2a | |
+| Ordinary image files used as textures (PNG, JPEG, BMP, TGA, GIF) | done | R1 | When no compiled `.tex` exists |
 | Material `usertextures`, string form | done | R2b | |
 | Material `usertextures`, object form (`system` / `usershortcut`, `keepaspect`, `value`) | partial | R2b | |
 | `scenetexture` property bound as a user texture | partial | R2b | unchecked |
 | `$mediaThumbnail` album-art texture | done | R2a | Fed from the desktop media player interface |
-| Texture resolution setting (full / half / auto) | missing | R2a | |
+| Texture resolution setting (full / half / auto) | partial | A1a | `--texture-resolution half` loads one mip level down and sets `g_TextureReductionScale`; `auto` and the live setting are A1a |
 | Reserved target `_rt_FullFrameBuffer` | done | R2b | |
 | Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
 | Reserved target `_rt_FullAlphaMask` | missing | R2b | |
@@ -1542,7 +1545,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 3. Layers | 13 | 17 | 30 | 0 | 1 | 2 | 63 |
 | 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
-| 6. Textures | 9 | 10 | 19 | 0 | 0 | 0 | 38 |
+| 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 17 | 7 | 19 | 0 | 0 | 0 | 43 |
 | 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
 | 9. Post-processing | 5 | 2 | 1 | 0 | 4 | 0 | 12 |
@@ -1566,4 +1569,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **635** | **235** | **287** | **0** | **14** | **38** | **1209** |
+| **Total** | **632** | **230** | **296** | **0** | **16** | **38** | **1212** |

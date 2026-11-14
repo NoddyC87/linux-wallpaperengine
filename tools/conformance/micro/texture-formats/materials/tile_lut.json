@@ -1,0 +1,14 @@
+{
+	"passes": [
+		{
+			"shader": "volprobe",
+			"cullmode": "nocull",
+			"depthtest": "disabled",
+			"depthwrite": "disabled",
+			"blending": "normal",
+			"textures": [
+				"lut/neutral"
+			]
+		}
+	]
+}

@@ -120,6 +120,8 @@ public:
 	    WINDOW_MODE mode;
 	    /** Maximum FPS */
 	    int maximumFPS;
+	    /** Load textures one mip level down, halving their resolution */
+	    bool halfTextureResolution = false;
 	    /** Hardware decoder passed to libmpv */
 	    std::string hwdec;
 	    /** Flip, colour options and playback rate applied to every wallpaper */

@@ -1,0 +1,14 @@
+{
+	"passes": [
+		{
+			"shader": "texprobe",
+			"cullmode": "nocull",
+			"depthtest": "disabled",
+			"depthwrite": "disabled",
+			"blending": "normal",
+			"textures": [
+				"tex_rgb888"
+			]
+		}
+	]
+}

@@ -59,6 +59,14 @@ MipmapSharedPtr TextureParser::parseMipmap (const BinaryReader& file, const Text
 
     result->width = file.nextUInt32 ();
     result->height = file.nextUInt32 ();
+    if ((header.flags & TextureFlags_Depth) != 0) {
+	result->depth = file.nextUInt32 ();
+    }
+
+    // Wallpaper Engine's own limits; beyond them the file is damaged or not a texture
+    if (result->width > 0x2000 || result->height > 0x2000 || result->depth > 0x80) {
+	sLog.exception ("Invalid texture resolution: w=", result->width, " h=", result->height, " d=", result->depth);
+    }
 
     if (header.containerVersion == ContainerVersion_TEXB0004 || header.containerVersion == ContainerVersion_TEXB0003
 	|| header.containerVersion == ContainerVersion_TEXB0002) {
@@ -67,6 +75,10 @@ MipmapSharedPtr TextureParser::parseMipmap (const BinaryReader& file, const Text
     }
 
     result->compressedSize = file.nextInt ();
+
+    if (result->compressedSize < 0 || result->uncompressedSize < 0) {
+	sLog.exception ("Invalid texture data size");
+    }
 
     if (result->compression == 0) {
 	// this might be better named as mipmap_bytes_size instead of compressedSize
@@ -186,14 +198,19 @@ void TextureParser::parseTextureHeader (Texture& header, const BinaryReader& fil
 
     file.next (magic, 9);
 
-    if (strncmp (magic, "TEXV0005", 9) != 0) {
+    // TEXV0004 is the old container: the same two blocks, but without their names, without the
+    // last header field and with exactly one image
+    header.legacy = strncmp (magic, "TEXV0004", 9) == 0;
+    if (!header.legacy && strncmp (magic, "TEXV0005", 9) != 0) {
 	sLog.exception ("unexpected texture container type: ", std::string_view (magic, 9));
     }
 
-    file.next (magic, 9);
+    if (!header.legacy) {
+	file.next (magic, 9);
 
-    if (strncmp (magic, "TEXI0001", 9) != 0) {
-	sLog.exception ("unexpected texture sub-container type: ", std::string_view (magic, 9));
+	if (strncmp (magic, "TEXI", 4) != 0) {
+	    sLog.exception ("unexpected texture sub-container type: ", std::string_view (magic, 9));
+	}
     }
 
     header.format = parseTextureFormat (file.nextUInt32 ());
@@ -202,12 +219,28 @@ void TextureParser::parseTextureHeader (Texture& header, const BinaryReader& fil
     header.textureHeight = file.nextUInt32 ();
     header.width = file.nextUInt32 ();
     header.height = file.nextUInt32 ();
+    if ((header.flags & TextureFlags_Depth) != 0) {
+	header.depth = std::max<uint32_t> (1, file.nextUInt32 ());
+	// for a volume the "picture size" is that of the strip its slices were cut from; the
+	// texture itself is as wide and tall as one slice
+	header.width = header.textureWidth;
+	header.height = header.textureHeight;
+    }
 
-    // ignore some more bytes
-    std::ignore = file.nextUInt32 ();
+    if (!header.legacy) {
+	// one more field whose meaning is not known
+	std::ignore = file.nextUInt32 ();
+    }
 }
 
 void TextureParser::parseContainer (Texture& header, const BinaryReader& file) {
+    if (header.legacy) {
+	// no name, no image count, no compression fields: the layout of the first version
+	header.containerVersion = ContainerVersion_TEXB0001;
+	header.imageCount = 1;
+	return;
+    }
+
     char magic[9] = { 0 };
 
     file.next (magic, 9);
@@ -307,11 +340,8 @@ void TextureParser::parseAnimations (Texture& header, const BinaryReader& file) 
 }
 
 uint32_t TextureParser::parseTextureFlags (uint32_t value) {
-    if (value < TextureFlags_All) {
-	return value;
-    }
-
-    sLog.exception ("unknown texture flags: ", value);
+    // bits this build does not know are kept: they must not make a texture unusable
+    return value;
 }
 
 FIF TextureParser::parseFIF (uint32_t value) {

@@ -1,0 +1,189 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "rgba8888",
+			"image": "models/tile_rgba8888.json",
+			"origin": "170 920 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "rgb888",
+			"image": "models/tile_rgb888.json",
+			"origin": "470 920 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "rgb565",
+			"image": "models/tile_rgb565.json",
+			"origin": "770 920 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 4,
+			"name": "dxt1",
+			"image": "models/tile_dxt1.json",
+			"origin": "1070 920 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 5,
+			"name": "rg88",
+			"image": "models/tile_rg88.json",
+			"origin": "1370 920 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 6,
+			"name": "r8",
+			"image": "models/tile_r8.json",
+			"origin": "1670 920 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 7,
+			"name": "rg1616f",
+			"image": "models/tile_rg1616f.json",
+			"origin": "170 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 8,
+			"name": "r16f",
+			"image": "models/tile_r16f.json",
+			"origin": "470 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 9,
+			"name": "rgba1010102",
+			"image": "models/tile_rgba1010102.json",
+			"origin": "770 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "rgba16161616f",
+			"image": "models/tile_rgba16161616f.json",
+			"origin": "1070 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 11,
+			"name": "rgb161616f",
+			"image": "models/tile_rgb161616f.json",
+			"origin": "1370 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 12,
+			"name": "container1",
+			"image": "models/tile_container1.json",
+			"origin": "1670 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 13,
+			"name": "container2",
+			"image": "models/tile_container2.json",
+			"origin": "170 320 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 14,
+			"name": "legacy",
+			"image": "models/tile_legacy.json",
+			"origin": "470 320 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 15,
+			"name": "mips",
+			"image": "models/tile_mips.json",
+			"origin": "770 320 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "260 260",
+			"visible": true
+		},
+		{
+			"id": 16,
+			"name": "volume",
+			"image": "models/tile_volume.json",
+			"origin": "1150 320 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "440 260",
+			"visible": true
+		},
+		{
+			"id": 17,
+			"name": "lut",
+			"image": "models/tile_lut.json",
+			"origin": "1640 320 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "440 260",
+			"visible": true
+		}
+	]
+}

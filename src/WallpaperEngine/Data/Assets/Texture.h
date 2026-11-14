@@ -92,6 +92,8 @@ enum TextureFlags {
     TextureFlags_IsGif = 4,
     TextureFlags_ClampUVsBorder = 8,
     TextureFlags_Video = 32,
+    /** A volume: the header and every mip carry a depth (colour lookup tables) */
+    TextureFlags_Depth = 64,
     TextureFlags_AlphaChannelPriority = 524288, // Indicates RG88/R8 format where alpha is in G/R channel
     TextureFlags_All = TextureFlags_NoInterpolation | TextureFlags_ClampUVs | TextureFlags_IsGif
 	| TextureFlags_ClampUVsBorder | TextureFlags_Video | TextureFlags_AlphaChannelPriority,
@@ -102,6 +104,8 @@ struct Mipmap {
     uint32_t width = 0;
     /** Height of the mipmap */
     uint32_t height = 0;
+    /** Depth of the mipmap (1 unless the texture is a volume) */
+    uint32_t depth = 1;
     /** If the mipmap data is compressed */
     uint32_t compression = 0;
     /** Uncompressed size of the mipmap */
@@ -148,6 +152,10 @@ struct Texture {
     uint32_t textureWidth = 0;
     /** Texture height in memory (power of 2) */
     uint32_t textureHeight = 0;
+    /** Number of slices of a volume texture, 1 for flat textures */
+    uint32_t depth = 1;
+    /** Written by the old container without section names */
+    bool legacy = false;
     /** Gif width */
     uint32_t gifWidth = 0;
     /** Gif height */

@@ -216,6 +216,8 @@ private:
     glm::vec4 m_slotRotation[TEXTURE_SLOTS] = {};
     glm::vec2 m_slotTranslation[TEXTURE_SLOTS] = {};
 
+    /** g_TextureReductionScale: 2 when slot 0 was loaded at half resolution */
+    float m_textureReductionScale = 1.0f;
     glm::mat4 m_modelMatrixInverse = glm::mat4 (1.0f);
     glm::mat3 m_normalModelMatrix = glm::mat3 (1.0f);
     /** g_PointerState: x and y are 1 while the button is held, z too unless the press was consumed */

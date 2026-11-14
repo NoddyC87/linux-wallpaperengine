@@ -7,6 +7,9 @@
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Parsers/ProjectParser.h"
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
+#include "WallpaperEngine/Data/Utils/BinaryReader.h"
+#include "WallpaperEngine/Data/Utils/MemoryStream.h"
+#include "WallpaperEngine/Render/CTexture.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
@@ -361,4 +364,96 @@ TEST_CASE ("Shader declarations are found at the start of a line and taken out")
     REQUIRE (source.find ("uniform sampler2D") == std::string::npos);
     REQUIRE (source.find ("\tuniform float indented;") != std::string::npos);
     REQUIRE (source.find ("void main ()") != std::string::npos);
+}
+
+namespace {
+/** Bytes of a texture file, built field by field */
+struct TexBytes {
+    std::string data;
+    TexBytes& tag (const char* name) {
+	data.append (name, 9);
+	return *this;
+    }
+    TexBytes& u32 (const uint32_t value) {
+	data.append (reinterpret_cast<const char*> (&value), 4);
+	return *this;
+    }
+    TexBytes& bytes (const size_t count, const char fill) {
+	data.append (count, fill);
+	return *this;
+    }
+    [[nodiscard]] WallpaperEngine::Data::Assets::TextureUniquePtr parse () const {
+	auto buffer = std::make_unique<char[]> (data.size ());
+	memcpy (buffer.get (), data.data (), data.size ());
+	const WallpaperEngine::Data::Utils::BinaryReader reader (
+	    std::make_shared<WallpaperEngine::Data::Utils::MemoryStream> (std::move (buffer), data.size ())
+	);
+	return WallpaperEngine::Data::Parsers::TextureParser::parse (reader);
+    }
+};
+} // namespace
+
+TEST_CASE ("Texture container: mip chains, the legacy layout and volumes") {
+    using namespace WallpaperEngine::Data::Assets;
+
+    // current container, two mip levels of raw RGBA
+    TexBytes current;
+    current.tag ("TEXV0005").tag ("TEXI0001").u32 (0).u32 (2).u32 (4).u32 (4).u32 (3).u32 (3).u32 (0);
+    current.tag ("TEXB0003").u32 (1).u32 (0xFFFFFFFF).u32 (2);
+    current.u32 (4).u32 (4).u32 (0).u32 (64).u32 (64).bytes (64, 'a');
+    current.u32 (2).u32 (2).u32 (0).u32 (16).u32 (16).bytes (16, 'b');
+    const auto texture = current.parse ();
+    REQUIRE (texture->format == TextureFormat_ARGB8888);
+    REQUIRE (texture->textureWidth == 4);
+    REQUIRE (texture->width == 3); // the picture is smaller than the texture that holds it
+    REQUIRE (texture->depth == 1);
+    REQUIRE (texture->images.at (0).size () == 2);
+    REQUIRE (texture->images.at (0)[1]->width == 2);
+    REQUIRE (texture->images.at (0)[1]->uncompressedData[0] == 'b');
+
+    // the old container: no block names, no last header field, one image, no compression fields
+    TexBytes legacy;
+    legacy.tag ("TEXV0004").u32 (9).u32 (0).u32 (2).u32 (2).u32 (2).u32 (2);
+    legacy.u32 (1).u32 (2).u32 (2).u32 (4).bytes (4, 'c');
+    const auto old = legacy.parse ();
+    REQUIRE (old->legacy);
+    REQUIRE (old->format == TextureFormat_R8);
+    REQUIRE (old->imageCount == 1);
+    REQUIRE (old->images.at (0).front ()->uncompressedSize == 4);
+
+    // a volume: the header and every mip carry a depth, and the picture size is one slice
+    TexBytes volume;
+    volume.tag ("TEXV0005").tag ("TEXI0001").u32 (0).u32 (2 | 64).u32 (2).u32 (2).u32 (8).u32 (2).u32 (4).u32 (0);
+    volume.tag ("TEXB0003").u32 (1).u32 (0xFFFFFFFF).u32 (1);
+    volume.u32 (2).u32 (2).u32 (4).u32 (0).u32 (64).u32 (64).bytes (64, 'd');
+    const auto cube = volume.parse ();
+    REQUIRE (cube->depth == 4);
+    REQUIRE (cube->width == 2);
+    REQUIRE (cube->images.at (0).front ()->depth == 4);
+
+    // unknown flag bits do not make a texture unusable; absurd sizes do
+    TexBytes flags;
+    flags.tag ("TEXV0005").tag ("TEXI0001").u32 (0).u32 (0x10 | 0x100000).u32 (1).u32 (1).u32 (1).u32 (1).u32 (0);
+    flags.tag ("TEXB0001").u32 (1).u32 (1).u32 (1).u32 (1).u32 (4).bytes (4, 'e');
+    REQUIRE (flags.parse ()->flags == (0x10 | 0x100000));
+
+    TexBytes huge;
+    huge.tag ("TEXV0005").tag ("TEXI0001").u32 (0).u32 (0).u32 (1).u32 (1).u32 (1).u32 (1).u32 (0);
+    huge.tag ("TEXB0001").u32 (1).u32 (1).u32 (100000).u32 (1).u32 (4).bytes (4, 'f');
+    REQUIRE_THROWS (huge.parse ());
+}
+
+TEST_CASE ("Every texture format has an upload description") {
+    using namespace WallpaperEngine::Data::Assets;
+    using WallpaperEngine::Render::CTexture;
+
+    REQUIRE (CTexture::uploadFormat (TextureFormat_RGB888).bytesPerPixel == 3);
+    REQUIRE (CTexture::uploadFormat (TextureFormat_RGB565).bytesPerPixel == 2);
+    REQUIRE (CTexture::uploadFormat (TextureFormat_RG1616f).bytesPerPixel == 4);
+    REQUIRE (CTexture::uploadFormat (TextureFormat_RGBA16161616f).bytesPerPixel == 8);
+    REQUIRE (CTexture::uploadFormat (TextureFormat_RGBa1010102).bytesPerPixel == 4);
+    for (const auto format : { TextureFormat_DXT1, TextureFormat_DXT3, TextureFormat_DXT5, TextureFormat_BC7 }) {
+	REQUIRE (CTexture::uploadFormat (format).compressed);
+    }
+    REQUIRE_FALSE (CTexture::uploadFormat (TextureFormat_R16f).compressed);
 }

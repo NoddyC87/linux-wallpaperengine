@@ -60,6 +60,10 @@ public:
     [[nodiscard]] virtual const glm::vec4* getResolution () const = 0;
     /** @return How many mip levels the texture has (render targets and videos have one) */
     [[nodiscard]] virtual uint32_t getMipmapCount () const { return 1; }
+    /** @return GL_TEXTURE_2D, or GL_TEXTURE_3D for volume textures */
+    [[nodiscard]] virtual GLenum getTarget () const { return GL_TEXTURE_2D; }
+    /** @return How many times smaller than its file the texture was loaded (g_TextureReductionScale) */
+    [[nodiscard]] virtual float getReductionScale () const { return 1.0f; }
     /**
      * @return If the texture is animated or not
      */

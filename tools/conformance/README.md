@@ -66,6 +66,12 @@ Goldens and references of shipped or Workshop wallpapers are other people's artw
 the store. Micro-scenes are written for this project: their goldens live in
 `goldens/<id>/` and are committed.
 
+## Test textures
+
+`make-textures.py` writes the `texture-formats` micro-scene: one 8 x 8 texture per pixel format and
+container variant, a mip chain, and a volume, all produced by the script itself. Run it again
+after changing the pattern, then re-record the two `micro-texture-formats` goldens.
+
 ## Micro-scenes
 
 A micro-scene is a tiny wallpaper that exercises one feature with nothing else in the way, using

@@ -70,6 +70,15 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "textureSlots", 10 },           { "includeOnce", true },     { "conditionals", "own" },
 	{ "floatAndStringCombos", true }, { "formatCombos", "slot0" },
     };
+    caps["textures"] = {
+	{ "formats",
+	  { "rgba8888", "rgb888", "rgb565", "dxt1", "dxt3", "dxt5", "rg88", "r8", "rg1616f", "r16f", "bc7",
+	    "rgba1010102", "rgba16161616f", "rgb161616f" } },
+	{ "containers", { "TEXV0005", "TEXV0004" } },
+	{ "volumes", true },
+	{ "sourceImages", { "png", "jpg", "bmp", "tga", "gif" } },
+	{ "resolution", { "full", "half" } },
+    };
     caps["animation"] = {
 	{ "modes", { "loop", "mirror", "single" } },
 	{ "handles", true },

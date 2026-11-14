@@ -6,7 +6,9 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "RenderContext.h"
 
+#include <cstring>
 #include <stb_image.h>
+#include <vector>
 
 using namespace WallpaperEngine::Render;
 
@@ -14,7 +16,8 @@ CTexture::CTexture (RenderContext& context, TextureUniquePtr header) :
     Helpers::ContextAware (context), m_header (std::move (header)) {
     // ensure the header is parsed
     this->setupResolution ();
-    const GLint internalFormat = this->setupInternalFormat ();
+    // fails here, before anything is created, when the format cannot be loaded
+    std::ignore = this->setupInternalFormat ();
 
     // videos are a bit special, they only have one framebuffer, one mipmap
     if (this->m_header->isVideoMp4 || this->m_header->flags & TextureFlags_Video) {
@@ -47,18 +50,26 @@ CTexture::CTexture (RenderContext& context, TextureUniquePtr header) :
     // ask opengl for the correct amount of textures and framebuffers
     glGenTextures (this->m_header->imageCount, this->m_textureID);
 
+    // half texture resolution: start one mip down when the file has more than one
+    const bool half = this->getContext ().getApp ().getContext ().settings.render.halfTextureResolution;
+
     for (const auto& [index, mipmaps] : this->m_header->images) {
 	this->setupOpenGLParameters (index);
 
+	const size_t skip = half && this->m_header->depth <= 1 && mipmaps.size () > 1 ? 1 : 0;
+	if (skip != 0) {
+	    this->m_reductionScale = 2.0f;
+	    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint> (mipmaps.size () - 1 - skip));
+	}
 	int level = 0;
 
-	for (const auto& mipmap : mipmaps) {
+	for (size_t mip = skip; mip < mipmaps.size (); mip++) {
+	    const auto& mipmap = mipmaps[mip];
 	    stbi_uc* handle = nullptr;
 	    const void* dataptr = mipmap->uncompressedData.get ();
 	    int width = mipmap->width;
 	    int height = mipmap->height;
 	    const uint32_t bufferSize = mipmap->uncompressedSize;
-	    GLenum textureFormat = GL_RGBA;
 
 	    if (this->m_header->freeImageFormat != FIF_UNKNOWN) {
 		int fileChannels;
@@ -67,43 +78,112 @@ CTexture::CTexture (RenderContext& context, TextureUniquePtr header) :
 		    reinterpret_cast<unsigned char*> (mipmap->uncompressedData.get ()), mipmap->uncompressedSize,
 		    &width, &height, &fileChannels, 4
 		);
-	    } else {
-		if (this->m_header->format == TextureFormat_R8) {
-		    // red textures are 1-byte-per-pixel, so it's alignment has to be set manually
-		    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-		    textureFormat = GL_RED;
-		} else if (this->m_header->format == TextureFormat_RG88) {
-		    textureFormat = GL_RG;
+		if (handle == nullptr) {
+		    sLog.exception ("Cannot decode the image inside a texture: ", stbi_failure_reason ());
 		}
 	    }
 
-	    switch (internalFormat) {
-		case GL_RGBA8:
-		case GL_RG8:
-		case GL_R8:
-		    glTexImage2D (
-			GL_TEXTURE_2D, level, internalFormat, width, height, 0, textureFormat, GL_UNSIGNED_BYTE, dataptr
-		    );
-		    break;
-		case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
-		case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
-		case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
+	    if (this->m_header->depth > 1) {
+		this->uploadVolume (level, *mipmap, static_cast<const uint8_t*> (dataptr), width, height);
+	    } else {
+		const UploadFormat format = this->m_header->freeImageFormat != FIF_UNKNOWN
+		    ? UploadFormat { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, 4 }
+		    : uploadFormat (this->m_header->format);
+		// rows of the narrow formats are not padded to four bytes
+		glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+		if (format.compressed) {
 		    glCompressedTexImage2D (
-			GL_TEXTURE_2D, level, internalFormat, width, height, 0, bufferSize, dataptr
+			GL_TEXTURE_2D, level, format.internal, width, height, 0, bufferSize, dataptr
 		    );
-		    break;
-		default:
-		    sLog.exception ("Cannot load texture, unknown format", this->m_header->format);
+		} else {
+		    // (an image decoded just above is as large as its own header said)
+		    if (handle == nullptr
+			&& bufferSize < static_cast<uint32_t> (width) * height * format.bytesPerPixel) {
+			sLog.exception ("Texture data is shorter than its size says");
+		    }
+		    glTexImage2D (
+			GL_TEXTURE_2D, level, format.internal, width, height, 0, format.layout, format.type, dataptr
+		    );
+		}
+		glPixelStorei (GL_UNPACK_ALIGNMENT, 4);
 	    }
 
 	    // stbi_image buffer won't be used anymore, so free memory
-	    if (this->m_header->freeImageFormat != FIF_UNKNOWN) {
+	    if (handle != nullptr) {
 		stbi_image_free (handle);
 	    }
 
 	    level++;
 	}
     }
+}
+
+CTexture::UploadFormat CTexture::uploadFormat (const TextureFormat format) {
+    // internal format, layout and component type of the bytes in the file, compressed?, bytes per pixel
+    switch (format) {
+	case TextureFormat_ARGB8888:
+	    return { GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, false, 4 };
+	case TextureFormat_RGB888:
+	    return { GL_RGB8, GL_RGB, GL_UNSIGNED_BYTE, false, 3 };
+	case TextureFormat_RGB565:
+	    return { GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, false, 2 };
+	case TextureFormat_RG88:
+	    return { GL_RG8, GL_RG, GL_UNSIGNED_BYTE, false, 2 };
+	case TextureFormat_R8:
+	    return { GL_R8, GL_RED, GL_UNSIGNED_BYTE, false, 1 };
+	case TextureFormat_RG1616f:
+	    return { GL_RG16F, GL_RG, GL_HALF_FLOAT, false, 4 };
+	case TextureFormat_R16f:
+	    return { GL_R16F, GL_RED, GL_HALF_FLOAT, false, 2 };
+	case TextureFormat_RGBa1010102:
+	    return { GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, false, 4 };
+	case TextureFormat_RGBA16161616f:
+	    return { GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, false, 8 };
+	case TextureFormat_RGB161616f:
+	    return { GL_RGB16F, GL_RGB, GL_HALF_FLOAT, false, 6 };
+	case TextureFormat_DXT1:
+	    return { GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, 0, 0, true, 0 };
+	case TextureFormat_DXT3:
+	    return { GL_COMPRESSED_RGBA_S3TC_DXT3_EXT, 0, 0, true, 0 };
+	case TextureFormat_DXT5:
+	    return { GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, 0, 0, true, 0 };
+	case TextureFormat_BC7:
+	    return { GL_COMPRESSED_RGBA_BPTC_UNORM, 0, 0, true, 0 };
+	default:
+	    sLog.exception ("Cannot load texture, unknown format ", static_cast<uint32_t> (format));
+    }
+}
+
+void CTexture::uploadVolume (
+    const int level, const Mipmap& mipmap, const uint8_t* pixels, const int imageWidth, const int imageHeight
+) const {
+    // A volume is stored as its slices side by side (a 32 x 32 x 32 lookup table is a 1024 x 32
+    // picture): gather them into slice order. Raw data may also already be slice after slice.
+    const int width = mipmap.width;
+    const int height = mipmap.height;
+    const int depth = mipmap.depth;
+    std::vector<uint8_t> volume (static_cast<size_t> (width) * height * depth * 4);
+
+    if (imageWidth == width * depth && imageHeight == height) {
+	for (int z = 0; z < depth; z++) {
+	    for (int y = 0; y < height; y++) {
+		memcpy (
+		    &volume[(static_cast<size_t> (z) * height + y) * width * 4],
+		    pixels + (static_cast<size_t> (y) * imageWidth + static_cast<size_t> (z) * width) * 4,
+		    static_cast<size_t> (width) * 4
+		);
+	    }
+	}
+    } else if (
+	static_cast<size_t> (imageWidth) * imageHeight * 4 >= volume.size ()
+	|| static_cast<size_t> (mipmap.uncompressedSize) >= volume.size ()
+    ) {
+	memcpy (volume.data (), pixels, volume.size ());
+    } else {
+	sLog.exception ("Volume texture data does not match its size");
+    }
+
+    glTexImage3D (GL_TEXTURE_3D, level, GL_RGBA8, width, height, depth, 0, GL_RGBA, GL_UNSIGNED_BYTE, volume.data ());
 }
 
 CTexture::~CTexture () {
@@ -144,54 +224,43 @@ GLint CTexture::setupInternalFormat () const {
     if (this->m_header->freeImageFormat != FIF_UNKNOWN) {
 	return GL_RGBA8;
     }
-
-    // detect the image format and hand it to openGL to be used
-    switch (this->m_header->format) {
-	case TextureFormat_DXT5:
-	    return GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
-	case TextureFormat_DXT3:
-	    return GL_COMPRESSED_RGBA_S3TC_DXT3_EXT;
-	case TextureFormat_DXT1:
-	    return GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
-	case TextureFormat_ARGB8888:
-	    return GL_RGBA8;
-	case TextureFormat_R8:
-	    return GL_R8;
-	case TextureFormat_RG88:
-	    return GL_RG8;
-	default:
-	    sLog.exception ("Cannot determine texture format");
-    }
+    return static_cast<GLint> (uploadFormat (this->m_header->format).internal);
 }
 
 void CTexture::setupOpenGLParameters (const uint32_t textureID) const {
+    const GLenum target = this->getTarget ();
     // TODO: LABEL ELEMENTS TOO
     // bind the texture to assign information to it
-    glBindTexture (GL_TEXTURE_2D, this->m_textureID[textureID]);
+    glBindTexture (target, this->m_textureID[textureID]);
 
     // set mipmap levels
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, this->m_header->images[textureID].size () - 1);
+    glTexParameteri (target, GL_TEXTURE_BASE_LEVEL, 0);
+    glTexParameteri (target, GL_TEXTURE_MAX_LEVEL, this->m_header->images[textureID].size () - 1);
 
     // setup texture wrapping and filtering
     if (this->m_header->flags & TextureFlags_ClampUVs) {
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri (target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri (target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glTexParameteri (target, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
     } else {
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+	glTexParameteri (target, GL_TEXTURE_WRAP_S, GL_REPEAT);
+	glTexParameteri (target, GL_TEXTURE_WRAP_T, GL_REPEAT);
     }
 
     if (this->m_header->flags & TextureFlags_NoInterpolation) {
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
+	glTexParameteri (target, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glTexParameteri (target, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_NEAREST);
     } else {
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri (target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri (target, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     }
 
-    glTexParameterf (GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY, 8.0f);
+    glTexParameterf (target, GL_TEXTURE_MAX_ANISOTROPY, 8.0f);
 }
+
+GLenum CTexture::getTarget () const { return this->m_header->depth > 1 ? GL_TEXTURE_3D : GL_TEXTURE_2D; }
+
+float CTexture::getReductionScale () const { return this->m_reductionScale; }
 
 GLuint CTexture::getTextureID (const uint32_t imageIndex) const {
     // ensure we do not go out of bounds

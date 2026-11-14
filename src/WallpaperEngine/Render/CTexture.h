@@ -31,6 +31,19 @@ public:
     [[nodiscard]] uint32_t getRealWidth () const override;
     [[nodiscard]] uint32_t getRealHeight () const override;
     [[nodiscard]] uint32_t getMipmapCount () const override;
+    [[nodiscard]] GLenum getTarget () const override;
+    /** 2 when the texture was loaded one mip down (half texture resolution), else 1 */
+    [[nodiscard]] float getReductionScale () const override;
+
+    /** How the bytes of a texture format are handed to OpenGL */
+    struct UploadFormat {
+	GLenum internal;
+	GLenum layout;
+	GLenum type;
+	bool compressed;
+	uint32_t bytesPerPixel;
+    };
+    [[nodiscard]] static UploadFormat uploadFormat (TextureFormat format);
     [[nodiscard]] TextureFormat getFormat () const override;
     [[nodiscard]] uint32_t getFlags () const override;
     [[nodiscard]] const glm::vec4* getResolution () const override;
@@ -84,6 +97,8 @@ private:
     TextureUniquePtr m_header;
     /** OpenGL's texture ID */
     GLuint* m_textureID = nullptr;
+    float m_reductionScale = 1.0f;
+    void uploadVolume (int level, const Mipmap& mipmap, const uint8_t* pixels, int imageWidth, int imageHeight) const;
     /** Resolution vector of the texture */
     glm::vec4 m_resolution {};
     /** The video player in use */

@@ -498,6 +498,13 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.default_value (30)
 	.store_into (this->settings.render.maximumFPS);
 
+    performanceGroup.add_argument ("--texture-resolution")
+	.help ("Texture quality: full, or half to load textures at half their resolution where they allow it")
+	.choices ("full", "half")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.halfTextureResolution = value == "half";
+	});
+
     performanceGroup.add_argument ("--hwdec")
 	.help ("Selects the libmpv hardware decoder (auto, nvdec-copy, or no). Default: auto")
 	.choices ("auto", "nvdec-copy", "no")
