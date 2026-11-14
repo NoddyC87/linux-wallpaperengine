@@ -80,6 +80,16 @@
       "note": "The same at half texture resolution: the mip tile turns green (second level)"
     },
     {
+      "id": "micro-effect-pipeline",
+      "source": "micro:effect-pipeline",
+      "frames": [
+        10,
+        45
+      ],
+      "tolerance": 0.002,
+      "note": "Our own effect: a frame counter carried between frames by the swap step, conditions on targets, passes and bindings, fit sizing, and a second effect switched on after one second"
+    },
+    {
       "id": "micro-camera-zoom",
       "source": "micro:camera-zoom",
       "frames": [

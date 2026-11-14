@@ -34,6 +34,14 @@ public:
     [[nodiscard]] uint32_t getSpritesheetFrames () const override;
     [[nodiscard]] float getSpritesheetDuration () const override;
 
+    /** Fills the target with one colour */
+    void clear (const glm::vec4& colour) const;
+    /**
+     * Exchanges what two targets hold (their images and framebuffers), keeping their names: the
+     * "swap" step of effects that carry a result over to the next frame
+     */
+    void swapContents (CFBO& other);
+
     void incrementUsageCount () const override;
     void decrementUsageCount () const override;
     void update () const override;

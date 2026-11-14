@@ -1,0 +1,113 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "probe: conditions, sizing, swap",
+			"image": "models/util/solidlayer.json",
+			"origin": "520 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "800 400",
+			"color": "0.9 0.6 0.1",
+			"alpha": 1.0,
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/effect.json",
+					"id": 10,
+					"name": "probe",
+					"visible": true,
+					"passes": [
+						{
+							"id": 11
+						},
+						{
+							"id": 12,
+							"constantshadervalues": {
+								"fill": "0 0 1"
+							}
+						},
+						{
+							"id": 13,
+							"combos": {
+								"PROBEFLAG": 1
+							},
+							"constantshadervalues": {
+								"fill": "0.1 0.8 0.2"
+							}
+						},
+						{
+							"id": 14,
+							"constantshadervalues": {
+								"fill": "0.85 0.1 0.1"
+							}
+						},
+						{
+							"id": 15
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 2,
+			"name": "an effect switched on after one second",
+			"image": "models/util/solidlayer.json",
+			"origin": "1400 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "600 400",
+			"color": "0.9 0.6 0.1",
+			"alpha": 1.0,
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/tint.json",
+					"id": 20,
+					"name": "tint",
+					"visible": {
+						"value": false,
+						"animation": {
+							"options": {
+								"fps": 30,
+								"length": 120,
+								"mode": "single",
+								"wraploop": false
+							},
+							"c0": [
+								{
+									"frame": 0,
+									"value": 0
+								},
+								{
+									"frame": 30,
+									"value": 1,
+									"step": true
+								},
+								{
+									"frame": 120,
+									"value": 1
+								}
+							]
+						}
+					}
+				}
+			]
+		}
+	]
+}

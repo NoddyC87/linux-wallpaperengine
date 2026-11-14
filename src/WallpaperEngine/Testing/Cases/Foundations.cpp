@@ -5,12 +5,14 @@
 #include "WallpaperEngine/Application/Capabilities.h"
 #include "WallpaperEngine/Application/Determinism.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
+#include "WallpaperEngine/Data/Parsers/EffectParser.h"
 #include "WallpaperEngine/Data/Parsers/ProjectParser.h"
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
 #include "WallpaperEngine/Data/Utils/BinaryReader.h"
 #include "WallpaperEngine/Data/Utils/MemoryStream.h"
 #include "WallpaperEngine/Render/CTexture.h"
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/FBOProvider.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
 #include "WallpaperEngine/Render/WallpaperState.h"
@@ -456,4 +458,59 @@ TEST_CASE ("Every texture format has an upload description") {
 	REQUIRE (CTexture::uploadFormat (format).compressed);
     }
     REQUIRE_FALSE (CTexture::uploadFormat (TextureFormat_R16f).compressed);
+}
+
+TEST_CASE ("Effect conditions compare instance options, missing ones counting as 0") {
+    using namespace WallpaperEngine::Data::Model;
+    using WallpaperEngine::Data::JSON::JSON;
+    using WallpaperEngine::Data::Parsers::EffectParser;
+
+    const auto conditions = EffectParser::parseConditions (
+	JSON::parse (
+	    R"([{"LIGHTING": 1}, {"QUALITY": {"value": 2, "op": "ge"}, "MASK": {"value": 1, "op": "lt"}}, "ignored", {"NOTE": "text"}])"
+	)
+    );
+    REQUIRE (conditions.size () == 3); // the text value cannot fail, so it is not kept
+
+    REQUIRE (conditionsHold (conditions, { { "LIGHTING", 1 }, { "QUALITY", 3 } })); // MASK missing = 0 < 1
+    REQUIRE_FALSE (conditionsHold (conditions, { { "LIGHTING", 1 }, { "QUALITY", 1 } }));
+    REQUIRE_FALSE (conditionsHold (conditions, { { "QUALITY", 2 } })); // LIGHTING missing = 0, wanted 1
+    REQUIRE_FALSE (conditionsHold (conditions, { { "LIGHTING", 1 }, { "QUALITY", 2 }, { "MASK", 1 } }));
+
+    // no list at all, or something that is not a list, always holds
+    REQUIRE (conditionsHold (EffectParser::parseConditions (JSON::parse ("{}")), {}));
+    REQUIRE (conditionsHold ({}, {}));
+}
+
+TEST_CASE ("Effect targets take their size from the layer, fixed sizes, fit and scale") {
+    using WallpaperEngine::Data::Model::FBO;
+    using WallpaperEngine::Render::FBOProvider;
+    const glm::vec2 layer = { 1920.0f, 1080.0f };
+
+    FBO plain { .name = "a", .format = "rgba8888", .scale = 1.0f, .unique = false };
+    REQUIRE (FBOProvider::targetSize (plain, layer) == glm::ivec2 (1920, 1080));
+
+    FBO quarter { .name = "b", .format = "rgba8888", .scale = 4.0f, .unique = false };
+    REQUIRE (FBOProvider::targetSize (quarter, layer) == glm::ivec2 (480, 270));
+
+    // fit: the longer side becomes 512, the other keeps the aspect ratio (cut to a whole number)
+    FBO fitted { .name = "c", .format = "rgba8888", .scale = 1.0f, .unique = false };
+    fitted.fit = 512;
+    REQUIRE (FBOProvider::targetSize (fitted, layer) == glm::ivec2 (512, 288));
+    REQUIRE (FBOProvider::targetSize (fitted, { 600.0f, 1200.0f }) == glm::ivec2 (256, 512));
+    // a layer smaller than the fit is not enlarged
+    REQUIRE (FBOProvider::targetSize (fitted, { 200.0f, 100.0f }) == glm::ivec2 (200, 100));
+
+    // fixed sizes win over the layer's; nothing is ever smaller than 2 x 2
+    FBO fixed { .name = "d", .format = "r8", .scale = 1.0f, .unique = false };
+    fixed.width = 256;
+    fixed.height = 256;
+    REQUIRE (FBOProvider::targetSize (fixed, layer) == glm::ivec2 (256, 256));
+    FBO tiny { .name = "e", .format = "r8", .scale = 8.0f, .unique = false };
+    REQUIRE (FBOProvider::targetSize (tiny, { 4.0f, 4.0f }) == glm::ivec2 (2, 2));
+
+    using namespace WallpaperEngine::Data::Assets;
+    REQUIRE (FBOProvider::targetFormat ("rg1616f") == TextureFormat_RG1616f);
+    REQUIRE (FBOProvider::targetFormat ("rgba_backbuffer") == TextureFormat_ARGB8888);
+    REQUIRE (FBOProvider::targetFormat ("something new") == TextureFormat_ARGB8888);
 }

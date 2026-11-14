@@ -414,29 +414,29 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 |---|---|---|---|
 | `passes` with `material` | done | R2b | |
 | Pass `target` | done | R2b | |
-| Pass `source` | partial | R2b | unchecked |
-| Pass `bind` (`name`, `index`) | done | R2b | |
-| Bind `conditions` | missing | R2b | |
+| Pass `source` | done | R2b | Used by the copy and swap steps |
+| Pass `bind` (`name`, `index`) | done | R2b | An unbound slot 0 reads the effect's input, as the name `previous` does |
+| Bind `conditions` | done | R2b |  |
 | Pass `command: copy` | done | R2b | |
-| Pass `command: swap` | missing | R2b | |
-| Pass `compose` | missing | R2b | |
-| Pass `conditions` (evaluated against instance combos) | missing | R2b | |
+| Pass `command: swap` | done | R2b | The two targets exchange their contents when the step is reached, so a result carries over to the next frame |
+| Pass `compose` | inferred | R2b | Its result becomes the input of the passes after it; other target-less passes before the effect's last one draw over the same buffer. Only one shipped effect uses it |
+| Pass `conditions` (evaluated against instance combos) | done | R2b | Checked against the instance's `combos` and the per-pass options the editor writes |
 | `fbos` `name` | done | R2b | |
-| `fbos` `scale` | done | R2b | |
-| `fbos` `format` (20 formats including float and `rgba_backbuffer` / `rgb_backbuffer`) | missing | R2b | Parsed, every target is RGBA8888 |
-| `fbos` `unique` | missing | R2b | Parsed, ignored |
-| `fbos` `fit` | missing | R2b | |
-| `fbos` `width` / `height` | missing | R2b | |
-| `fbos` `clear` | missing | R2b | |
-| `fbos` `uvs: repeat` | missing | R2b | |
-| `fbos` `conditions` | missing | R2b | |
+| `fbos` `scale` | done | R2b | A whole-number divisor; nothing smaller than 2 x 2 |
+| `fbos` `format` (20 formats including float and `rgba_backbuffer` / `rgb_backbuffer`) | partial | R2b | 8-bit, float, 10-bit and the two backbuffer names; the 16-bit integer and signed formats fall back to RGBA8888; backbuffer formats are 8-bit until HDR |
+| `fbos` `unique` | partial | R2b | Every effect instance has its own targets, so all behave as unique; sharing of non-unique targets between layers is not reproduced |
+| `fbos` `fit` | done | R2b |  |
+| `fbos` `width` / `height` | done | R2b |  |
+| `fbos` `clear` | done | R2b | Applied when the target is created |
+| `fbos` `uvs: repeat` | done | R2b | Targets clamp unless this is set |
+| `fbos` `conditions` | done | R2b |  |
 | `dependencies` | partial | R2b | Parsed |
-| `functions` | missing | R2b | Will be implemented as inferred |
+| `functions` | missing | R5a | `clear` actions are called from scripts |
 | `name`, `group`, `version`, `replacementkey` metadata | done | R2b | Not used at run time on Windows either |
 | Effect chain ping-pong between layer targets | done | R2b | |
 | Final-pass hook straight to the scene target | partial | R2b | unchecked |
 | Child objects rendered inside the parent's target | missing | R2b | |
-| Effect visibility changing at run time | partial | R2b | Needs a rebuild today |
+| Effect visibility changing at run time | done | R2b | The layer's chain is rebuilt when an effect is switched on or off |
 | `usershadervalues` (property to material constant) | done | R2b | |
 
 ### 7.2 `material.json`
@@ -1546,7 +1546,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
-| 7. Effects executor and materials | 17 | 7 | 19 | 0 | 0 | 0 | 43 |
+| 7. Effects executor and materials | 6 | 7 | 29 | 0 | 1 | 0 | 43 |
 | 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
 | 9. Post-processing | 5 | 2 | 1 | 0 | 4 | 0 | 12 |
 | 10. Text | 15 | 9 | 8 | 0 | 0 | 0 | 32 |
@@ -1569,4 +1569,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **632** | **230** | **296** | **0** | **16** | **38** | **1212** |
+| **Total** | **621** | **230** | **306** | **0** | **17** | **38** | **1212** |

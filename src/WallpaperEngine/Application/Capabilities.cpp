@@ -44,8 +44,13 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "customSortOrder", true },
     };
     caps["effects"] = {
-	{ "fbos", true },     { "passBind", true },        { "usershadervalues", true }, { "commands", json::array () },
-	{ "compose", false }, { "passConditions", false }, { "liveVisibility", false },
+	{ "fbos", { "scale", "format", "fit", "width", "height", "clear", "uvs", "conditions" } },
+	{ "passBind", true },
+	{ "usershadervalues", true },
+	{ "commands", { "copy", "swap" } },
+	{ "compose", true },
+	{ "passConditions", true },
+	{ "liveVisibility", true },
     };
     caps["text"] = {
 	{ "multiline", false },

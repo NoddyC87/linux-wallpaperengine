@@ -1,5 +1,7 @@
 #pragma once
 
+#include "WallpaperEngine/Data/Model/Effect.h"
+
 #include "WallpaperEngine/Data/JSON.h"
 #include "WallpaperEngine/Data/Model/Types.h"
 
@@ -10,6 +12,8 @@ using namespace WallpaperEngine::Data::Model;
 class EffectParser {
 public:
     static EffectUniquePtr load (const Project& project, const std::string& filename);
+    /** Reads a "conditions" list: [{"OPTION": 1}, {"OTHER": {"value": 2, "op": "ge"}}] */
+    static Model::EffectConditions parseConditions (const JSON& it);
 
 private:
     static EffectUniquePtr parse (const JSON& it, const Project& project);

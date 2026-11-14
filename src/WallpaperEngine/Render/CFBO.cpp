@@ -17,7 +17,52 @@ CFBO::CFBO (
     // bind the new texture to set settings on it
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
     // give OpenGL an empty image
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, textureWidth, textureHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    {
+	// the format of the target's pixels: 8-bit RGBA unless the effect asks for something else
+	GLint internal = GL_RGBA8;
+	GLenum layout = GL_RGBA;
+	GLenum type = GL_UNSIGNED_BYTE;
+	switch (format) {
+	    case TextureFormat_RGB888:
+		internal = GL_RGB8;
+		layout = GL_RGB;
+		break;
+	    case TextureFormat_RG88:
+		internal = GL_RG8;
+		layout = GL_RG;
+		break;
+	    case TextureFormat_R8:
+		internal = GL_R8;
+		layout = GL_RED;
+		break;
+	    case TextureFormat_RG1616f:
+		internal = GL_RG16F;
+		layout = GL_RG;
+		type = GL_HALF_FLOAT;
+		break;
+	    case TextureFormat_R16f:
+		internal = GL_R16F;
+		layout = GL_RED;
+		type = GL_HALF_FLOAT;
+		break;
+	    case TextureFormat_RGBA16161616f:
+		internal = GL_RGBA16F;
+		type = GL_HALF_FLOAT;
+		break;
+	    case TextureFormat_RGB161616f:
+		internal = GL_RGB16F;
+		layout = GL_RGB;
+		type = GL_HALF_FLOAT;
+		break;
+	    case TextureFormat_RGBa1010102:
+		internal = GL_RGB10_A2;
+		type = GL_UNSIGNED_INT_2_10_10_10_REV;
+		break;
+	    default:
+		break;
+	}
+	glTexImage2D (GL_TEXTURE_2D, 0, internal, textureWidth, textureHeight, 0, layout, type, nullptr);
+    }
     // label stuff for debugging
 #if !NDEBUG
     glObjectLabel (GL_TEXTURE, this->m_texture, -1, this->m_name.c_str ());
@@ -134,3 +179,29 @@ void CFBO::decrementUsageCount () const { }
 void CFBO::update () const { }
 // FBOs are always ready
 bool CFBO::isReady () const { return true; }
+
+void CFBO::clear (const glm::vec4& colour) const {
+    GLint previous = 0;
+    GLfloat previousColour[4] = {};
+    glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &previous);
+    glGetFloatv (GL_COLOR_CLEAR_VALUE, previousColour);
+
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_framebuffer);
+    glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glClearColor (colour.r, colour.g, colour.b, colour.a);
+    glClear (GL_COLOR_BUFFER_BIT);
+
+    glClearColor (previousColour[0], previousColour[1], previousColour[2], previousColour[3]);
+    glBindFramebuffer (GL_FRAMEBUFFER, static_cast<GLuint> (previous));
+}
+
+void CFBO::swapContents (CFBO& other) {
+    std::swap (this->m_framebuffer, other.m_framebuffer);
+    std::swap (this->m_depthbuffer, other.m_depthbuffer);
+    std::swap (this->m_texture, other.m_texture);
+    std::swap (this->m_resolution, other.m_resolution);
+    std::swap (this->m_format, other.m_format);
+    std::swap (this->m_flags, other.m_flags);
+    std::swap (this->m_scale, other.m_scale);
+    std::swap (this->m_frames, other.m_frames);
+}

@@ -13,6 +13,10 @@ public:
     explicit FBOProvider (const FBOProvider* parent);
 
     std::shared_ptr<CFBO> create (const FBO& base, uint32_t flags, glm::vec2 size);
+    /** Pixel size of an effect's target on a layer of the given size (width, height, fit, scale) */
+    [[nodiscard]] static glm::ivec2 targetSize (const FBO& base, glm::vec2 layerSize);
+    /** The texture format behind a target's format name */
+    [[nodiscard]] static TextureFormat targetFormat (const std::string& name);
     std::shared_ptr<CFBO> create (
 	const std::string& name, TextureFormat format, uint32_t flags, float scale, glm::vec2 realSize,
 	glm::vec2 textureSize

@@ -551,11 +551,40 @@ void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
     );
 }
 
+std::vector<bool> CImage::effectVisibility () const {
+    std::vector<bool> visible;
+    visible.reserve (this->m_image.effects.size ());
+    for (const auto& effect : this->m_image.effects) {
+	visible.push_back (effect->visible->value->getBool ());
+    }
+    return visible;
+}
+
+void CImage::rebuildPasses () {
+    for (auto* pass : this->m_passes) {
+	delete pass;
+    }
+    this->m_passes.clear ();
+    this->m_passFlips.clear ();
+    this->m_swaps.clear ();
+    this->m_filteredBinds.clear ();
+    this->m_virtualPassess.clear ();
+    this->m_materials.compatibilityMaterials.clear ();
+    this->m_materials.compatibilityOverrides.clear ();
+    this->m_currentMainFBO = this->m_mainFBO;
+    this->m_currentSubFBO = this->m_subFBO;
+    this->m_initialized = false;
+    this->setup ();
+}
+
 void CImage::setup () {
     // do not double-init stuff, that's bad!
     if (this->m_initialized) {
 	return;
     }
+
+    // which effects are switched on decides the whole chain; render () rebuilds it when this changes
+    this->m_effectVisibility = this->effectVisibility ();
 
     // TODO: CHECK ORDER OF THINGS, 2419444134'S ID 27 DEPENDS ON 104'S COMPOSITE_A WHEN OUR LAST RENDER IS ON
     // COMPOSITE_B
@@ -587,6 +616,7 @@ void CImage::setup () {
 	this->m_passes.push_back (
 	    new CPass (*this, std::make_shared<FBOProvider> (this), *cur, std::nullopt, std::nullopt, std::nullopt)
 	);
+	this->m_passFlips.push_back (true);
     }
 
     // prepare the passes list
@@ -606,12 +636,23 @@ void CImage::setup () {
 
 	    const auto fboProvider = std::make_shared<FBOProvider> (this);
 
-	    // create all the fbos for this effect
+	    // create the effect's targets, leaving out the ones whose conditions do not hold
 	    for (const auto& fbo : cur->effect->fbos) {
-		fboProvider->create (*fbo, this->getLayerTextureFlags (), this->getSize ());
+		if (conditionsHold (fbo->conditions, cur->combos)) {
+		    fboProvider->create (*fbo, this->getLayerTextureFlags (), this->getSize ());
+		}
 	    }
 
-	    // TODO: MAKE USE OF ZIP OPERATOR IN BOOST? WAY OVERKILL JUST FOR THIS...
+	    // Draw passes without a target write to the layer's own buffer. The result becomes the
+	    // input of what follows after a pass marked "compose" and after the effect's last such
+	    // pass; any others draw over the same buffer and still read the effect's input.
+	    const EffectPass* lastOpenPass = nullptr;
+	    for (const auto& pass : cur->effect->passes) {
+		if (pass->material.has_value () && !pass->target.has_value ()
+		    && conditionsHold (pass->conditions, cur->combos)) {
+		    lastOpenPass = pass.get ();
+		}
+	    }
 
 	    auto curEffect = cur->effect->passes.begin ();
 	    auto endEffect = cur->effect->passes.end ();
@@ -619,24 +660,29 @@ void CImage::setup () {
 	    auto endOverride = cur->passOverrides.end ();
 
 	    for (; curEffect != endEffect; ++curEffect) {
-		if (!(*curEffect)->material.has_value ()) {
-		    if (!(*curEffect)->command.has_value ()) {
-			sLog.error ("Pass without material and command not supported");
+		const EffectPass& effectPass = **curEffect;
+		const bool applies = conditionsHold (effectPass.conditions, cur->combos);
+
+		if (!effectPass.material.has_value ()) {
+		    if (!applies) {
+			continue;
+		    }
+		    if (!effectPass.command.has_value () || !effectPass.source.has_value ()
+			|| !effectPass.target.has_value ()) {
+			sLog.error ("Effect step without a material needs a command, a source and a target");
 			continue;
 		    }
 
-		    if (!(*curEffect)->source.has_value ()) {
-			sLog.error ("Pass without material and source not supported");
-			continue;
-		    }
-
-		    if (!(*curEffect)->target.has_value ()) {
-			sLog.error ("Pass without material and target not supported");
-			continue;
-		    }
-
-		    if ((*curEffect)->command != Command_Copy) {
-			sLog.error ("Only copy command is supported for pass without material");
+		    if (effectPass.command == Command_Swap) {
+			// exchange two targets once the passes so far have drawn: what was written
+			// this frame is what the effect reads next frame
+			const auto first = fboProvider->find (*effectPass.source);
+			const auto second = fboProvider->find (*effectPass.target);
+			if (first == nullptr || second == nullptr) {
+			    sLog.error ("Effect swap names a target that does not exist");
+			    continue;
+			}
+			this->m_swaps.push_back ({ this->m_passes.size (), first, second });
 			continue;
 		    }
 
@@ -646,7 +692,7 @@ void CImage::setup () {
 									 .depthtest = DepthtestMode_Disabled,
 									 .depthwrite = DepthwriteMode_Disabled,
 									 .shader = "commands/copy",
-									 .textures = { { 0, *(*curEffect)->source } },
+									 .textures = { { 0, *effectPass.source } },
 									 .combos = {},
 									 .constants = {} });
 
@@ -656,20 +702,37 @@ void CImage::setup () {
 		    this->m_passes.push_back (new CPass (
 			*this, fboProvider, config, std::nullopt, std::nullopt, (*curEffect)->target.value ()
 		    ));
+		    this->m_passFlips.push_back (true);
 		} else {
-		    for (auto& pass : (*curEffect)->material.value ()->passes) {
-			const auto override = curOverride != endOverride
-			    ? **curOverride
-			    : std::optional<std::reference_wrapper<const ImageEffectPassOverride>> (std::nullopt);
-			const auto target = (*curEffect)->target.has_value ()
-			    ? *(*curEffect)->target
-			    : std::optional<std::reference_wrapper<std::string>> (std::nullopt);
+		    if (applies) {
+			// bindings whose own conditions do not hold are left out
+			const TextureMap* binds = &effectPass.binds;
+			if (!effectPass.bindConditions.empty ()) {
+			    auto& filtered = this->m_filteredBinds.emplace_back (effectPass.binds);
+			    for (const auto& [slot, conditions] : effectPass.bindConditions) {
+				if (!conditionsHold (conditions, cur->combos)) {
+				    filtered.erase (slot);
+				}
+			    }
+			    binds = &filtered;
+			}
 
-			this->m_passes.push_back (
-			    new CPass (*this, fboProvider, *pass, override, (*curEffect)->binds, target)
-			);
+			for (auto& pass : effectPass.material.value ()->passes) {
+			    const auto override = curOverride != endOverride
+				? **curOverride
+				: std::optional<std::reference_wrapper<const ImageEffectPassOverride>> (std::nullopt);
+			    const auto target = (*curEffect)->target.has_value ()
+				? *(*curEffect)->target
+				: std::optional<std::reference_wrapper<std::string>> (std::nullopt);
+
+			    this->m_passes.push_back (new CPass (*this, fboProvider, *pass, override, *binds, target));
+			    this->m_passFlips.push_back (
+				effectPass.target.has_value () || effectPass.compose || &effectPass == lastOpenPass
+			    );
+			}
 		    }
 
+		    // the scene lists its per-pass settings by position, skipped passes included
 		    if (curOverride != endOverride) {
 			++curOverride;
 		    }
@@ -702,6 +765,7 @@ void CImage::setup () {
 		**this->m_materials.compatibilityMaterials.back ()->passes.begin (),
 		*this->m_materials.compatibilityOverrides.back (), std::nullopt, std::nullopt
 	    ));
+	    this->m_passFlips.push_back (true);
 	}
     }
 
@@ -722,6 +786,7 @@ void CImage::setup () {
 	    *this, std::make_shared<FBOProvider> (this), **this->m_materials.colorBlending.material->passes.begin (),
 	    *this->m_materials.colorBlending.override, std::nullopt, std::nullopt
 	));
+	this->m_passFlips.push_back (true);
     }
 
     // if there's more than one pass the blendmode has to be moved from the beginning to the end
@@ -798,13 +863,19 @@ void CImage::setupPasses () {
 	texcoord = this->getTexCoordPass ();
 
 	if (writesToTarget) {
-	    asInput = drawTo;
+	    // A pass that wrote to one of the effect's targets does not change what the next pass
+	    // reads by default: an unbound slot 0 is still the effect's input ("previous"). Effects
+	    // name the targets they want to read in "bind".
 	    drawTo = prevDrawTo;
-	} else {
+	} else if (this->m_passFlips[static_cast<size_t> (cur - this->m_passes.begin ())]) {
 	    drawTo = prevDrawTo;
 	    this->pinpongFramebuffer (&drawTo, &asInput);
 	    inTargetEffectSequence = false;
 	    effectInput = nullptr;
+	} else {
+	    // drew over the layer's buffer without closing the effect: the next pass draws there
+	    // too and reads the same input
+	    drawTo = prevDrawTo;
 	}
     }
 }
@@ -865,6 +936,12 @@ void CImage::pinpongFramebuffer (std::shared_ptr<const CFBO>* drawTo, std::share
 }
 
 void CImage::render () {
+    // an effect was switched on or off (a user setting, an animation, a script): build the chain
+    // again for the effects that are on now
+    if (this->effectVisibility () != this->m_effectVisibility) {
+	this->rebuildPasses ();
+    }
+
     // do not try to render something that did not initialize successfully
     if (!this->m_initialized) {
 	return;
@@ -894,13 +971,23 @@ void CImage::render () {
 
     auto cur = this->m_passes.begin ();
 
+    auto swap = this->m_swaps.begin ();
+    const auto runSwaps = [this, &swap] (const size_t passIndex) {
+	for (; swap != this->m_swaps.end () && swap->beforePass <= passIndex; ++swap) {
+	    std::const_pointer_cast<CFBO> (swap->first)->swapContents (*std::const_pointer_cast<CFBO> (swap->second));
+	}
+    };
+
     for (const auto end = this->m_passes.end (); cur != end; ++cur) {
+	runSwaps (static_cast<size_t> (cur - this->m_passes.begin ()));
+
 	if (std::next (cur) == end) {
 	    glColorMask (true, true, true, false);
 	}
 
 	(*cur)->render ();
     }
+    runSwaps (this->m_passes.size ());
 
 #if !NDEBUG
     glPopDebugGroup ();

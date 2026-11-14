@@ -1,5 +1,7 @@
 #pragma once
 
+#include <list>
+
 #include "CRenderable.h"
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
@@ -126,6 +128,21 @@ private:
 
     std::vector<Effects::CPass*> m_passes = {};
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};
+    /** Per pass: its result becomes the input of the next pass (see setup) */
+    std::vector<bool> m_passFlips = {};
+    /** Effect "swap" steps: exchange two targets before the pass with this index is drawn */
+    struct TargetSwap {
+	size_t beforePass;
+	std::shared_ptr<const CFBO> first;
+	std::shared_ptr<const CFBO> second;
+    };
+    std::vector<TargetSwap> m_swaps = {};
+    /** Binding lists with the bindings left out whose conditions do not hold */
+    std::list<TextureMap> m_filteredBinds = {};
+    /** Which effects were switched on when the passes were built */
+    std::vector<bool> m_effectVisibility = {};
+    [[nodiscard]] std::vector<bool> effectVisibility () const;
+    void rebuildPasses ();
 
     glm::vec4 m_pos = {};
     glm::vec3 m_sceneCenter = {};

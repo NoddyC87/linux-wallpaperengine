@@ -1,0 +1,99 @@
+{
+	"name": "Conformance probe",
+	"group": "conformance",
+	"version": 1,
+	"fbos": [
+		{
+			"name": "_rt_ProbeSmall",
+			"fit": 64,
+			"format": "rgba8888"
+		},
+		{
+			"name": "_rt_ProbeHistory1",
+			"scale": 4,
+			"format": "r16f",
+			"unique": true,
+			"clear": "0 0 0 1"
+		},
+		{
+			"name": "_rt_ProbeHistory2",
+			"scale": 4,
+			"format": "r16f",
+			"unique": true,
+			"clear": "0 0 0 1"
+		},
+		{
+			"name": "_rt_ProbeNever",
+			"format": "r8",
+			"conditions": [
+				{
+					"PROBEFLAG": 7
+				}
+			]
+		}
+	],
+	"passes": [
+		{
+			"material": "materials/effects/probe_accumulate.json",
+			"target": "_rt_ProbeHistory2",
+			"bind": [
+				{
+					"name": "_rt_ProbeHistory1",
+					"index": 1
+				}
+			]
+		},
+		{
+			"material": "materials/effects/probe_fill.json",
+			"target": "_rt_ProbeSmall"
+		},
+		{
+			"material": "materials/effects/probe_fill.json",
+			"target": "_rt_ProbeSmall",
+			"conditions": [
+				{
+					"PROBEFLAG": {
+						"value": 1,
+						"op": "ge"
+					}
+				}
+			]
+		},
+		{
+			"material": "materials/effects/probe_fill.json",
+			"target": "_rt_ProbeSmall",
+			"conditions": [
+				{
+					"PROBEFLAG": 7
+				}
+			]
+		},
+		{
+			"material": "materials/effects/probe_show.json",
+			"bind": [
+				{
+					"name": "_rt_ProbeHistory2",
+					"index": 1
+				},
+				{
+					"name": "_rt_ProbeSmall",
+					"index": 2
+				},
+				{
+					"name": "_rt_ProbeNever",
+					"index": 3,
+					"conditions": [
+						{
+							"PROBEFLAG": 7
+						}
+					]
+				}
+			]
+		},
+		{
+			"command": "swap",
+			"source": "_rt_ProbeHistory1",
+			"target": "_rt_ProbeHistory2"
+		}
+	]
+}

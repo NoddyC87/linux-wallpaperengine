@@ -98,6 +98,8 @@ struct ImageEffect {
     std::vector<ImageEffectPassOverrideUniquePtr> passOverrides;
     /** The effect definition */
     EffectUniquePtr effect;
+    /** The instance's options: what "conditions" in the effect are checked against */
+    ComboMap combos = {};
 };
 
 /**
