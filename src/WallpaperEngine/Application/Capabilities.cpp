@@ -66,6 +66,15 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "children", false },
 	{ "events", false },
     };
+    caps["animation"] = {
+	{ "modes", { "loop", "mirror", "single" } },
+	{ "handles", true },
+	{ "step", true },
+	{ "wraploop", true },
+	{ "relative", true },
+	{ "startpaused", true },
+	{ "events", "internal" },
+    };
     caps["propertyTypes"] = { "color",        "bool", "slider",    "combo",        "text", "textinput",
 			      "scenetexture", "file", "directory", "usershortcut", "group" };
     caps["scripting"] = {

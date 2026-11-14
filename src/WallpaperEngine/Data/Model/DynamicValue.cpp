@@ -1,10 +1,12 @@
-#include <cmath>
 #include "DynamicValue.h"
 #include "UserSetting.h"
+#include <cmath>
 
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
+
+extern float g_Time;
 
 using namespace WallpaperEngine::Data::Model;
 
@@ -312,6 +314,10 @@ void DynamicValue::setAnimation (std::shared_ptr<const KeyframeAnimation> animat
     }
     this->m_animation = std::move (animation);
     if (this->m_animation) {
+	// animations start from their beginning when the layer is loaded, whatever the scene time
+	this->m_playback = {};
+	this->m_playback.paused = this->m_animation->startPaused;
+	this->m_animationClock = g_Time;
 	AnimationRegistry::add (this);
     }
 }
@@ -323,15 +329,35 @@ void DynamicValue::applyAnimation (float seconds) {
 	return;
     }
 
-    const glm::vec4 v = this->m_animation->evaluate (seconds);
+    const float dt = std::max (0.0f, seconds - this->m_animationClock);
+    this->m_animationClock = seconds;
+    this->m_animation->advance (this->m_playback, dt, [this] (const std::string& name) {
+	if (AnimationRegistry::onEvent) {
+	    AnimationRegistry::onEvent (*this, name);
+	}
+    });
+    const glm::vec4 v = this->m_animation->valueAt (this->m_playback.position);
 
     switch (this->m_type) {
-	case Float: this->update (v.x, UpdateSource::Script); break;
-	case Int: this->update (static_cast<int> (std::lround (v.x)), UpdateSource::Script); break;
-	case Boolean: this->update (v.x >= 0.5f, UpdateSource::Script); break;
-	case Vec2: this->update (glm::vec2 (v.x, v.y), UpdateSource::Script); break;
-	case Vec3: this->update (glm::vec3 (v.x, v.y, v.z), UpdateSource::Script); break;
-	case Vec4: this->update (v, UpdateSource::Script); break;
-	default: break;
+	case Float:
+	    this->update (v.x, UpdateSource::Script);
+	    break;
+	case Int:
+	    this->update (static_cast<int> (std::lround (v.x)), UpdateSource::Script);
+	    break;
+	case Boolean:
+	    this->update (v.x >= 0.5f, UpdateSource::Script);
+	    break;
+	case Vec2:
+	    this->update (glm::vec2 (v.x, v.y), UpdateSource::Script);
+	    break;
+	case Vec3:
+	    this->update (glm::vec3 (v.x, v.y, v.z), UpdateSource::Script);
+	    break;
+	case Vec4:
+	    this->update (v, UpdateSource::Script);
+	    break;
+	default:
+	    break;
     }
 }

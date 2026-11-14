@@ -1,0 +1,577 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1100,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 1000 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 1,
+			"name": "loop, straight line",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 60,
+							"value": 1760
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 1000
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 1000 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.9 0.2 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 980,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 880 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "mirror",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "mirror",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 60,
+							"value": 1760
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 880
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 880 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.2 0.9 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 860,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 760 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "single (stops at the end)",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "single",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 60,
+							"value": 1760
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 760
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 760 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.2 0.4 0.9",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 740,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 640 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 4,
+			"name": "eased by handles",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160,
+							"front": {
+								"enabled": true,
+								"x": 1,
+								"y": 0
+							}
+						},
+						{
+							"frame": 60,
+							"value": 1760,
+							"back": {
+								"enabled": true,
+								"x": -1,
+								"y": 0
+							}
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 640
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 640 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.9 0.9 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 620,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 520 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 5,
+			"name": "step key holds until reached",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 30,
+							"value": 960,
+							"step": true
+						},
+						{
+							"frame": 60,
+							"value": 1760,
+							"step": true
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 520
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 520 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.9 0.5 0.1",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 500,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 400 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 6,
+			"name": "wraploop: runs back to the first key",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": true
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 30,
+							"value": 1760
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 400
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 400 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.8 0.2 0.8",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 380,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 280 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 7,
+			"name": "no wraploop: holds the last key",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 30,
+							"value": 1760
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 280
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 280 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.2 0.8 0.8",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 260,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 160 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 8,
+			"name": "start paused (stays at the start)",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false,
+						"startpaused": true
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 160
+						},
+						{
+							"frame": 60,
+							"value": 1760
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 160
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 160 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.6 0.6 0.6",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 140,
+			"name": "track",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 40 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1600 4",
+			"color": "0.25 0.25 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 9,
+			"name": "relative offsets from the static position",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"relative": true,
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 0
+						},
+						{
+							"frame": 60,
+							"value": 1600
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "160 40 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 20,
+			"name": "fades out and in",
+			"image": "models/util/solidlayer.json",
+			"origin": "1700 60 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "200 80",
+			"color": "0.9 0.3 0.3",
+			"alpha": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 1
+						},
+						{
+							"frame": 30,
+							"value": 0
+						},
+						{
+							"frame": 60,
+							"value": 1
+						}
+					]
+				},
+				"value": 1.0
+			},
+			"visible": true
+		}
+	]
+}

@@ -28,6 +28,18 @@
       "note": "customsortorder, layer kind from JSON types, layers without id or name"
     },
     {
+      "id": "micro-animation-modes",
+      "source": "micro:animation-modes",
+      "frames": [
+        15,
+        45,
+        75,
+        105
+      ],
+      "tolerance": 0.001,
+      "note": "Keyframe animation: loop, mirror, single, handles, step, wraploop, start paused, relative, animated alpha. Frames at 0.5, 1.5, 2.5 and 3.5 s of 2 s animations"
+    },
+    {
       "id": "micro-camera-zoom",
       "source": "micro:camera-zoom",
       "frames": [

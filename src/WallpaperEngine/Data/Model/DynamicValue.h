@@ -19,6 +19,8 @@ class DynamicValue;
 struct ConditionInfo {
     std::string name;
     std::string condition;
+    /** What the binding reads: a wallpaper property (default), a system value or a user shortcut */
+    enum class Source { Property, System, UserShortcut } source = Source::Property;
 };
 
 struct ScriptContext {
@@ -143,8 +145,10 @@ public:
      */
     void setAnimation (std::shared_ptr<const KeyframeAnimation> animation);
     [[nodiscard]] bool hasAnimation () const;
-    /** Called by AnimationRegistry::tick () once per frame. */
+    /** Called by AnimationRegistry::tick () once per frame with the scene time. */
     void applyAnimation (float seconds);
+    /** Where the value is in its animation; scripts pause, resume and rewind it through this */
+    [[nodiscard]] KeyframeAnimation::Playback& getPlayback () { return this->m_playback; }
 
 private:
     /**
@@ -157,6 +161,9 @@ private:
     std::vector<std::function<void ()>> m_connections = {};
     std::optional<std::string> m_scriptSource = std::nullopt;
     std::shared_ptr<const KeyframeAnimation> m_animation = nullptr;
+    KeyframeAnimation::Playback m_playback = {};
+    /** Scene time of the last animation step */
+    float m_animationClock = 0.0f;
 
     glm::vec4 m_vec4 = {};
     glm::vec3 m_vec3 = {};

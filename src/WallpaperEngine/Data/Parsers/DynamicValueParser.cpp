@@ -19,7 +19,9 @@ DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Propert
     if (data.is_object ()) {
 	const auto user = data.optional ("user");
 	const auto script = data.optional ("script");
-	valueIt = data.require ("value", "User setting must have a value");
+	// an object without "value" (only a binding) starts from nothing
+	const auto staticValue = data.find ("value");
+	valueIt = staticValue != data.end () ? json (*staticValue) : json ();
 
 	if (script.has_value () && !script->is_null ()) {
 	    scriptSource = script->get<std::string> ();
@@ -91,44 +93,7 @@ DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Propert
     // timeline (keyframe) animation: {"value": x, "animation": {"c0": [...], "options": {...}}}
     if (data.is_object ()) {
 	if (const auto anim = data.find ("animation"); anim != data.end () && anim->is_object ()) {
-	    auto animation = std::make_shared<KeyframeAnimation> ();
-
-	    if (const auto options = anim->find ("options"); options != anim->end () && options->is_object ()) {
-		animation->fps = options->value ("fps", 30.0f);
-		animation->length = options->value ("length", 0.0f);
-		animation->wrapLoop = options->value ("wraploop", true);
-		const std::string mode = options->value ("mode", std::string ("loop"));
-		animation->mode = mode == "mirror"	 ? KeyframeAnimation::Mode::Mirror
-				  : mode == "single" ? KeyframeAnimation::Mode::Single
-						     : KeyframeAnimation::Mode::Loop;
-	    }
-
-	    for (int channel = 0; channel < 4; channel++) {
-		const auto keys = anim->find ("c" + std::to_string (channel));
-		if (keys == anim->end () || !keys->is_array ()) {
-		    break;
-		}
-
-		std::vector<Keyframe> frames;
-		for (const auto& key : *keys) {
-		    if (!key.is_object () || !key.contains ("frame") || !key.contains ("value") || !key["value"].is_number ()) {
-			continue;
-		    }
-		    const auto handleOn = [&key] (const char* name) {
-			const auto h = key.find (name);
-			return h != key.end () && h->is_object () && h->value ("enabled", false);
-		    };
-		    frames.push_back ({
-			.frame = key["frame"].get<float> (),
-			.value = key["value"].get<float> (),
-			.eased = handleOn ("back") || handleOn ("front"),
-		    });
-		}
-		std::sort (frames.begin (), frames.end (), [] (const Keyframe& a, const Keyframe& b) { return a.frame < b.frame; });
-		animation->channels.push_back (std::move (frames));
-	    }
-
-	    if (!animation->channels.empty () && !animation->channels.front ().empty ()) {
+	    if (auto animation = parseAnimation (*anim, valueIt)) {
 		value->setAnimation (std::move (animation));
 	    }
 	}
@@ -148,4 +113,117 @@ DynamicValueUniquePtr DynamicValueParser::parse (const json& data, const Propert
     }
 
     return value;
+}
+
+std::shared_ptr<KeyframeAnimation> DynamicValueParser::parseAnimation (const json& anim, const json& staticValue) {
+    const auto number = [] (const json& object, const char* key, float& out) {
+	const auto it = object.find (key);
+	if (it == object.end () || !it->is_number ()) {
+	    return false;
+	}
+	out = it->get<float> ();
+	return true;
+    };
+
+    // "length" (frames) and "fps" are both required, and both must give a positive duration
+    const auto options = anim.find ("options");
+    float length = 0.0f, fps = 0.0f;
+    if (options == anim.end () || !options->is_object () || !number (*options, "length", length)
+	|| !number (*options, "fps", fps) || fps <= 0.0f || static_cast<int> (length) <= 0) {
+	return nullptr;
+    }
+
+    auto animation = std::make_shared<KeyframeAnimation> ();
+    animation->fps = fps;
+    animation->length = static_cast<int> (length);
+    const auto flag = [&options] (const char* key) {
+	const auto it = options->find (key);
+	return it != options->end () && it->is_boolean () && it->get<bool> ();
+    };
+    animation->wrapLoop = flag ("wraploop");
+    animation->random = flag ("random");
+    animation->startPaused = flag ("startpaused");
+    if (const auto mode = options->find ("mode"); mode != options->end () && mode->is_string ()) {
+	const std::string name = mode->get<std::string> ();
+	animation->mode = name == "mirror" ? KeyframeAnimation::Mode::Mirror
+	    : name == "single"             ? KeyframeAnimation::Mode::Single
+					   : KeyframeAnimation::Mode::Loop;
+    }
+    if (const auto name = options->find ("name"); name != options->end () && name->is_string ()) {
+	animation->name = name->get<std::string> ();
+    }
+    if (const auto events = options->find ("events"); events != options->end () && events->is_array ()) {
+	for (const auto& event : *events) {
+	    float frame = 0.0f;
+	    if (event.is_object () && number (event, "frame", frame) && event.contains ("name")
+		&& event["name"].is_string ()) {
+		animation->events.push_back ({ .time = frame / fps, .name = event["name"].get<std::string> () });
+	    }
+	}
+    }
+
+    // "relative": the keys are offsets from the static value (only when that value is a vector
+    // written as a string)
+    glm::vec3 offset (0.0f);
+    if (anim.contains ("relative") && staticValue.is_string ()
+	&& Builders::VectorBuilder::preparseSize (staticValue.get<std::string> ()) == 3) {
+	try {
+	    offset = static_cast<glm::vec3> (staticValue);
+	} catch (const std::exception&) {
+	    offset = glm::vec3 (0.0f);
+	}
+    }
+
+    // one channel per component; a channel is only read when the one before it was there
+    for (int channel = 0; channel < 4; channel++) {
+	const auto keys = anim.find ("c" + std::to_string (channel));
+	if (keys == anim.end () || !keys->is_array ()) {
+	    break;
+	}
+
+	std::vector<Keyframe> frames;
+	for (const auto& key : *keys) {
+	    float frame = 0.0f, keyValue = 0.0f;
+	    if (!key.is_object () || !number (key, "frame", frame) || !number (key, "value", keyValue)) {
+		continue;
+	    }
+	    // frames must rise; a key that does not is dropped
+	    if (!frames.empty () && static_cast<int> (frame) <= frames.back ().frame) {
+		continue;
+	    }
+
+	    Keyframe parsed { .frame = static_cast<int> (frame), .value = keyValue };
+	    if (channel < 3) {
+		parsed.value += offset[channel];
+	    }
+	    if (const auto step = key.find ("step"); step != key.end () && step->is_boolean () && step->get<bool> ()) {
+		parsed.step = true;
+	    } else {
+		// a handle counts when it is an object and "enabled" is true or missing
+		const auto handle = [&key, &number] (const char* name, glm::vec2& out) {
+		    const auto it = key.find (name);
+		    if (it == key.end () || !it->is_object ()) {
+			return false;
+		    }
+		    if (const auto enabled = it->find ("enabled");
+			enabled != it->end () && enabled->is_boolean () && !enabled->get<bool> ()) {
+			return false;
+		    }
+		    number (*it, "x", out.x);
+		    number (*it, "y", out.y);
+		    return true;
+		};
+		handle ("back", parsed.back);
+		parsed.hasFront = handle ("front", parsed.front);
+	    }
+	    frames.push_back (parsed);
+	}
+	animation->channels.push_back (std::move (frames));
+    }
+
+    if (animation->channels.empty () || animation->channels.front ().empty ()) {
+	return nullptr;
+    }
+    animation->prepare ();
+    return animation;
 }

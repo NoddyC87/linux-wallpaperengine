@@ -259,29 +259,29 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | User binding, string form (`user: "name"`) | done | R1 | |
-| User binding, object form (`name`, `condition`) | done | R1 | |
-| User binding `type: system` | missing | R1 | |
-| User binding `type: usershortcut` | missing | R1 | |
-| Animation binding (`animation`) | partial | R1 | Keyframes play; solver not exact |
+| User binding, object form (`name`, `condition`) | done | R1 | `condition` is optional; a binding without a string `name` is ignored |
+| User binding `type: system` | partial | A2 | Recognised; no system values are supplied yet |
+| User binding `type: usershortcut` | partial | A2 | Recognised; shortcuts are an app feature |
+| Animation binding (`animation`) | done | R1 |  |
 | Script binding (`script`) | partial | R5a | See section 12 |
 | `scriptproperties` | done | R5a | |
-| User, animation and script bindings on the same value | partial | R1 | unchecked |
-| Animation option `length` | done | R1 | |
+| User, animation and script bindings on the same value | inferred | R1 | All three attach; the animation is applied each frame before scripts run. The order on Windows is not known |
+| Animation option `length` | done | R1 | Required; an animation without a positive `length` and `fps` is rejected |
 | Animation option `fps` | done | R1 | |
 | Animation mode `loop` | done | R1 | |
-| Animation mode `mirror` | done | R1 | |
+| Animation mode `mirror` | done | R1 | Overshoot carries across each turn |
 | Animation mode `single` | done | R1 | |
-| Animation option `wraploop` | partial | R1 | Default differs from Windows |
-| Animation option `random` | missing | R1 | |
-| Animation option `startpaused` | missing | R1 | |
-| Animation option `relative` | missing | R1 | |
-| Animation `events` | missing | R1 | |
-| Animation names (lookup by name) | missing | R1 | |
+| Animation option `wraploop` | done | R1 | Off unless set; closes the loop with the first key at `length` |
+| Animation option `random` | missing | R1 | Parsed; its effect is not known yet (needs a capture) |
+| Animation option `startpaused` | done | R1 |  |
+| Animation option `relative` | done | R1 | Keys are offsets from a static vector value |
+| Animation `events` | partial | R5a | Fired as playback passes them; scripts receive them in R5a |
+| Animation names (lookup by name) | partial | R5a | Stored; lookup is part of the script API |
 | Keyframe `frame` / `value` | done | R1 | |
-| Keyframe handles `front` / `back` (`enabled`, `x`, `y`) | partial | R1 | Parsed; exact Bezier solver missing |
-| Keyframe `step` (hold) | missing | R1 | unchecked |
-| Easing for keys without handles | missing | R1 | |
-| Events firing across a loop wrap | missing | R1 | |
+| Keyframe handles `front` / `back` (`enabled`, `x`, `y`) | done | R1 | Cubic Bezier solved per whole frame as on Windows; values between whole frames are interpolated (inferred) |
+| Keyframe `step` (hold) | done | R1 | Read from the key being approached |
+| Easing for keys without handles | done | R1 | A straight line |
+| Events firing across a loop wrap | done | R1 |  |
 
 ## 5. Shaders and uniforms
 
@@ -1536,7 +1536,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 1. Wallpaper types and loading | 3 | 8 | 12 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 29 | 17 | 20 | 0 | 7 | 0 | 73 |
 | 3. Layers | 14 | 19 | 27 | 0 | 1 | 2 | 63 |
-| 4. Animation and bindings | 10 | 5 | 9 | 0 | 0 | 0 | 24 |
+| 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 29 | 13 | 17 | 0 | 0 | 0 | 59 |
 | 6. Textures | 9 | 10 | 19 | 0 | 0 | 0 | 38 |
 | 7. Effects executor and materials | 17 | 7 | 19 | 0 | 0 | 0 | 43 |
@@ -1562,4 +1562,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **661** | **234** | **259** | **0** | **13** | **38** | **1205** |
+| **Total** | **652** | **234** | **267** | **0** | **14** | **38** | **1205** |

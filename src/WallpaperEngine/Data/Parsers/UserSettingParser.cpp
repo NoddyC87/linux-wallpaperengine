@@ -18,16 +18,24 @@ UserSettingUniquePtr UserSettingParser::parse (const json& data, const Propertie
 	if (user.has_value () && !user->is_null ()) {
 	    std::string source;
 
+	    // "user" is a property name, or {name, condition, type}. Without a string "name" the
+	    // binding is ignored; "condition" is optional (the value then simply follows the property)
 	    if (const auto& it = *user; it.is_string ()) {
 		source = it;
-	    } else {
-		condition = ConditionInfo {
-		    .name = it.require<std::string> ("name", "Name for conditional setting must be present"),
-		    .condition
-		    = it.require<std::string> ("condition", "Condition for conditional setting must be present"),
-		};
-
-		source = condition.value ().name;
+	    } else if (it.is_object () && it.contains ("name") && it["name"].is_string ()) {
+		source = it["name"].get<std::string> ();
+		const auto type = it.find ("type");
+		const std::string typeName = type != it.end () && type->is_string () ? type->get<std::string> () : "";
+		const auto bindingSource = typeName == "system" ? ConditionInfo::Source::System
+		    : typeName == "usershortcut"                ? ConditionInfo::Source::UserShortcut
+								: ConditionInfo::Source::Property;
+		if (const auto cond = it.find ("condition"); cond != it.end () && !cond->is_null ()) {
+		    condition = ConditionInfo {
+			.name = source,
+			.condition = cond->is_string () ? cond->get<std::string> () : cond->dump (),
+			.source = bindingSource,
+		    };
+		}
 	    }
 
 	    if (const auto propertyIt = properties.find (source); propertyIt != properties.end ()) {
