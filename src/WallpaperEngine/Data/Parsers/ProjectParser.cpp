@@ -17,11 +17,11 @@ ProjectUniquePtr ProjectParser::parse (const JSON& data, AssetLocatorUniquePtr c
     const auto general = data.optional ("general");
     const auto workshopId = data.optional ("workshopid");
     auto actualWorkshopId = std::to_string (--backgroundId);
-    auto type = data.require<std::string> ("type", "Project type missing");
+    const auto file = data.require<std::string> ("file", "Project's main file missing");
 
     if (workshopId.has_value ()) {
 	if (workshopId->is_number ()) {
-	    actualWorkshopId = std::to_string (workshopId->get<int> ());
+	    actualWorkshopId = std::to_string (workshopId->get<int64_t> ());
 	} else if (workshopId->is_string ()) {
 	    actualWorkshopId = workshopId->get<std::string> ();
 	} else {
@@ -29,12 +29,30 @@ ProjectUniquePtr ProjectParser::parse (const JSON& data, AssetLocatorUniquePtr c
 	}
     }
 
-    // lowercase for consistency
-    std::ranges::transform (type, type.begin (), tolower);
+    // the kind of wallpaper comes from the main file, not from "type" (which some shipped
+    // projects do not even have)
+    Project::Type type = Project::Type_Unknown;
+    switch (classify (file)) {
+	case FileKind::Scene:
+	case FileKind::Gif:
+	case FileKind::Image:
+	    type = Project::Type_Scene;
+	    break;
+	case FileKind::Web:
+	    type = Project::Type_Web;
+	    break;
+	case FileKind::Video:
+	    type = Project::Type_Video;
+	    break;
+	case FileKind::Application:
+	    sLog.exception ("Application wallpapers are Windows programs and cannot run here (", file, ")");
+	default:
+	    sLog.exception ("Unsupported wallpaper file ", file);
+    }
 
     auto result = std::make_unique<Project> (Project {
-	.title = data.require<std::string> ("title", "Project title missing"),
-	.type = parseType (type),
+	.title = data.optional<std::string> ("title", file),
+	.type = type,
 	.workshopId = actualWorkshopId,
 	.supportsAudioProcessing = general.has_value () && general.value ().optional ("supportsaudioprocessing", false),
 	.properties = parseProperties (general),
@@ -46,20 +64,41 @@ ProjectUniquePtr ProjectParser::parse (const JSON& data, AssetLocatorUniquePtr c
     return result;
 }
 
-Project::Type ProjectParser::parseType (const std::string& type) {
-    if (type == "scene") {
-	return Project::Type_Scene;
+ProjectParser::FileKind ProjectParser::classify (const std::string& file) {
+    std::string lower = file;
+    std::ranges::transform (lower, lower.begin (), [] (const unsigned char c) { return std::tolower (c); });
+
+    for (const char* prefix : { "http://", "https://", "www." }) {
+	if (lower.starts_with (prefix)) {
+	    return FileKind::Web;
+	}
     }
 
-    if (type == "video") {
-	return Project::Type_Video;
-    }
+    const auto dot = lower.rfind ('.');
+    const std::string extension = dot == std::string::npos ? "" : lower.substr (dot);
+    const auto in = [&extension] (std::initializer_list<const char*> list) {
+	return std::ranges::any_of (list, [&extension] (const char* candidate) { return extension == candidate; });
+    };
 
-    if (type == "web") {
-	return Project::Type_Web;
+    if (in ({ ".json", ".pkg" })) {
+	return FileKind::Scene;
     }
-
-    sLog.exception ("Unsupported project type ", type);
+    if (extension == ".gif") {
+	return FileKind::Gif;
+    }
+    if (in ({ ".html", ".htm" })) {
+	return FileKind::Web;
+    }
+    if (extension == ".exe") {
+	return FileKind::Application;
+    }
+    if (in ({ ".mp4", ".wmv", ".avi", ".m4v", ".mov", ".webm", ".mkv" })) {
+	return FileKind::Video;
+    }
+    if (in ({ ".png", ".bmp", ".jpeg", ".jpg", ".jfif" })) {
+	return FileKind::Image;
+    }
+    return FileKind::Unknown;
 }
 
 Properties ProjectParser::parseProperties (const std::optional<JSON>& data) {

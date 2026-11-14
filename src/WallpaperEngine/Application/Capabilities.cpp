@@ -18,17 +18,22 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    { "stored",
 	      { "resolution", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "bloom",
 		"displayhdr" } } } },
-	{ "display", { "flip", "brightness", "contrast", "saturation", "hue", "rate" } },
+	{ "display",
+	  { "flip", "brightness", "contrast", "saturation", "hue", "rate", "alignment", "alignposition", "alignx",
+	    "aligny", "alignzoom" } },
     };
     caps["gl"] = { { "requested", { "4.6", "4.5", "3.3" } }, { "stages", { "vertex", "fragment", "geometry" } } };
     caps["deterministic"] = true;
 
-    caps["wallpaperTypes"] = { "scene", "video", "web" };
+    caps["wallpaperTypes"] = { "scene", "video", "web", "image", "gif" };
+    caps["presets"] = true;
+    caps["scaling"] = { "cover", "fit", "stretch", "free", "zoom" };
     caps["scene"] = {
 	{ "projection", { "orthographic" } },
 	{ "general",
-	  { "ambientcolor", "skylightcolor", "clearcolor", "orthogonalprojection", "bloom", "bloomstrength",
-	    "bloomthreshold", "cameraparallax", "cameraparallaxamount", "cameraparallaxdelay",
+	  { "ambientcolor", "skylightcolor", "clearcolor", "clearenabled", "orthogonalprojection", "zoom", "bloom",
+	    "bloomstrength", "bloomthreshold", "camerashake", "camerashakespeed", "camerashakeamplitude",
+	    "camerashakeroughness", "cameraparallax", "cameraparallaxamount", "cameraparallaxdelay",
 	    "cameraparallaxmouseinfluence" } },
     };
     caps["objects"] = {

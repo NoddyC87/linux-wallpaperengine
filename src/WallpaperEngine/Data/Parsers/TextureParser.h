@@ -22,6 +22,15 @@ public:
 	const BinaryReader& file, const std::string& filename,
 	std::function<std::string (const std::string&)> metadataLoader
     );
+    /**
+     * Builds a texture from an ordinary image file (PNG, JPEG, BMP, TGA, GIF...) instead of a
+     * compiled .tex: Wallpaper Engine compiles such files when it loads them. An animated GIF
+     * becomes one image per frame with the GIF's own timings.
+     *
+     * @param metadata contents of the optional "<name>.tex-json" beside it (may be empty)
+     * @throws std::runtime_error when the data is not an image this build can read
+     */
+    static TextureUniquePtr fromImage (const char* data, size_t size, const std::string& metadata);
     static MipmapSharedPtr parseMipmap (const BinaryReader& file, const Texture& header);
     static FrameSharedPtr parseFrame (const BinaryReader& file);
     static FrameSharedPtr parseFrameV1 (const BinaryReader& file);

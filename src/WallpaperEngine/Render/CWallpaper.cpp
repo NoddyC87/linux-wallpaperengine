@@ -110,17 +110,22 @@ void CWallpaper::setupShaders () {
     const GLuint fragmentShaderID = glCreateShader (GL_FRAGMENT_SHADER);
 
     // give shader's source code to OpenGL to be compiled
-    sourcePointer = "#version 330\n"
-		    "precision highp float;\n"
-		    "uniform sampler2D g_Texture0;\n"
-		    "uniform mat3 g_ColorMatrix;\n"
-		    "uniform vec3 g_ColorOffset;\n"
-		    "in vec2 v_TexCoord;\n"
-		    "out vec4 out_FragColor;\n"
-		    "void main () {\n"
-		    "vec4 color = texture (g_Texture0, v_TexCoord);\n"
-		    "out_FragColor = vec4 (clamp (g_ColorMatrix * color.rgb + g_ColorOffset, 0.0, 1.0), color.a);\n"
-		    "}";
+    sourcePointer
+	= "#version 330\n"
+	  "precision highp float;\n"
+	  "uniform sampler2D g_Texture0;\n"
+	  "uniform mat3 g_ColorMatrix;\n"
+	  "uniform vec3 g_ColorOffset;\n"
+	  "uniform vec4 g_BarColor;\n"
+	  "in vec2 v_TexCoord;\n"
+	  "out vec4 out_FragColor;\n"
+	  "void main () {\n"
+	  "vec4 color = texture (g_Texture0, v_TexCoord);\n"
+	  // outside the wallpaper (fit and free modes leave bars): g_BarColor.a switches this on
+	  "if (g_BarColor.a > 0.5 && (any (lessThan (v_TexCoord, vec2 (0.0))) || any (greaterThan (v_TexCoord, "
+	  "vec2 (1.0))))) color = vec4 (g_BarColor.rgb, 1.0);\n"
+	  "out_FragColor = vec4 (clamp (g_ColorMatrix * color.rgb + g_ColorOffset, 0.0, 1.0), color.a);\n"
+	  "}";
 
     glShaderSource (fragmentShaderID, 1, &sourcePointer, nullptr);
     glCompileShader (fragmentShaderID);
@@ -184,6 +189,7 @@ void CWallpaper::setupShaders () {
     this->g_Texture0 = glGetUniformLocation (this->m_shader, "g_Texture0");
     this->g_ColorMatrix = glGetUniformLocation (this->m_shader, "g_ColorMatrix");
     this->g_ColorOffset = glGetUniformLocation (this->m_shader, "g_ColorOffset");
+    this->g_BarColor = glGetUniformLocation (this->m_shader, "g_BarColor");
     this->a_Position = glGetAttribLocation (this->m_shader, "a_Position");
     this->a_TexCoord = glGetAttribLocation (this->m_shader, "a_TexCoord");
 }
@@ -197,6 +203,17 @@ const CWallpaper::SpanInfo* CWallpaper::getSpanInfo () const {
 }
 
 void CWallpaper::updateUVs (const glm::ivec4& viewport, const bool vflip) {
+    {
+	const DisplayOptions& display = this->getContext ().getApp ().getContext ().settings.render.display;
+	this->m_state.setAlignment (
+	    {
+		.position = glm::clamp (display.alignPosition, 0.0f, 100.0f) * 0.01f,
+		.x = glm::clamp (display.alignX, 0.0f, 100.0f) * 0.01f,
+		.y = glm::clamp (display.alignY, 0.0f, 100.0f) * 0.01f,
+		.zoom = display.alignZoom * 0.01f,
+	    }
+	);
+    }
     // update UVs if something has changed, otherwise use old values
     if (this->m_state.hasChanged (viewport, vflip, this->getWidth (), this->getHeight ())) {
 	// Update wallpaper state
@@ -317,6 +334,10 @@ void CWallpaper::render (
     glUniform1i (this->g_Texture0, 0);
     glUniformMatrix3fv (this->g_ColorMatrix, 1, GL_FALSE, &colorMatrix[0][0]);
     glUniform3fv (this->g_ColorOffset, 1, &colorOffset[0]);
+    {
+	const glm::vec3 bars = this->getBarColour ();
+	glUniform4f (this->g_BarColor, bars.r, bars.g, bars.b, this->m_state.hasBars () ? 1.0f : 0.0f);
+    }
     // write the framebuffer to the screen
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texCoordBuffer);
     glDrawArrays (GL_TRIANGLES, 0, 6);

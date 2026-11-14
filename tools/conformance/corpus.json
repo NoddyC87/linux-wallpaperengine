@@ -10,6 +10,132 @@
       "note": "Solid layers: position, size, scale, rotation, alpha, visibility, a user colour"
     },
     {
+      "id": "micro-camera-zoom",
+      "source": "micro:camera-zoom",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "note": "general.zoom magnifies about the centre"
+    },
+    {
+      "id": "micro-camera-shake",
+      "source": "micro:camera-shake",
+      "frames": [
+        30
+      ],
+      "tolerance": 0.001,
+      "note": "camerashake speed, amplitude and roughness"
+    },
+    {
+      "id": "micro-camera-parallax",
+      "source": "micro:camera-parallax",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--pointer",
+        "1,0"
+      ],
+      "note": "parallax amount, depth per axis, root of a parent chain"
+    },
+    {
+      "id": "micro-clear-disabled",
+      "source": "micro:clear-disabled",
+      "frames": [
+        40
+      ],
+      "tolerance": 0.001,
+      "note": "clearenabled false: a shaking square leaves a trail"
+    },
+    {
+      "id": "micro-fit-cover",
+      "source": "micro:fit-square",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--scaling",
+        "cover"
+      ],
+      "note": "cover: fills the screen, top and bottom cut equally"
+    },
+    {
+      "id": "micro-fit-cover-low",
+      "source": "micro:fit-square",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--scaling",
+        "cover",
+        "--align-position",
+        "0"
+      ],
+      "note": "cover with alignment position 0"
+    },
+    {
+      "id": "micro-fit-fit",
+      "source": "micro:fit-square",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--scaling",
+        "fit"
+      ],
+      "note": "fit: whole scene, bars in the clear colour"
+    },
+    {
+      "id": "micro-fit-stretch",
+      "source": "micro:fit-square",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--scaling",
+        "stretch"
+      ],
+      "note": "stretch"
+    },
+    {
+      "id": "micro-fit-free",
+      "source": "micro:fit-square",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--scaling",
+        "free",
+        "--align-x",
+        "0",
+        "--align-y",
+        "100"
+      ],
+      "note": "free: one scene unit per pixel, placed by alignment x/y"
+    },
+    {
+      "id": "micro-fit-zoom",
+      "source": "micro:fit-square",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--scaling",
+        "zoom",
+        "--align-zoom",
+        "110"
+      ],
+      "note": "zoom mode at 110 percent"
+    },
+    {
       "id": "builtin-arsenal",
       "source": "builtin:arsenal",
       "kind": "scene",
@@ -27,7 +153,7 @@
         60
       ],
       "expect": "fails",
-      "note": "No type in project.json: type comes from the file extension (R1)"
+      "note": "Perspective scene (R6a)"
     },
     {
       "id": "builtin-beach",
@@ -117,7 +243,7 @@
         60
       ],
       "expect": "fails",
-      "note": "Automatic orthographic size (R1)"
+      "note": "Perspective scene (R6a)"
     },
     {
       "id": "builtin-razer-bedroom",
@@ -152,7 +278,7 @@
         60
       ],
       "expect": "fails",
-      "note": "Automatic orthographic size (R1)"
+      "note": "Perspective scene (R6a)"
     },
     {
       "id": "builtin-sheep",
@@ -181,7 +307,7 @@
         60
       ],
       "expect": "fails",
-      "note": "No type in project.json: type comes from the file extension (R1)"
+      "note": "Perspective scene (R6a)"
     }
   ]
 }

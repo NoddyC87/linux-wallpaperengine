@@ -20,6 +20,15 @@ public:
     ~Camera ();
 
     void setOrthogonalProjection (const float width, const float height);
+    /** Applies the scene's zoom and camera shake for this frame; `time` is scene time in seconds */
+    void update (float time);
+
+    /**
+     * Camera shake as Wallpaper Engine computes it: the offset of the camera, in scene units
+     * with y up, for a scene `sceneHeight` units tall (orthographic scenes only move in x and y)
+     */
+    [[nodiscard]] static glm::vec2
+    shakeOffset (float time, float speed, float amplitude, float roughness, float sceneHeight);
 
     [[nodiscard]] const glm::vec3& getCenter () const;
     [[nodiscard]] const glm::vec3& getEye () const;
@@ -39,6 +48,8 @@ private:
     float m_height;
     bool m_isOrthogonal = false;
     glm::mat4 m_projection = {};
+    /** The projection without zoom */
+    glm::mat4 m_baseProjection = {};
     glm::mat4 m_lookat = {};
     const SceneData::Camera& m_camera;
     Wallpapers::CScene& m_scene;

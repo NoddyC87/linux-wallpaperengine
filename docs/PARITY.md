@@ -62,26 +62,26 @@ confirmed when the row's phase starts.
 |---|---|---|---|
 | Scene wallpaper from a loose `scene.json` folder | done | R1 | |
 | Scene wallpaper from `scene.pkg` | done | R1 | |
-| Package version gate (reject versions above 24) | missing | R1 | Only the `PKGV` prefix is checked |
+| Package version gate (reject versions above 24) | partial | R1 | Versions above 24 load with a warning instead of being refused |
 | Video wallpaper | done | R5b | Played through mpv |
 | Web wallpaper from local `index.html` | done | R5b | Embedded Chromium |
 | Web wallpaper from a URL (`http://`, `https://`, `www.`) | partial | R5b | unchecked |
-| Image wallpaper (`.png .bmp .jpeg .jpg .jfif`) | missing | R1 | |
-| GIF wallpaper loaded through the built-in GIF scene template | missing | R1 | GIF textures inside scenes do decode |
+| Image wallpaper (`.png .bmp .jpeg .jpg .jfif`) | done | R1 | Shown through a one-layer scene; `picture.png` can also be opened directly |
+| GIF wallpaper loaded through the built-in GIF scene template | done | R1 | Uses the template shipped with Wallpaper Engine; frames are held uncompressed (1 GiB cap) |
 | Application wallpaper (`.exe`) | missing | O1 | Optional stage |
-| Wallpaper type chosen by file extension | missing | R1 | Type is taken from `project.json` |
+| Wallpaper type chosen by file extension | done | R1 |  |
 | `project.json` core keys (`file`, `title`, `type`, `general.properties`, `workshopid`) | done | R1 | |
-| `project.json` `type` compared without regard to case | partial | R1 | unchecked |
+| `project.json` `type` compared without regard to case | done | R1 | `type` is not consulted |
 | `general.supportsaudioprocessing` gate | partial | R5b | Parsed; gating unchecked |
-| Preset projects (`preset` + `dependency`) resolved by the renderer | missing | R1 | The front end applies presets today |
-| Lenient JSON for scene files (comments, trailing commas) | partial | R1 | unchecked |
+| Preset projects (`preset` + `dependency`) resolved by the renderer | partial | R1 | Property values apply; the display keys (`alignment*`, `wec_*`, `rate`) are still applied by the front end |
+| Lenient JSON for scene files (comments, trailing commas) | partial | R1 | `project.json` accepts comments; trailing commas are not accepted |
 | Strict JSON for configuration files | missing | R1 | |
-| Duplicate JSON keys: last one wins | partial | R1 | unchecked |
+| Duplicate JSON keys: last one wins | done | R1 |  |
 | Shared asset folder lookup after the project folder | done | R1 | `--assets-dir` |
 | Per-type default properties merged with stored user values | partial | A2 | Done by the front end, not the renderer |
 | Reload in place when the new wallpaper has the same type | done | F0b | Control verb `open`; the front end still restarts until A1a |
 | Close and recreate when the type differs, without restarting | partial | F0b | Works for scene and video; a web wallpaper opened after another web wallpaper is unchecked |
-| Lazy compilation of source textures and models | missing | O3 | Workshop items ship compiled assets |
+| Lazy compilation of source textures and models | partial | O3 | Textures: PNG, JPEG, BMP, TGA and GIF files are read when no `.tex` exists. Models: missing |
 | Run as screensaver | missing | A5 | |
 
 ## 2. Scene and camera
@@ -91,11 +91,11 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | `orthogonalprojection` `width` / `height` | done | R1 | |
-| `orthogonalprojection` `auto` | partial | R1 | Size is detected; exact first-image rule unchecked |
-| `orthogonalprojection` absent means perspective | missing | R6a | Perspective scenes are rejected |
-| `camera` `center` / `eye` / `up` | partial | R6a | Parsed; orthographic only |
-| `clearcolor` | done | R1 | |
-| `clearenabled` | missing | R1 | |
+| `orthogonalprojection` `auto` | done | R1 | First image layer gives the size and is centred |
+| `orthogonalprojection` absent means perspective | partial | R6a | Detected (also `null` and zero sizes) and reported; rendering is R6a |
+| `camera` `center` / `eye` / `up` | partial | R6a | Parsed. Not applied to 2D scenes: a reference capture shows the stored eye does not move them |
+| `clearcolor` | done | R1 | Read every frame, so a bound colour changes live |
+| `clearenabled` | done | R1 |  |
 | `ambientcolor` | done | R1 | Passed to shaders |
 | `skylightcolor` | done | R1 | Passed to shaders |
 | `bloom` | partial | R2b | Own three-pass approximation |
@@ -108,27 +108,27 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `bloomhdrfeather` | missing | R2b | |
 | `bloomhdrscatter` | missing | R2b | |
 | `bloomhdriterations` | missing | R2b | |
-| `zoom` | missing | R1 | |
-| `camerafade` | missing | R1 | Parsed, unused |
-| `camerashake` | missing | R1 | Parsed, unused |
-| `camerashakespeed` | missing | R1 | Parsed, unused |
-| `camerashakeamplitude` | missing | R1 | Parsed, unused |
-| `camerashakeroughness` | missing | R1 | Parsed, unused |
-| `cameraparallax` | partial | R1 | Works; exact formula not matched |
-| `cameraparallaxamount` | partial | R1 | |
-| `cameraparallaxdelay` | partial | R1 | |
-| `cameraparallaxmouseinfluence` | partial | R1 | |
+| `zoom` | done | R1 |  |
+| `camerafade` | missing | R1 | Parsed; what it changes is not known yet (needs a capture) |
+| `camerashake` | inferred | R1 | Formula implemented; direction of travel needs a capture |
+| `camerashakespeed` | inferred | R1 |  |
+| `camerashakeamplitude` | inferred | R1 |  |
+| `camerashakeroughness` | inferred | R1 |  |
+| `cameraparallax` | done | R1 |  |
+| `cameraparallaxamount` | done | R1 |  |
+| `cameraparallaxdelay` | done | R1 |  |
+| `cameraparallaxmouseinfluence` | done | R1 |  |
 | `customsortorder` | missing | R1 | |
-| `refreshdelay` | missing | R1 | |
-| `precache` | missing | R1 | |
-| `spritesheetrefreshsync` | missing | R1 | |
+| `refreshdelay` | partial | R1 | Parsed, not honoured |
+| `precache` | partial | R1 | Parsed, not honoured |
+| `spritesheetrefreshsync` | partial | R1 | Parsed, not honoured |
 | `version` | missing | R1 | Stored only on Windows |
 | `norecompile` | missing | O3 | Asset recompile switch |
-| `gravitydirection` | missing | R1 | Parse in R1, used by particles in R4 |
-| `gravitystrength` | missing | R1 | As above |
-| `windenabled` | missing | R1 | As above |
-| `winddirection` | missing | R1 | As above |
-| `windstrength` | missing | R1 | As above |
+| `gravitydirection` | partial | R1 | Parsed; used by particles in R4 |
+| `gravitystrength` | partial | R1 | Parsed; used by particles in R4 |
+| `windenabled` | partial | R1 | Parsed; used by particles in R4 |
+| `winddirection` | partial | R1 | Parsed; used by particles in R4 |
+| `windstrength` | partial | R1 | Parsed; used by particles in R4 |
 | `fov` | missing | R6a | Parsed, unused |
 | `perspectiveoverridefov` | missing | R6a | |
 | `nearz` | partial | R6a | Parsed; orthographic range is our own |
@@ -147,16 +147,16 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `fogheightstartdensity` | missing | R6a | |
 | `fogheightenddensity` | missing | R6a | |
 | `lightconfig` | missing | R6b | |
-| Orthographic near/far fixed at plus and minus 2000 | missing | R1 | unchecked |
-| Fit mode: cover | partial | R1 | `--scaling fill` |
-| Fit mode: fit | partial | R1 | `--scaling fit` |
-| Fit mode: stretch | partial | R1 | `--scaling stretch` |
-| Fit mode: free (1:1) | missing | R1 | |
-| Fit mode: zoom | missing | R1 | |
-| Alignment position (`alignmentx`, `alignmenty`, `alignmentz`) | missing | R1 | |
+| Orthographic near/far fixed at plus and minus 2000 | done | R1 |  |
+| Fit mode: cover | done | R1 | `--scaling cover`, control `display alignment` |
+| Fit mode: fit | partial | R1 | Bars take the clear colour; layers that reach outside the scene are not drawn in the bars |
+| Fit mode: stretch | done | R1 |  |
+| Fit mode: free (1:1) | partial | R1 | As fit: nothing is drawn outside the scene |
+| Fit mode: zoom | inferred | R1 | Magnification curve from the decoded formula; needs a capture |
+| Alignment position (`alignmentx`, `alignmenty`, `alignmentz`) | inferred | R1 | `--align-position/x/y/zoom`, control `display align*`; which end 0 and 100 mean needs a capture |
 | Horizontal flip | done | R1 | `--flip` and control `display flip` |
 | Visible-area margins feeding layer anchors | missing | R1 | |
-| Parallax limited to root layers, orthographic only | missing | R1 | unchecked |
+| Parallax limited to root layers, orthographic only | done | R1 | A parent chain moves with its root |
 | Draw order follows the layer list | done | R1 | |
 | Layer cap of 2048 | missing | R1 | |
 | Frame time clamp (0.0001 to 0.25 s) and `g_Time` wrap | missing | R2a | |
@@ -1533,8 +1533,8 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
-| 1. Wallpaper types and loading | 9 | 7 | 7 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 51 | 14 | 8 | 0 | 0 | 0 | 73 |
+| 1. Wallpaper types and loading | 3 | 8 | 12 | 0 | 0 | 0 | 23 |
+| 2. Scene and camera | 31 | 17 | 19 | 0 | 6 | 0 | 73 |
 | 3. Layers | 19 | 23 | 20 | 0 | 0 | 1 | 63 |
 | 4. Animation and bindings | 10 | 5 | 9 | 0 | 0 | 0 | 24 |
 | 5. Shaders and uniforms | 29 | 13 | 17 | 0 | 0 | 0 | 59 |
@@ -1562,4 +1562,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **694** | **234** | **235** | **0** | **5** | **37** | **1205** |
+| **Total** | **668** | **238** | **251** | **0** | **11** | **37** | **1205** |

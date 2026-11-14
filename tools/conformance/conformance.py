@@ -13,7 +13,8 @@ Three kinds of comparison:
 
 Goldens and references of other people's wallpapers are kept outside the repository (the store,
 by default ~/.local/share/linux-wallpaperengine-conformance). Only the micro-scenes in
-tools/conformance/micro, made for this project, keep their goldens next to them.
+tools/conformance/micro, made for this project, keep their goldens in the repository
+(tools/conformance/goldens).
 
 Needs Python 3.10+ and ImageMagick 7 (`magick`). No Python packages.
 
@@ -57,6 +58,8 @@ class Entry:
     # shared between machines, so they allow for driver differences in edge pixels.
     tolerance: float = 0.0
     note: str = ""
+    # extra renderer arguments (for example a fixed pointer position)
+    args: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -111,7 +114,7 @@ def load_corpus(store: Path) -> list[Entry]:
 
 def golden_dir(entry: Entry, store: Path) -> Path:
     if entry.source.startswith("micro:"):
-        return HERE / "micro" / entry.source.split(":", 1)[1] / "golden"
+        return HERE / "goldens" / entry.id
     return store / "goldens" / entry.id
 
 
@@ -164,6 +167,7 @@ def render(binary: Path, entry: Entry, directory: Path, frame: int, out: Path, t
     ]
     for name, value in entry.properties.items():
         command += ["--set-property", f"{name}={value}"]
+    command += entry.args
     command.append(str(directory))
     # a fixed zone and locale: scripts format dates, and the output must not depend on the machine
     env = dict(os.environ, TZ="UTC", LC_ALL="C.UTF-8")

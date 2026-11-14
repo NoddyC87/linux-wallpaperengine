@@ -15,8 +15,14 @@ using namespace WallpaperEngine::Data::Utils;
 PackageUniquePtr PackageParser::parse (ReadStreamSharedPtr stream) {
     auto reader = std::make_unique<BinaryReader> (std::move (stream));
 
-    if (const std::string header = reader->nextSizedString (); header.starts_with ("PKGV") == false) {
+    const std::string header = reader->nextSizedString ();
+    if (header.starts_with ("PKGV") == false) {
 	sLog.exception ("Expected header to start with PKGV, got ", header);
+    }
+    // Wallpaper Engine 2.8 refuses packages newer than version 24. The layout has not changed
+    // between versions so far, so a newer one is still tried, with a warning.
+    if (const int version = std::atoi (header.c_str () + 4); version > 24) {
+	sLog.error ("Package version ", version, " is newer than the newest known (24); it may not load correctly");
     }
 
     auto result = std::make_unique<Package> (Package {

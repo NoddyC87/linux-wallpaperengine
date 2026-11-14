@@ -406,7 +406,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    "Scaling mode to use when rendering the background, this applies to the previous --window, --screen-root, "
 	    "or --screen-span output, or the default background if no other background is specified"
 	)
-	.choices ("stretch", "fit", "fill", "default")
+	.choices ("stretch", "fit", "fill", "cover", "free", "zoom", "default")
 	.action ([this, &lastScreen] (const std::string& value) -> void {
 	    WallpaperEngine::Render::WallpaperState::TextureUVsScaling mode;
 
@@ -414,8 +414,12 @@ void ApplicationContext::loadSettingsFromArgv () {
 		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::StretchUVs;
 	    } else if (value == "fit") {
 		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::ZoomFitUVs;
-	    } else if (value == "fill") {
+	    } else if (value == "fill" || value == "cover") {
 		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::ZoomFillUVs;
+	    } else if (value == "free") {
+		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::FreeUVs;
+	    } else if (value == "zoom") {
+		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::LensUVs;
 	    } else if (value == "default") {
 		mode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::DefaultUVs;
 	    } else {
@@ -617,6 +621,14 @@ void ApplicationContext::loadSettingsFromArgv () {
 	     { "--saturation", &WallpaperEngine::Render::DisplayOptions::saturation,
 	       "Saturation, 0-100 (50 = unchanged)" },
 	     { "--hue", &WallpaperEngine::Render::DisplayOptions::hue, "Hue shift, 0-100 (50 = unchanged)" },
+	     { "--align-position", &WallpaperEngine::Render::DisplayOptions::alignPosition,
+	       "Which part cover and fit keep, 0-100 (50 = centred)" },
+	     { "--align-x", &WallpaperEngine::Render::DisplayOptions::alignX,
+	       "Horizontal position for the free and zoom scaling modes, 0-100" },
+	     { "--align-y", &WallpaperEngine::Render::DisplayOptions::alignY,
+	       "Vertical position for the free and zoom scaling modes, 0-100" },
+	     { "--align-zoom", &WallpaperEngine::Render::DisplayOptions::alignZoom,
+	       "Magnification of the zoom scaling mode in percent (100 = none)" },
 	     { "--playback-rate", &WallpaperEngine::Render::DisplayOptions::rate,
 	       "Playback rate in percent (100 = normal)" },
 	 }) {
@@ -658,6 +670,17 @@ void ApplicationContext::loadSettingsFromArgv () {
     debuggingGroup.add_argument ("--time-step")
 	.help ("Scene seconds per frame with --deterministic (default 1/30)")
 	.action ([] (const std::string& value) -> void { Determinism::get ().step = std::stof (value); });
+
+    debuggingGroup.add_argument ("--pointer")
+	.help ("Fixed pointer position \"x,y\", each 0-1 across the screen from the top left (for test renders)")
+	.action ([] (const std::string& value) -> void {
+	    const auto comma = value.find (',');
+	    if (comma == std::string::npos) {
+		sLog.exception ("--pointer expects x,y");
+	    }
+	    Determinism::get ().pointerX = std::stod (value.substr (0, comma));
+	    Determinism::get ().pointerY = std::stod (value.substr (comma + 1));
+	});
 
     debuggingGroup.add_argument ("--seed")
 	.help ("Random seed with --deterministic (default 1)")

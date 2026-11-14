@@ -19,8 +19,11 @@ class ProjectParser {
 public:
     static ProjectUniquePtr parse (const JSON& data, AssetLocatorUniquePtr container);
 
+    /** What kind of wallpaper a main file is, decided by its extension as Wallpaper Engine does */
+    enum class FileKind { Unknown, Scene, Gif, Web, Video, Image, Application };
+    [[nodiscard]] static FileKind classify (const std::string& file);
+
 private:
-    static Project::Type parseType (const std::string& type);
     static Properties parseProperties (const std::optional<JSON>& data);
 };
 } // namespace WallpaperEngine::Data::Parsers

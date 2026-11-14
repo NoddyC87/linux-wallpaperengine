@@ -1115,16 +1115,10 @@ void CImage::updateScreenSpacePosition () {
     glm::mat4 mvp
 	= this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt () * rotModel;
 
-    // Apply parallax displacement if enabled
-    if (this->getScene ().getScene ().camera.parallax.enabled
-	&& !this->getScene ().getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
-	const double parallaxAmount = this->getScene ().getScene ().camera.parallax.amount->value->getFloat ();
-	const glm::vec2 depth = this->getImage ().parallaxDepth->value->getVec2 ();
-	const glm::vec2* displacement = this->getScene ().getParallaxDisplacement ();
-	const float referenceSize = static_cast<float> (this->getScene ().getWidth ());
-	float x = (depth.x + parallaxAmount) * displacement->x * referenceSize;
-	float y = (depth.y + parallaxAmount) * displacement->y * referenceSize;
-	mvp = glm::translate (mvp, { x, y, 0.0f });
+    // camera parallax: a shift in scene units (y up); this space has y down
+    if (const glm::vec2 parallax = this->getScene ().getParallaxOffset (this->getImage ());
+	parallax.x != 0.0f || parallax.y != 0.0f) {
+	mvp = glm::translate (mvp, { parallax.x, -parallax.y, 0.0f });
     }
 
     this->m_modelViewProjectionScreen = mvp;

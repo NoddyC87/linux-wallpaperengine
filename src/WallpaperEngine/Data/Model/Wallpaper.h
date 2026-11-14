@@ -42,6 +42,8 @@ struct SceneData {
 	UserSettingUniquePtr ambient;
 	UserSettingUniquePtr skylight;
 	UserSettingUniquePtr clear;
+	/** When false the frame is not cleared, so layers leave trails */
+	UserSettingUniquePtr clearEnabled;
     } colors;
     /**
      * Camera configuration
@@ -83,6 +85,9 @@ struct SceneData {
 	    UserSettingUniquePtr speed;
 	} shake;
 
+	/** Magnification about the centre of the scene (orthographic scenes) */
+	UserSettingUniquePtr zoom;
+
 	/**
 	 * Position configuration
 	 */
@@ -104,6 +109,23 @@ struct SceneData {
 	    UserSettingUniquePtr fov;
 	} projection;
     } camera;
+
+    /** Forces particle systems read; parsed here, used by the particle phase */
+    struct {
+	UserSettingUniquePtr gravityDirection;
+	UserSettingUniquePtr gravityStrength;
+	UserSettingUniquePtr windEnabled;
+	UserSettingUniquePtr windDirection;
+	UserSettingUniquePtr windStrength;
+    } environment;
+
+    /** HDR bloom chain requested (not rendered yet) */
+    bool hdr = false;
+    /** Seconds between redraws (not honoured yet) */
+    float refreshDelay = 0.0f;
+    bool spritesheetRefreshSync = false;
+    /** Materials to load before the first frame */
+    std::vector<std::string> precache;
 
     ObjectList objects;
 };

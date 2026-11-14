@@ -13,6 +13,8 @@
 
 #include <ranges>
 
+#include "WallpaperEngine/Application/Determinism.h"
+
 extern float g_Time;
 extern float g_TimeLast;
 
@@ -21,6 +23,34 @@ using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Data::Model;
 using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Render::Wallpapers;
+
+namespace {
+/** The size an image layer will have: its own "size", else its model's, else its first texture's */
+glm::vec2 imageLayerSize (const Image& image, RenderContext& context) {
+    if (image.size.x > 0.0f && image.size.y > 0.0f) {
+	return image.size;
+    }
+    const auto& model = *image.model;
+    if (model.width.has_value () && model.height.has_value () && model.width.value () > 0
+	&& model.height.value () > 0) {
+	return { model.width.value (), model.height.value () };
+    }
+    for (const auto& pass : model.material->passes) {
+	for (const auto& texture : pass->textures | std::views::values) {
+	    if (texture.empty ()) {
+		continue;
+	    }
+	    try {
+		const auto provider = context.resolveTexture (texture);
+		return { provider->getRealWidth (), provider->getRealHeight () };
+	    } catch (const std::exception&) {
+		return { 0.0f, 0.0f };
+	    }
+	}
+    }
+    return { 0.0f, 0.0f };
+}
+} // namespace
 
 CScene::CScene (
     const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext,
@@ -37,38 +67,33 @@ CScene::CScene (
     float width = scene->camera.projection.width;
     float height = scene->camera.projection.height;
 
-    // detect size if the orthogonal project is auto
+    // "auto": the scene takes the size of its first image layer, and that layer is moved to the
+    // centre of the scene
     if (scene->camera.projection.isAuto) {
-	glm::vec2 maxExtent = { 0.0f, 0.0f };
-
+	width = 0.0f;
+	height = 0.0f;
 	for (const auto& object : scene->objects) {
 	    if (!object->is<Image> ()) {
 		continue;
 	    }
-
-	    const auto* image = object->as<Image> ();
-	    if (!image->origin || !image->origin->value) {
-		continue;
+	    const glm::vec2 size = imageLayerSize (*object->as<Image> (), context);
+	    if (size.x > 0.0f && size.y > 0.0f) {
+		width = size.x;
+		height = size.y;
+		object->origin->value->update (
+		    glm::vec3 (width / 2.0f, height / 2.0f, 0.0f), DynamicValue::UpdateSource::User
+		);
 	    }
-
-	    const glm::vec3 origin = image->origin->value->getVec3 ();
-	    const glm::vec2 halfSize = image->size / 2.0f;
-
-	    maxExtent.x = glm::max (maxExtent.x, glm::abs (origin.x) + halfSize.x);
-	    maxExtent.y = glm::max (maxExtent.y, glm::abs (origin.y) + halfSize.y);
+	    break;
 	}
-
-	if (maxExtent.x > 0.0f && maxExtent.y > 0.0f) {
-	    width = maxExtent.x * 2.0f;
-	    height = maxExtent.y * 2.0f;
-	} else {
+	if (width <= 0.0f || height <= 0.0f) {
 	    width = this->getContext ().getOutput ().getFullWidth ();
 	    height = this->getContext ().getOutput ().getFullHeight ();
 	    sLog.debug ("Auto projection: falling back to screen resolution ", width, "x", height);
 	}
     }
 
-    this->m_parallaxDisplacement = { 0, 0 };
+    this->m_parallaxPosition = { width / 2.0f, height / 2.0f };
 
     // TODO: CONVERSION
     this->m_camera->setOrthogonalProjection (width, height);
@@ -84,11 +109,6 @@ CScene::CScene (
 	{ sceneWidth, sceneHeight }
     );
     this->alias ("_alias_lightCookie", "_rt_shadowAtlas");
-
-    // set clear color
-    const glm::vec3 clearColor = scene->colors.clear->value->getVec3 ();
-
-    glClearColor (clearColor.r, clearColor.g, clearColor.b, 1.0f);
 
     // create all objects based off their dependencies
     for (const auto& object : scene->objects) {
@@ -306,18 +326,20 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // ensure the virtual mouse position is up to date
     this->updateMouse (viewport);
 
+    // zoom and camera shake
+    this->m_camera->update (g_Time);
+
     // update the parallax position if required
     if (this->getScene ().camera.parallax.enabled->value->getBool ()
 	&& !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
-	const float influence = this->getScene ().camera.parallax.mouseInfluence->value->getFloat ();
-	const float amount = this->getScene ().camera.parallax.amount->value->getFloat ();
-	const float delay = glm::clamp (
-	    this->getScene ().camera.parallax.delay->value->getFloat () * (g_Time - g_TimeLast), 0.0f, 1.0f
+	const glm::vec2 sceneSize = { this->m_camera->getWidth (), this->m_camera->getHeight () };
+	this->m_parallaxPosition = stepParallaxPosition (
+	    this->m_parallaxPosition, this->m_pointerScene, sceneSize,
+	    this->getScene ().camera.parallax.mouseInfluence->value->getFloat (),
+	    this->getScene ().camera.parallax.delay->value->getFloat (),
+	    glm::clamp (g_Time - g_TimeLast, 0.0001f, 0.25f)
 	);
-
-	const glm::vec2 centeredMouse = this->m_mousePosition - glm::vec2 (0.5f, 0.5f);
-	this->m_parallaxDisplacement
-	    = glm::mix (this->m_parallaxDisplacement, (centeredMouse * amount) * influence, delay);
+	this->m_parallaxPositionNormalized = glm::clamp (this->m_parallaxPosition / sceneSize, 0.0f, 1.0f);
     }
 
     // run a tick in the javascript logic
@@ -351,7 +373,15 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // ensure we render over the whole framebuffer
     glViewport (0, 0, this->m_sceneFBO->getRealWidth (), this->m_sceneFBO->getRealHeight ());
 
-    glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    // the clear colour can be bound to a user property, so it is read every frame; with
+    // "clearenabled" off the previous frame stays and layers leave trails
+    if (this->getScene ().colors.clearEnabled->value->getBool ()) {
+	const glm::vec3 clearColor = this->getScene ().colors.clear->value->getVec3 ();
+	glClearColor (clearColor.r, clearColor.g, clearColor.b, 1.0f);
+	glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    } else {
+	glClear (GL_DEPTH_BUFFER_BIT);
+    }
 
     for (const auto& cur : this->m_objectsByRenderOrder) {
 	const auto& debug = this->getContext ().getApp ().getContext ().settings.render.debug;
@@ -368,7 +398,10 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
 void CScene::updateMouse (const glm::ivec4& viewport) {
     // update virtual mouse position first
-    const glm::dvec2 position = this->getContext ().getInputContext ().getMouseInput ().position ();
+    glm::dvec2 position = this->getContext ().getInputContext ().getMouseInput ().position ();
+    if (const auto& determinism = WallpaperEngine::Application::Determinism::get (); determinism.pointerX >= 0.0) {
+	position = { viewport.x + determinism.pointerX * viewport.z, viewport.y + determinism.pointerY * viewport.w };
+    }
 
     // rollover the position to the last
     this->m_mousePositionLast = this->m_mousePosition;
@@ -392,10 +425,18 @@ void CScene::updateMouse (const glm::ivec4& viewport) {
     double mouseY = 1.0 - normalizedMouseY;
 
     this->m_mousePosition.x = this->m_mousePositionNormalized.x;
+    {
+	// the visible part of the scene runs from the lower to the higher v, bottom to top
+	const float low = std::min (uvs.vstart, uvs.vend);
+	const float high = std::max (uvs.vstart, uvs.vend);
+	this->m_pointerScene = { this->m_mousePositionNormalized.x, low + static_cast<float> (mouseY) * (high - low) };
+    }
     this->m_mousePosition.y = uvs.vstart + mouseY * (uvs.vend - uvs.vstart);
 }
 
 const Scene& CScene::getScene () const { return *this->getWallpaperData ().as<Scene> (); }
+
+glm::vec3 CScene::getBarColour () const { return this->getScene ().colors.clear->value->getVec3 (); }
 
 int CScene::getWidth () const { return this->m_camera->getWidth (); }
 
@@ -421,7 +462,52 @@ const glm::vec2* CScene::getMousePositionLast () const { return &this->m_mousePo
 
 const glm::vec2* CScene::getMousePositionNormalized () const { return &this->m_mousePositionNormalized; }
 
-const glm::vec2* CScene::getParallaxDisplacement () const { return &this->m_parallaxDisplacement; }
+const glm::vec2* CScene::getParallaxPosition () const { return &this->m_parallaxPositionNormalized; }
+
+glm::vec2 CScene::stepParallaxPosition (
+    const glm::vec2 previous, const glm::vec2 pointer, const glm::vec2 sceneSize, const float mouseInfluence,
+    const float delay, const float dt
+) {
+    const glm::vec2 clamped = glm::clamp (pointer, 0.0f, 1.0f);
+    // with no mouse influence the target is the centre of the scene
+    const glm::vec2 target = sceneSize * 0.5f * (1.0f - mouseInfluence) + sceneSize * clamped * mouseInfluence;
+    if (delay <= 0.0f) {
+	return target;
+    }
+    // "delay" is not a time: it sets how much of the remaining distance is covered per second
+    const float step = std::min (1.0f, (1.0f - delay / 3.0f) * 10.0f * dt);
+    return previous + (target - previous) * step;
+}
+
+glm::vec2 CScene::getParallaxOffset (const Object& object) const {
+    if (!this->getScene ().camera.parallax.enabled->value->getBool ()
+	|| this->getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
+	return { 0.0f, 0.0f };
+    }
+
+    // the whole chain moves with its root
+    const Object* root = &object;
+    for (int depth = 0; depth < 32 && root->parent.has_value (); depth++) {
+	const auto* parent = this->getObject (root->parent.value ());
+	if (parent == nullptr) {
+	    break;
+	}
+	root = &parent->getObject ();
+    }
+
+    glm::vec2 parallaxDepth = { 1.0f, 1.0f };
+    if (root->is<Image> ()) {
+	parallaxDepth = root->as<Image> ()->parallaxDepth->value->getVec2 ();
+    } else if (root->is<Particle> ()) {
+	parallaxDepth = root->as<Particle> ()->parallaxDepth->value->getVec2 ();
+    } else if (root->is<Text> ()) {
+	parallaxDepth = root->as<Text> ()->parallaxDepth->value->getVec2 ();
+    }
+
+    const glm::vec3 origin = root->origin->value->getVec3 ();
+    const float amount = this->getScene ().camera.parallax.amount->value->getFloat ();
+    return (glm::vec2 (origin) - this->m_parallaxPosition) * amount * parallaxDepth;
+}
 
 const std::vector<CObject*>& CScene::getObjectsByRenderOrder () const { return this->m_objectsByRenderOrder; }
 

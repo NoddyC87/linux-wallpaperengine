@@ -2,6 +2,7 @@
 #include "TextureProvider.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include <algorithm>
+#include <cmath>
 
 using namespace WallpaperEngine::Render;
 
@@ -13,7 +14,94 @@ bool WallpaperState::hasChanged (
 ) const {
     return this->m_viewport.width != viewport.z || this->m_viewport.height != viewport.w
 	|| this->m_projection.width != projectionWidth || this->m_projection.height != projectionHeight
-	|| this->m_vflip != vflip;
+	|| this->m_vflip != vflip || !(this->m_alignment == this->m_pendingAlignment)
+	|| this->m_computedMode != this->m_textureUVsMode;
+}
+
+WallpaperState::Trims WallpaperState::fitTrims (
+    const TextureUVsScaling mode, const float W, const float H, const float VW, const float VH,
+    const Alignment& alignment
+) {
+    Trims trims;
+    const float q = alignment.position;
+
+    switch (mode) {
+	case TextureUVsScaling::ZoomFitUVs:
+	    // the whole scene is visible; bars (negative trims) fill the rest of the screen
+	    if (VW / VH > W / H) {
+		const float d = 0.5f * (W - H * VW / VH);
+		trims.left = 2.0f * q * d;
+		trims.right = 2.0f * (1.0f - q) * d;
+	    } else {
+		const float d = 0.5f * (H - W * VH / VW);
+		trims.bottom = 2.0f * (1.0f - q) * d;
+		trims.top = 2.0f * q * d;
+	    }
+	    break;
+	case TextureUVsScaling::StretchUVs:
+	    break;
+	case TextureUVsScaling::FreeUVs:
+	    // a window of exactly the viewport's size in scene units
+	    trims.left = alignment.x * (W - VW);
+	    trims.right = (1.0f - alignment.x) * (W - VW);
+	    trims.top = alignment.y * (H - VH);
+	    trims.bottom = (1.0f - alignment.y) * (H - VH);
+	    break;
+	case TextureUVsScaling::LensUVs:
+	    {
+		const float left = W - alignment.x * (VW + W);
+		const float right = W - (1.0f - alignment.x) * (VW + W);
+		const float top = H - alignment.y * (VH + H);
+		const float bottom = H - (1.0f - alignment.y) * (VH + H);
+		const float k = std::max (-0.99f, std::pow (2.0f - alignment.zoom, 4.0f) - 1.0f);
+		const float dx = W - right - left;
+		const float dy = H - top - bottom;
+		trims.right = right - dx * k * (1.0f - alignment.x);
+		trims.left = left - dx * k * alignment.x;
+		trims.top = top - dy * k * alignment.y;
+		trims.bottom = bottom - dy * k * (1.0f - alignment.y);
+		break;
+	    }
+	default:
+	    // cover: the screen is filled and the overflow is cut
+	    if (W / H > VW / VH) {
+		const float d = 0.5f * (W - H * VW / VH);
+		trims.left = 2.0f * (1.0f - q) * d;
+		trims.right = 2.0f * q * d;
+	    } else {
+		const float d = 0.5f * (H - W * VH / VW);
+		trims.bottom = 2.0f * (1.0f - q) * d;
+		trims.top = 2.0f * q * d;
+	    }
+	    break;
+    }
+    return trims;
+}
+
+void WallpaperState::applyFit () {
+    const float W = static_cast<float> (this->getProjectionWidth ());
+    const float H = static_cast<float> (this->getProjectionHeight ());
+    if (W <= 0.0f || H <= 0.0f || this->getViewportWidth () <= 0 || this->getViewportHeight () <= 0) {
+	this->resetUVs ();
+	return;
+    }
+    const Trims trims = fitTrims (
+	this->m_textureUVsMode, W, H, static_cast<float> (this->getViewportWidth ()),
+	static_cast<float> (this->getViewportHeight ()), this->m_alignment
+    );
+    const float bottom = trims.bottom / H;
+    const float top = (H - trims.top) / H;
+
+    this->m_UVs.ustart = trims.left / W;
+    this->m_UVs.uend = (W - trims.right) / W;
+    // vstart is the top row of the screen; a flipped output stores the scene top-down
+    if (this->m_vflip) {
+	this->m_UVs.vstart = 1.0f - top;
+	this->m_UVs.vend = 1.0f - bottom;
+    } else {
+	this->m_UVs.vstart = top;
+	this->m_UVs.vend = bottom;
+    }
 }
 
 // Reset UVs to 0/1 values
@@ -62,52 +150,6 @@ void WallpaperState::updateVs (const int& projectionWidth, const int& projection
     } else {
 	this->m_UVs.vstart = up / newHeight;
 	this->m_UVs.vend = down / newHeight;
-    }
-}
-
-template <> void WallpaperState::updateTextureUVs<WallpaperState::TextureUVsScaling::StretchUVs> () {
-    this->resetUVs ();
-}
-
-template <> void WallpaperState::updateTextureUVs<WallpaperState::TextureUVsScaling::ZoomFillUVs> () {
-    this->resetUVs ();
-
-    const int viewportWidth = this->getViewportWidth ();
-    const int viewportHeight = this->getViewportHeight ();
-    int projectionWidth = this->getProjectionWidth ();
-    int projectionHeight = this->getProjectionHeight ();
-
-    const float m1 = static_cast<float> (viewportWidth) / projectionWidth;
-    const float m2 = static_cast<float> (viewportHeight) / projectionHeight;
-    const float m = std::max (m1, m2);
-    projectionWidth *= m;
-    projectionHeight *= m;
-
-    if (projectionWidth != viewportWidth) {
-	this->updateUs (projectionWidth, projectionHeight);
-    } else if (projectionHeight != viewportHeight) {
-	this->updateVs (projectionWidth, projectionHeight);
-    }
-}
-
-template <> void WallpaperState::updateTextureUVs<WallpaperState::TextureUVsScaling::ZoomFitUVs> () {
-    this->resetUVs ();
-
-    const int viewportWidth = this->getViewportWidth ();
-    const int viewportHeight = this->getViewportHeight ();
-    int projectionWidth = this->getProjectionWidth ();
-    int projectionHeight = this->getProjectionHeight ();
-
-    const float m1 = static_cast<float> (viewportWidth) / projectionWidth;
-    const float m2 = static_cast<float> (viewportHeight) / projectionHeight;
-    const float m = std::min (m1, m2);
-    projectionWidth *= m;
-    projectionHeight *= m;
-
-    if (projectionWidth != viewportWidth) {
-	this->updateUs (projectionWidth, projectionHeight);
-    } else if (projectionHeight != viewportHeight) {
-	this->updateVs (projectionWidth, projectionHeight);
     }
 }
 
@@ -162,25 +204,13 @@ void WallpaperState::updateState (
     this->m_projection.width = projectionWidth;
     this->m_projection.height = projectionHeight;
 
+    this->m_alignment = this->m_pendingAlignment;
+    this->m_computedMode = this->m_textureUVsMode;
+
     // Set texture UVs according to choosen scaling mode for this wallpaper
-    switch (this->getTextureUVsScaling ()) {
-	case WallpaperState::TextureUVsScaling::StretchUVs:
-	    this->updateTextureUVs<WallpaperState::TextureUVsScaling::StretchUVs> ();
-	    break;
-	case WallpaperState::TextureUVsScaling::ZoomFillUVs:
-	    this->updateTextureUVs<WallpaperState::TextureUVsScaling::ZoomFillUVs> ();
-	    break;
-	case WallpaperState::TextureUVsScaling::ZoomFitUVs:
-	    this->updateTextureUVs<WallpaperState::TextureUVsScaling::ZoomFitUVs> ();
-	    break;
-	case WallpaperState::TextureUVsScaling::DefaultUVs:
-	    this->updateTextureUVs<WallpaperState::TextureUVsScaling::DefaultUVs> ();
-	    break;
-	default:
-	    sLog.exception (
-		"Switch case for specified scaling mode doesn't exist. Add your realisation in switch statement.\
-                This message is for developers, if you are just user it's a bug."
-	    );
-	    break;
+    if (this->m_textureUVsMode == TextureUVsScaling::DefaultUVs) {
+	this->updateTextureUVs<WallpaperState::TextureUVsScaling::DefaultUVs> ();
+    } else {
+	this->applyFit ();
     }
 }

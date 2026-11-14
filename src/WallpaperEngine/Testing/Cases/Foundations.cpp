@@ -5,7 +5,14 @@
 #include "WallpaperEngine/Application/Capabilities.h"
 #include "WallpaperEngine/Application/Determinism.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
+#include "WallpaperEngine/Data/Parsers/ProjectParser.h"
+#include "WallpaperEngine/Data/Parsers/TextureParser.h"
+#include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
+#include "WallpaperEngine/Render/WallpaperState.h"
+#include "WallpaperEngine/Render/Wallpapers/CScene.h"
+
+#include <catch2/catch_approx.hpp>
 
 extern float g_Time;
 
@@ -105,4 +112,125 @@ TEST_CASE ("Shader translation accepts an optional geometry stage") {
     const auto [v, f] = GLSLContext::get ().toGlsl (vertex, fragment);
     REQUIRE (v == without.vertex);
     REQUIRE (f == without.fragment);
+}
+
+using Catch::Approx;
+using WallpaperEngine::Data::Parsers::ProjectParser;
+using WallpaperEngine::Render::WallpaperState;
+using Scaling = WallpaperEngine::Render::WallpaperState::TextureUVsScaling;
+
+TEST_CASE ("Wallpaper kind comes from the main file's extension") {
+    using Kind = ProjectParser::FileKind;
+    REQUIRE (ProjectParser::classify ("scene.json") == Kind::Scene);
+    REQUIRE (ProjectParser::classify ("Scene.PKG") == Kind::Scene);
+    REQUIRE (ProjectParser::classify ("cat.gif") == Kind::Gif);
+    REQUIRE (ProjectParser::classify ("index.html") == Kind::Web);
+    REQUIRE (ProjectParser::classify ("https://example.org/page") == Kind::Web);
+    REQUIRE (ProjectParser::classify ("clip.MP4") == Kind::Video);
+    REQUIRE (ProjectParser::classify ("clip.webm") == Kind::Video);
+    REQUIRE (ProjectParser::classify ("photo.jfif") == Kind::Image);
+    REQUIRE (ProjectParser::classify ("sheep.exe") == Kind::Application);
+    REQUIRE (ProjectParser::classify ("notes.txt") == Kind::Unknown);
+}
+
+TEST_CASE ("Cover cuts the overflow and fit adds bars, split by the alignment position") {
+    // a square scene on a 16:9 screen
+    auto trims = WallpaperState::fitTrims (Scaling::ZoomFillUVs, 1000, 1000, 1920, 1080, {});
+    REQUIRE (trims.left == 0.0f);
+    REQUIRE (trims.right == 0.0f);
+    REQUIRE (trims.top == Approx (218.75f));
+    REQUIRE (trims.bottom == Approx (218.75f));
+
+    trims = WallpaperState::fitTrims (Scaling::ZoomFillUVs, 1000, 1000, 1920, 1080, { .position = 0.0f });
+    REQUIRE (trims.top == 0.0f);
+    REQUIRE (trims.bottom == Approx (437.5f));
+
+    trims = WallpaperState::fitTrims (Scaling::ZoomFitUVs, 1000, 1000, 1920, 1080, {});
+    REQUIRE (trims.left == Approx (-388.889f));
+    REQUIRE (trims.right == Approx (-388.889f));
+    REQUIRE (trims.top == 0.0f);
+
+    trims = WallpaperState::fitTrims (Scaling::StretchUVs, 1000, 1000, 1920, 1080, {});
+    REQUIRE (trims.left + trims.right + trims.top + trims.bottom == 0.0f);
+
+    // a wide scene on the same screen: cover cuts the sides instead
+    trims = WallpaperState::fitTrims (Scaling::ZoomFillUVs, 3840, 1080, 1920, 1080, {});
+    REQUIRE (trims.left == Approx (960.0f));
+    REQUIRE (trims.right == Approx (960.0f));
+    REQUIRE (trims.top == 0.0f);
+}
+
+TEST_CASE ("Free shows one scene unit per pixel and zoom magnifies about the alignment point") {
+    auto trims = WallpaperState::fitTrims (Scaling::FreeUVs, 3840, 2160, 1920, 1080, {});
+    REQUIRE (3840 - trims.left - trims.right == Approx (1920.0f));
+    REQUIRE (2160 - trims.top - trims.bottom == Approx (1080.0f));
+    REQUIRE (trims.left == Approx (trims.right));
+
+    trims = WallpaperState::fitTrims (Scaling::FreeUVs, 3840, 2160, 1920, 1080, { .x = 0.0f, .y = 1.0f });
+    REQUIRE (trims.left == 0.0f);
+    REQUIRE (trims.bottom == 0.0f);
+
+    // zoom 1 is the free window; a higher zoom shows less of the scene
+    trims = WallpaperState::fitTrims (Scaling::LensUVs, 3840, 2160, 1920, 1080, { .zoom = 1.0f });
+    REQUIRE (3840 - trims.left - trims.right == Approx (1920.0f));
+    const auto closer = WallpaperState::fitTrims (Scaling::LensUVs, 3840, 2160, 1920, 1080, { .zoom = 1.1f });
+    REQUIRE (3840 - closer.left - closer.right == Approx (1920.0f * 0.6561f));
+}
+
+TEST_CASE ("Camera shake follows speed, amplitude and roughness") {
+    using WallpaperEngine::Render::Camera;
+    // at time 0 the camera is displaced along x only: amplitude * 0.1 * a tenth of the height
+    auto offset = Camera::shakeOffset (0.0f, 3.0f, 0.5f, 1.0f, 1080.0f);
+    REQUIRE (offset.x == Approx (5.4f));
+    REQUIRE (offset.y == Approx (0.0f).margin (1e-5));
+
+    // phase = speed squared * time
+    offset = Camera::shakeOffset (0.5f, 2.0f, 1.0f, 1.0f, 1000.0f);
+    REQUIRE (offset.x == Approx (10.0f * std::cos (2.0f)));
+    REQUIRE (offset.y == Approx (10.0f * std::sin (2.0f * 1.333f)));
+
+    // roughness reshapes the length of the direction, not its angle
+    const auto rough = Camera::shakeOffset (0.5f, 2.0f, 1.0f, 2.0f, 1000.0f);
+    REQUIRE (rough.y / rough.x == Approx (offset.y / offset.x));
+    REQUIRE (glm::length (rough) != Approx (glm::length (offset)));
+}
+
+TEST_CASE ("Parallax position eases towards the pointer") {
+    using WallpaperEngine::Render::Wallpapers::CScene;
+    const glm::vec2 scene = { 1920.0f, 1080.0f };
+    const glm::vec2 centre = scene * 0.5f;
+
+    // no delay: straight to the target; no mouse influence: the target is the centre
+    REQUIRE (CScene::stepParallaxPosition (centre, { 1.0f, 1.0f }, scene, 1.0f, 0.0f, 0.016f) == scene);
+    REQUIRE (CScene::stepParallaxPosition ({ 0.0f, 0.0f }, { 1.0f, 1.0f }, scene, 0.0f, 0.0f, 0.016f) == centre);
+
+    // half influence, pointer at the right edge: three quarters of the way across
+    const auto target = CScene::stepParallaxPosition (centre, { 1.0f, 0.5f }, scene, 0.5f, 0.0f, 0.016f);
+    REQUIRE (target.x == Approx (1440.0f));
+    REQUIRE (target.y == Approx (540.0f));
+
+    // delay 0.1 at 60 fps covers (1 - 0.1 / 3) * 10 / 60 of the distance per frame
+    const auto step = CScene::stepParallaxPosition (centre, { 1.0f, 0.5f }, scene, 1.0f, 0.1f, 1.0f / 60.0f);
+    REQUIRE (step.x == Approx (960.0f + 960.0f * (1.0f - 0.1f / 3.0f) * 10.0f / 60.0f));
+}
+
+TEST_CASE ("An ordinary image file becomes a texture") {
+    // a 2 x 1 uncompressed 24-bit BMP: blue, then red (rows are padded to 4 bytes)
+    const unsigned char bmp[] = { 'B', 'M', 62, 0, 0, 0, 0, 0,  0, 0, 54, 0, 0,   0, 40, 0, 0, 0,   2,  0, 0,
+				  0,   1,   0,  0, 0, 1, 0, 24, 0, 0, 0,  0, 0,   8, 0,  0, 0, 19,  11, 0, 0,
+				  19,  11,  0,  0, 0, 0, 0, 0,  0, 0, 0,  0, 255, 0, 0,  0, 0, 255, 0,  0 };
+    const auto texture = WallpaperEngine::Data::Parsers::TextureParser::fromImage (
+	reinterpret_cast<const char*> (bmp), sizeof (bmp), R"({"clampuvs": true})"
+    );
+
+    REQUIRE (texture->width == 2);
+    REQUIRE (texture->height == 1);
+    REQUIRE (texture->imageCount == 1);
+    REQUIRE_FALSE (texture->isAnimated ());
+    REQUIRE ((texture->flags & WallpaperEngine::Data::Assets::TextureFlags_ClampUVs) != 0);
+    const auto& pixels = texture->images.at (0).front ()->uncompressedData;
+    REQUIRE (static_cast<unsigned char> (pixels[2]) == 255); // first pixel is blue
+    REQUIRE (static_cast<unsigned char> (pixels[4]) == 255); // second pixel is red
+
+    REQUIRE_THROWS (WallpaperEngine::Data::Parsers::TextureParser::fromImage ("nope", 4, ""));
 }

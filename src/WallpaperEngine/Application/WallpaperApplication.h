@@ -95,7 +95,8 @@ private:
      *
      * @param bg
      */
-    AssetLocatorUniquePtr setupAssetLocator (const std::string& bg) const;
+    AssetLocatorUniquePtr
+    setupAssetLocator (const std::string& bg, const std::map<std::string, JSON>& extraFiles = {}) const;
     /**
      * Initializes subsystems required for application operation
      */

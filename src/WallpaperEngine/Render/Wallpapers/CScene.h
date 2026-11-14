@@ -28,6 +28,7 @@ public:
     [[nodiscard]] const Scene& getScene () const;
 
     [[nodiscard]] int getWidth () const override;
+    [[nodiscard]] glm::vec3 getBarColour () const override;
     [[nodiscard]] int getHeight () const override;
 
     // Time accessors used by dynamic text layers (CText + ScriptEngine).
@@ -40,7 +41,22 @@ public:
     const glm::vec2* getMousePosition () const;
     const glm::vec2* getMousePositionLast () const;
     const glm::vec2* getMousePositionNormalized () const;
-    const glm::vec2* getParallaxDisplacement () const;
+    /**
+     * How far camera parallax moves a layer this frame, in scene units with y up. Every layer in
+     * a parent chain moves with the chain's root: by the distance from the root's origin to the
+     * smoothed parallax position, times the scene's amount and the root's parallax depth.
+     */
+    [[nodiscard]] glm::vec2 getParallaxOffset (const WallpaperEngine::Data::Model::Object& object) const;
+    /** The smoothed parallax position as a 0-1 fraction of the scene (g_ParallaxPosition) */
+    [[nodiscard]] const glm::vec2* getParallaxPosition () const;
+
+    /**
+     * One step of the smoothed parallax position, in scene units with y up
+     * @param pointer pointer position, 0-1 with y up
+     */
+    [[nodiscard]] static glm::vec2 stepParallaxPosition (
+	glm::vec2 previous, glm::vec2 pointer, glm::vec2 sceneSize, float mouseInfluence, float delay, float dt
+    );
 
     [[nodiscard]] const std::vector<CObject*>& getObjectsByRenderOrder () const;
     [[nodiscard]] const CObject* getObject (int id) const;
@@ -66,7 +82,11 @@ private:
     glm::vec2 m_mousePosition = {};
     glm::vec2 m_mousePositionLast = {};
     glm::vec2 m_mousePositionNormalized = {};
-    glm::vec2 m_parallaxDisplacement = {};
+    /** Smoothed parallax position in scene units (y up); starts at the centre of the scene */
+    glm::vec2 m_parallaxPosition = {};
+    /** Pointer as a 0-1 fraction of the scene with y up, whatever way the output is flipped */
+    glm::vec2 m_pointerScene = { 0.5f, 0.5f };
+    glm::vec2 m_parallaxPositionNormalized = { 0.5f, 0.5f };
     std::shared_ptr<const CFBO> _rt_4FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_8FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_Bloom = nullptr;

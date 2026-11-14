@@ -19,7 +19,42 @@ public:
 	ZoomFitUVs,
 	ZoomFillUVs,
 	StretchUVs,
+	/** One scene unit per screen pixel, placed by the alignment position */
+	FreeUVs,
+	/** Like free, magnified by the alignment zoom */
+	LensUVs,
     };
+
+    /** Alignment as fractions: 0.5 is centred, zoom 1 is unmagnified */
+    struct Alignment {
+	float position = 0.5f;
+	float x = 0.5f;
+	float y = 0.5f;
+	float zoom = 1.0f;
+
+	bool operator== (const Alignment&) const = default;
+    };
+
+    /** How much of the scene is cut from each edge, in scene units; negative values add bars */
+    struct Trims {
+	float left = 0.0f;
+	float right = 0.0f;
+	float bottom = 0.0f;
+	float top = 0.0f;
+    };
+
+    /**
+     * Wallpaper Engine's fit rule: which part of a width x height scene a viewport shows
+     * (modes: cover = ZoomFillUVs, fit = ZoomFitUVs, stretch, free, lens)
+     */
+    [[nodiscard]] static Trims fitTrims (
+	TextureUVsScaling mode, float width, float height, float viewportWidth, float viewportHeight,
+	const Alignment& alignment
+    );
+
+    void setAlignment (const Alignment& alignment) { this->m_pendingAlignment = alignment; }
+    /** True when the UVs can leave 0-1, so the bars must be filled */
+    [[nodiscard]] bool hasBars () const { return this->m_textureUVsMode != TextureUVsScaling::DefaultUVs; }
 
     WallpaperState (const TextureUVsScaling& textureUVsMode, const uint32_t& clampMode);
 
@@ -131,6 +166,14 @@ private:
 
     // Are Vs coordinates fliped
     bool m_vflip = false;
+
+    /** Alignment the UVs were calculated for, and the one asked for */
+    Alignment m_alignment {};
+    Alignment m_pendingAlignment {};
+    TextureUVsScaling m_computedMode = TextureUVsScaling::DefaultUVs;
+
+    /** UVs for the modes that follow fitTrims */
+    void applyFit ();
 
     // Texture scaling mode
     TextureUVsScaling m_textureUVsMode = TextureUVsScaling::DefaultUVs;

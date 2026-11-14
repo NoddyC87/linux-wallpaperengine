@@ -1,0 +1,73 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3",
+		"camerashake": true,
+		"camerashakeamplitude": 2.0,
+		"camerashakeroughness": 2.0,
+		"camerashakespeed": 1.5
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "centre square",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "200 200",
+			"color": "0.9 0.9 0.9",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "left bar",
+			"image": "models/util/solidlayer.json",
+			"origin": "480 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "100 400",
+			"color": "0.8 0.2 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "top bar",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 810 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "400 100",
+			"color": "0.2 0.8 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 4,
+			"name": "corner marker bottom left",
+			"image": "models/util/solidlayer.json",
+			"origin": "50 50 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "100 100",
+			"color": "0.2 0.4 0.9",
+			"alpha": 1.0,
+			"visible": true
+		}
+	]
+}

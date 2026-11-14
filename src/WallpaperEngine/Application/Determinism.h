@@ -14,6 +14,9 @@ struct Determinism {
     /** Scene seconds per rendered frame */
     float step = 1.0f / 30.0f;
     uint32_t seed = 1;
+    /** A fixed pointer position for test renders: 0-1 across the viewport, (0, 0) at the top left; negative = none */
+    double pointerX = -1.0;
+    double pointerY = -1.0;
 
     /** A seed for one consumer; `salt` is anything stable that tells consumers apart (an object id) */
     [[nodiscard]] uint32_t seedFor (uint32_t salt) const;

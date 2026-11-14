@@ -5,8 +5,12 @@
 #include <nlohmann/json.hpp>
 
 #include "TextureParser.h"
+
 #include "WallpaperEngine/Data/Assets/Texture.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <algorithm>
+#include <cstring>
+#include <stb_image.h>
 
 using namespace WallpaperEngine::Data::Assets;
 using namespace WallpaperEngine::Data::Parsers;
@@ -401,4 +405,91 @@ void TextureParser::parseSpritesheetMetadata (
     } catch (const std::exception&) {
 	// .tex-json file is optional, only used for spritesheet data
     }
+}
+
+TextureUniquePtr TextureParser::fromImage (const char* data, const size_t size, const std::string& metadata) {
+    const auto* bytes = reinterpret_cast<const stbi_uc*> (data);
+    const int length = static_cast<int> (size);
+    int width = 0, height = 0, channels = 0;
+
+    if (stbi_info_from_memory (bytes, length, &width, &height, &channels) == 0 || width <= 0 || height <= 0) {
+	throw std::runtime_error ("not a readable image");
+    }
+
+    auto result = std::make_unique<Texture> ();
+    result->containerVersion = ContainerVersion_TEXB0003;
+    result->format = TextureFormat_ARGB8888;
+    result->width = result->textureWidth = static_cast<uint32_t> (width);
+    result->height = result->textureHeight = static_cast<uint32_t> (height);
+
+    if (!metadata.empty ()) {
+	try {
+	    const nlohmann::json meta = nlohmann::json::parse (metadata);
+	    if (meta.value ("nointerpolation", false)) {
+		result->flags |= TextureFlags_NoInterpolation;
+	    }
+	    if (meta.value ("clampuvs", false)) {
+		result->flags |= TextureFlags_ClampUVs;
+	    }
+	} catch (const std::exception&) {
+	    // the metadata is optional
+	}
+    }
+
+    const auto rawImage = [] (const stbi_uc* pixels, const int w, const int h) {
+	auto mipmap = std::make_shared<Mipmap> ();
+	mipmap->width = static_cast<uint32_t> (w);
+	mipmap->height = static_cast<uint32_t> (h);
+	mipmap->uncompressedSize = w * h * 4;
+	mipmap->uncompressedData = std::make_unique<char[]> (mipmap->uncompressedSize);
+	memcpy (mipmap->uncompressedData.get (), pixels, mipmap->uncompressedSize);
+	return mipmap;
+    };
+
+    const bool gif = size >= 6 && (memcmp (data, "GIF87a", 6) == 0 || memcmp (data, "GIF89a", 6) == 0);
+    if (gif) {
+	int* delays = nullptr;
+	int frames = 0;
+	stbi_uc* pixels = stbi_load_gif_from_memory (bytes, length, &delays, &width, &height, &frames, &channels, 4);
+	if (pixels == nullptr || frames <= 0) {
+	    throw std::runtime_error (std::string ("cannot decode GIF: ") + stbi_failure_reason ());
+	}
+	// every frame is kept uncompressed: stop before a long GIF takes more than 1 GiB
+	const size_t frameBytes = static_cast<size_t> (width) * height * 4;
+	const int kept = static_cast<int> (std::min<size_t> (frames, std::max<size_t> (1, (1024u << 20) / frameBytes)));
+	if (kept < frames) {
+	    sLog.error ("GIF has ", frames, " frames; only the first ", kept, " are kept");
+	}
+	for (int i = 0; i < kept; i++) {
+	    result->images[i].push_back (rawImage (pixels + frameBytes * i, width, height));
+	    if (kept > 1) {
+		auto frame = std::make_shared<Frame> ();
+		frame->frameNumber = static_cast<uint32_t> (i);
+		// GIF delays are in milliseconds; browsers and Wallpaper Engine treat 0 as 100 ms
+		frame->frametime = (delays != nullptr && delays[i] > 0 ? delays[i] : 100) / 1000.0f;
+		frame->width1 = static_cast<float> (width);
+		frame->height1 = static_cast<float> (height);
+		result->frames.push_back (frame);
+	    }
+	}
+	result->imageCount = static_cast<uint32_t> (kept);
+	if (kept > 1) {
+	    result->flags |= TextureFlags_IsGif;
+	    result->animatedVersion = AnimatedVersion_TEXS0003;
+	    result->gifWidth = static_cast<uint32_t> (width);
+	    result->gifHeight = static_cast<uint32_t> (height);
+	}
+	stbi_image_free (pixels);
+	free (delays);
+	return result;
+    }
+
+    stbi_uc* pixels = stbi_load_from_memory (bytes, length, &width, &height, &channels, 4);
+    if (pixels == nullptr) {
+	throw std::runtime_error (std::string ("cannot decode image: ") + stbi_failure_reason ());
+    }
+    result->images[0].push_back (rawImage (pixels, width, height));
+    result->imageCount = 1;
+    stbi_image_free (pixels);
+    return result;
 }

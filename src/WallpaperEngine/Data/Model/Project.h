@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+
 #include <memory>
 #include <string>
 
@@ -28,5 +30,11 @@ struct Project {
     WallpaperUniquePtr wallpaper;
     /** Abstraction over asset loading to provide access to them */
     AssetLocatorUniquePtr assetLocator;
+    /**
+     * For wallpapers that are a plain image or GIF: the file on disk, and the texture name the
+     * scene built around it uses for it
+     */
+    std::filesystem::path sourceImage = {};
+    std::string sourceImageTexture = {};
 };
 };

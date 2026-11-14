@@ -17,6 +17,16 @@ struct DisplayOptions {
     float saturation = 50.0f;
     float hue = 50.0f;
     float rate = 100.0f;
+    /**
+     * Where the wallpaper sits when it does not fill the screen exactly, 0-100 as Wallpaper
+     * Engine stores them: `alignPosition` picks the part kept by cover and fit (50 = centred),
+     * `alignX` / `alignY` place the free and zoom modes, `alignZoom` is the zoom mode's
+     * magnification in percent.
+     */
+    float alignPosition = 50.0f;
+    float alignX = 50.0f;
+    float alignY = 50.0f;
+    float alignZoom = 100.0f;
 
     [[nodiscard]] bool colourNeutral () const {
 	return brightness == 50.0f && contrast == 50.0f && saturation == 50.0f && hue == 50.0f;

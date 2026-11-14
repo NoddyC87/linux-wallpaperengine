@@ -1,0 +1,8 @@
+{
+	"file": "scene.json",
+	"general": {
+		"properties": {}
+	},
+	"title": "Conformance: parallax with the pointer at the top right",
+	"type": "scene"
+}

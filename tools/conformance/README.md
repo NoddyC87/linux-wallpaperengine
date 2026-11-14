@@ -58,7 +58,7 @@ corpus.local.json               your own corpus entries
 
 Goldens and references of shipped or Workshop wallpapers are other people's artwork and stay in
 the store. Micro-scenes are written for this project: their goldens live in
-`micro/<name>/golden/` and are committed.
+`goldens/<id>/` and are committed.
 
 ## Micro-scenes
 

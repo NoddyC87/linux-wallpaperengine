@@ -640,6 +640,8 @@ struct TextData {
 	glm::vec3 backgroundColor = glm::vec3 (0.0f);
 	float backgroundBrightness = 1.0f;
     } style = {};
+    /** How strongly camera parallax moves the layer (x, y) */
+    UserSettingUniquePtr parallaxDepth = nullptr;
     // TODO: PARSE LIMITS TOO!
 };
 

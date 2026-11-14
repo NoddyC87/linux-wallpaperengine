@@ -1,0 +1,90 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": true,
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3",
+		"cameraparallaxamount": 0.5,
+		"cameraparallaxdelay": 0.0,
+		"cameraparallaxmouseinfluence": 1.0
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "depth 1 at centre",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "200 200",
+			"color": "0.9 0.9 0.9",
+			"alpha": 1.0,
+			"visible": true,
+			"parallaxDepth": "1 1"
+		},
+		{
+			"id": 2,
+			"name": "depth 0.5 x only, left",
+			"image": "models/util/solidlayer.json",
+			"origin": "480 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "100 400",
+			"color": "0.8 0.2 0.2",
+			"alpha": 1.0,
+			"visible": true,
+			"parallaxDepth": "0.5 0"
+		},
+		{
+			"id": 3,
+			"name": "depth 0 (does not move)",
+			"image": "models/util/solidlayer.json",
+			"origin": "960 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "400 60",
+			"color": "0.2 0.8 0.2",
+			"alpha": 1.0,
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 4,
+			"name": "parent, depth 2",
+			"image": "models/util/solidlayer.json",
+			"origin": "1700 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "160 160",
+			"color": "0.2 0.4 0.9",
+			"alpha": 1.0,
+			"visible": true,
+			"parallaxDepth": "2 2"
+		},
+		{
+			"id": 5,
+			"name": "child of 4 (moves with its root)",
+			"image": "models/util/solidlayer.json",
+			"origin": "0 -150 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "80 80",
+			"color": "0.9 0.8 0.2",
+			"alpha": 1.0,
+			"visible": true,
+			"parent": 4,
+			"parallaxDepth": "0 0"
+		}
+	]
+}

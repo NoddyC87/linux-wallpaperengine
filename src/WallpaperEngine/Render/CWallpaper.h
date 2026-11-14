@@ -60,6 +60,10 @@ public:
     virtual void setPause (bool newState);
     /** Playback speed for wallpapers with their own clock (videos); scenes follow g_Time */
     virtual void setPlaybackRate (float rate) { }
+    /** Changes how the wallpaper is fitted to the screen */
+    void setScaling (WallpaperState::TextureUVsScaling mode) { this->m_state.setTextureUVsStrategy (mode); }
+    /** Colour of the bars left when the wallpaper does not cover the screen */
+    [[nodiscard]] virtual glm::vec3 getBarColour () const { return glm::vec3 (0.0f); }
     /** Volume (0-128) for wallpapers with their own sound output (videos); sound layers follow the mixer */
     virtual void setVolume (int volume) { }
 
@@ -193,6 +197,7 @@ private:
     GLint g_Texture0 = GL_NONE;
     GLint g_ColorMatrix = GL_NONE;
     GLint g_ColorOffset = GL_NONE;
+    GLint g_BarColor = GL_NONE;
     GLint a_Position = GL_NONE;
     GLint a_TexCoord = GL_NONE;
     /** The framebuffer to draw the background to */

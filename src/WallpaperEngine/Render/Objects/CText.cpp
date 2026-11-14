@@ -828,6 +828,9 @@ void CText::render () {
     };
 
     glm::mat4 model = glm::translate (glm::mat4 (1.0f), gl_origin);
+    if (const glm::vec2 parallax = getScene ().getParallaxOffset (m_text); parallax.x != 0.0f || parallax.y != 0.0f) {
+	model = glm::translate (model, glm::vec3 (parallax.x, -parallax.y, 0.0f));
+    }
     if (transform.angle != 0.0f) {
 	model = glm::rotate (model, transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
     }

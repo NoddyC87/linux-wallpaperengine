@@ -84,7 +84,8 @@ void WallpaperApplication::initializeSubsystems () {
     m_mediaSource = std::make_unique<WallpaperEngine::Media::DBusMediaSource> (std::chrono::milliseconds (2000));
 }
 
-AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string& bg) const {
+AssetLocatorUniquePtr
+WallpaperApplication::setupAssetLocator (const std::string& bg, const std::map<std::string, JSON>& extraFiles) const {
     auto container = std::make_unique<Container> ();
 
     const std::filesystem::path path = bg;
@@ -113,6 +114,10 @@ AssetLocatorUniquePtr WallpaperApplication::setupAssetLocator (const std::string
     } catch (std::runtime_error&) { }
 
     auto& vfs = container->getVFS ();
+
+    for (const auto& [name, contents] : extraFiles) {
+	vfs.add (name, contents);
+    }
 
     //
     // Had to get a little creative with the effects to achieve the same bloom effect without any custom code
@@ -233,8 +238,98 @@ void WallpaperApplication::loadBackgrounds () {
 }
 
 ProjectUniquePtr WallpaperApplication::loadBackground (const std::string& bg) {
-    auto container = this->setupAssetLocator (bg);
-    auto json = WallpaperEngine::Data::JSON::JSON::parse (container->readString ("project.json"));
+    using WallpaperEngine::Data::Parsers::ProjectParser;
+
+    std::filesystem::path directory = bg;
+    JSON json;
+    AssetLocatorUniquePtr container;
+
+    if (std::filesystem::is_regular_file (directory)) {
+	// a bare file (a picture, a GIF, a video...): the project is just that file
+	json = { { "file", directory.filename ().string () }, { "title", directory.stem ().string () } };
+	directory = directory.parent_path ();
+	container = this->setupAssetLocator (directory.string ());
+    } else {
+	container = this->setupAssetLocator (bg);
+	// project.json is read leniently by Wallpaper Engine: comments are allowed
+	json = JSON::parse (container->readString ("project.json"), nullptr, true, true);
+    }
+
+    // A preset has no file of its own: it names the wallpaper it belongs to ("dependency", a
+    // sibling folder) and carries values for that wallpaper's properties
+    JSON presetValues;
+    if (!json.contains ("file") && json.contains ("dependency") && json["dependency"].is_string ()) {
+	const std::filesystem::path dependency = json["dependency"].get<std::string> ();
+	presetValues = json.contains ("preset") ? json["preset"] : JSON::object ();
+	directory = dependency.is_absolute () ? dependency : directory.parent_path () / dependency;
+	if (!std::filesystem::is_directory (directory)) {
+	    sLog.exception ("This is a preset for wallpaper ", dependency.string (), ", which is not installed");
+	}
+	container = this->setupAssetLocator (directory.string ());
+	json = JSON::parse (container->readString ("project.json"), nullptr, true, true);
+    }
+
+    std::filesystem::path sourceImage;
+    std::string sourceImageTexture;
+    if (json.contains ("file") && json["file"].is_string ()) {
+	const std::string file = json["file"].get<std::string> ();
+	const auto kind = ProjectParser::classify (file);
+
+	if (kind == ProjectParser::FileKind::Gif) {
+	    // a GIF plays through the scene template shipped with Wallpaper Engine
+	    const auto templateDirectory = this->m_context.settings.general.assets / "scenes" / "gifs";
+	    if (!std::filesystem::is_regular_file (templateDirectory / "gifscene.json")) {
+		sLog.exception ("GIF wallpapers need Wallpaper Engine's assets/scenes/gifs folder");
+	    }
+	    sourceImage = directory / file;
+	    sourceImageTexture = "background";
+	    container = this->setupAssetLocator (templateDirectory.string ());
+	    json["file"] = "gifscene.json";
+	} else if (kind == ProjectParser::FileKind::Image) {
+	    // a picture is shown by a one-layer scene of its own size
+	    sourceImage = directory / file;
+	    sourceImageTexture = "picturewallpaper";
+	    std::map<std::string, JSON> files;
+	    files.emplace (
+		"picturewallpaper/scene.json",
+		JSON { { "camera", { { "center", "0 0 -1" }, { "eye", "0 0 0" }, { "up", "0 1 0" } } },
+		       { "general",
+			 { { "bloom", false },
+			   { "clearcolor", "0 0 0" },
+			   { "orthogonalprojection", { { "auto", true } } } } },
+		       { "objects",
+			 JSON::array (
+			     { { { "id", 1 },
+				 { "name", "picture" },
+				 { "image", "models/picturewallpaper.json" },
+				 { "origin", "0 0 0" },
+				 { "scale", "1 1 1" },
+				 { "angles", "0 0 0" } } }
+			 ) } }
+	    );
+	    files.emplace (
+		"models/picturewallpaper.json",
+		JSON { { "material", "materials/picturewallpaper.json" }, { "nopadding", true }, { "autosize", true } }
+	    );
+	    files.emplace (
+		"materials/picturewallpaper.json",
+		JSON { { "passes",
+			 JSON::array (
+			     { { { "cullmode", "nocull" },
+				 { "depthtest", "disabled" },
+				 { "depthwrite", "disabled" },
+				 { "shader", "genericimage" },
+				 { "textures", JSON::array ({ "picturewallpaper" }) } } }
+			 ) } }
+	    );
+	    files.emplace ("materials/picturewallpaper.tex-json", JSON { { "clampuvs", true } });
+	    container = this->setupAssetLocator (directory.string (), files);
+	    json["file"] = "picturewallpaper/scene.json";
+	}
+	if (!sourceImage.empty () && !std::filesystem::is_regular_file (sourceImage)) {
+	    sLog.exception ("Cannot find ", sourceImage.string ());
+	}
+    }
 
     // when a background is loaded, reset the screenshot variables
     // this allows taking screenshots after a background changes
@@ -251,7 +346,28 @@ ProjectUniquePtr WallpaperApplication::loadBackground (const std::string& bg) {
 	this->m_screenShotTaken = false;
     }
 
-    return WallpaperEngine::Data::Parsers::ProjectParser::parse (json, std::move (container));
+    auto project = ProjectParser::parse (json, std::move (container));
+    project->sourceImage = sourceImage;
+    project->sourceImageTexture = sourceImageTexture;
+
+    // a preset's values are the wallpaper's starting values; the user's own changes still win
+    if (presetValues.is_object ()) {
+	for (const auto& [name, value] : presetValues.items ()) {
+	    const auto property = project->properties.find (name);
+	    if (property == project->properties.end () || value.is_null ()) {
+		continue;
+	    }
+	    try {
+		property->second->update (
+		    value.is_string () ? value.get<std::string> () : value.dump (), DynamicValue::UpdateSource::User
+		);
+	    } catch (const std::exception& e) {
+		sLog.error ("Preset value for ", name, " ignored: ", e.what ());
+	    }
+	}
+    }
+
+    return project;
 }
 
 std::vector<std::size_t>
@@ -696,6 +812,35 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 		display.saturation = std::stof (value);
 	    } else if (key == "hue") {
 		display.hue = std::stof (value);
+	    } else if (key == "alignposition") {
+		display.alignPosition = std::stof (value);
+	    } else if (key == "alignx") {
+		display.alignX = std::stof (value);
+	    } else if (key == "aligny") {
+		display.alignY = std::stof (value);
+	    } else if (key == "alignzoom") {
+		display.alignZoom = std::stof (value);
+	    } else if (key == "alignment") {
+		using Scaling = WallpaperEngine::Render::WallpaperState::TextureUVsScaling;
+		static const std::map<std::string, Scaling> modes = {
+		    { "cover", Scaling::ZoomFillUVs }, { "fill", Scaling::ZoomFillUVs },
+		    { "fit", Scaling::ZoomFitUVs },    { "stretch", Scaling::StretchUVs },
+		    { "free", Scaling::FreeUVs },      { "zoom", Scaling::LensUVs },
+		};
+		const auto mode = modes.find (value);
+		if (mode == modes.end ()) {
+		    return "error usage: display alignment cover|fit|stretch|free|zoom";
+		}
+		// kept for wallpapers opened later too
+		this->m_context.settings.render.window.scalingMode = mode->second;
+		for (auto& scaling : this->m_context.settings.general.screenScalings | std::views::values) {
+		    scaling = mode->second;
+		}
+		if (this->m_renderContext != nullptr) {
+		    for (const auto& wallpaper : this->m_renderContext->getWallpapers () | std::views::values) {
+			wallpaper->setScaling (mode->second);
+		    }
+		}
 	    } else if (key == "rate") {
 		display.rate = std::clamp (std::stof (value), 0.0f, 1000.0f);
 		if (this->m_renderContext != nullptr) {
@@ -704,7 +849,9 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 		    }
 		}
 	    } else {
-		return "error usage: display flip|brightness|contrast|saturation|hue|rate <value>";
+		return "error usage: display "
+		       "flip|brightness|contrast|saturation|hue|rate|alignment|alignposition|alignx|"
+		       "aligny|alignzoom <value>";
 	    }
 	} catch (const std::exception&) {
 	    return "error bad value";
@@ -881,9 +1028,16 @@ std::string WallpaperApplication::statusJson () const {
     }
     status["general"] = this->m_context.settings.general.stored;
     const auto& display = this->m_context.settings.render.display;
-    status["display"] = { { "flip", display.flip },         { "brightness", display.brightness },
-			  { "contrast", display.contrast }, { "saturation", display.saturation },
-			  { "hue", display.hue },           { "rate", display.rate } };
+    status["display"] = { { "flip", display.flip },
+			  { "brightness", display.brightness },
+			  { "contrast", display.contrast },
+			  { "saturation", display.saturation },
+			  { "hue", display.hue },
+			  { "rate", display.rate },
+			  { "alignposition", display.alignPosition },
+			  { "alignx", display.alignX },
+			  { "aligny", display.alignY },
+			  { "alignzoom", display.alignZoom } };
     return status.dump ();
 }
 
@@ -938,6 +1092,9 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	int vpHeight;
 	int xoffset;
 	float ustart, uend, vstart, vend;
+	/** Fill outside the wallpaper (fit and free modes) with this colour */
+	bool bars;
+	uint8_t bar[3];
     };
 
     std::vector<ViewportCapture> captures;
@@ -1011,8 +1168,27 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	    }
 	}
 
+	glm::vec3 barColour = wallpaper->getBarColour ();
+	if (!display.colourNeutral ()) {
+	    glm::mat3 matrix (1.0f);
+	    glm::vec3 offset (0.0f);
+	    display.colourTransform (matrix, offset);
+	    barColour = glm::clamp (matrix * barColour + offset, 0.0f, 1.0f);
+	}
 	captures.push_back (
-	    { buffer, readWidth, readHeight, vpWidth, vpHeight, currentXOffset, ustart, uend, vstart, vend }
+	    { buffer,
+	      readWidth,
+	      readHeight,
+	      vpWidth,
+	      vpHeight,
+	      currentXOffset,
+	      ustart,
+	      uend,
+	      vstart,
+	      vend,
+	      wallpaper->getState ().hasBars (),
+	      { static_cast<uint8_t> (barColour.r * 255.0f + 0.5f), static_cast<uint8_t> (barColour.g * 255.0f + 0.5f),
+		static_cast<uint8_t> (barColour.b * 255.0f + 0.5f) } }
 	);
 
 	if (viewport->single) {
@@ -1051,9 +1227,11 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 		    const int yfinal = vflip ? y : (capture.vpHeight - y - 1);
 
 		    if (yfinal >= 0 && yfinal < height && xfinal >= 0 && xfinal < width) {
-			bitmap[yfinal * width * 3 + xfinal * 3] = capture.buffer[srcIdx];
-			bitmap[yfinal * width * 3 + xfinal * 3 + 1] = capture.buffer[srcIdx + 1];
-			bitmap[yfinal * width * 3 + xfinal * 3 + 2] = capture.buffer[srcIdx + 2];
+			const bool outside = capture.bars && (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f);
+			const uint8_t* pixel = outside ? capture.bar : &capture.buffer[srcIdx];
+			bitmap[yfinal * width * 3 + xfinal * 3] = pixel[0];
+			bitmap[yfinal * width * 3 + xfinal * 3 + 1] = pixel[1];
+			bitmap[yfinal * width * 3 + xfinal * 3 + 2] = pixel[2];
 		    }
 		}
 	    }

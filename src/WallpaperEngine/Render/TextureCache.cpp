@@ -5,6 +5,7 @@
 
 #include "CTexture.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
+#include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Helpers/ContextAware.h"
 
 #include "WallpaperEngine/Data/Model/Project.h"
@@ -95,6 +96,48 @@ std::shared_ptr<const TextureProvider> TextureCache::resolve (const std::string&
 	    return texture;
 	} catch (AssetLoadException&) {
 	    // ignored, this happens if we're looking at the wrong background
+	}
+    }
+
+    // no compiled .tex: ordinary image files are read as they are (Wallpaper Engine compiles them
+    // when it loads them), and image / GIF wallpapers bring their one picture from disk
+    for (const auto* project : projects) {
+	std::string contents;
+	if (!project->sourceImage.empty () && filename == project->sourceImageTexture) {
+	    std::ifstream file (project->sourceImage, std::ios::binary);
+	    contents.assign (std::istreambuf_iterator<char> (file), std::istreambuf_iterator<char> ());
+	} else {
+	    for (const char* extension : { ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga" }) {
+		try {
+		    contents = project->assetLocator->readString (
+			std::filesystem::path ("materials") / (filename + extension)
+		    );
+		    break;
+		} catch (const std::exception&) {
+		    // not this one
+		}
+	    }
+	}
+	if (contents.empty ()) {
+	    continue;
+	}
+
+	std::string metadata;
+	try {
+	    metadata
+		= project->assetLocator->readString (std::filesystem::path ("materials") / (filename + ".tex-json"));
+	} catch (const std::exception&) {
+	    // optional
+	}
+
+	try {
+	    auto texture = std::make_shared<CTexture> (
+		this->getContext (), TextureParser::fromImage (contents.data (), contents.size (), metadata)
+	    );
+	    this->store (filename, texture);
+	    return texture;
+	} catch (const std::runtime_error& e) {
+	    sLog.error ("Cannot use image for texture ", filename, ": ", e.what ());
 	}
     }
 
