@@ -1139,7 +1139,12 @@ void CImage::updateScreenSpacePosition () {
 	} else if (alignment.find ("right") != std::string::npos) {
 	    pivot.x = -this->m_size.x / 2.0f;
 	}
-	world = glm::translate (this->getScene ().getWorldMatrix (this->getImage ()), pivot);
+	pivot += glm::vec3 (this->getImage ().layerPivot, 0.0f);
+	world = glm::translate (
+	    glm::translate (glm::mat4 (1.0f), this->getImage ().sceneShift)
+		* this->getScene ().getWorldMatrix (this->getImage ()),
+	    pivot
+	);
     }
 
     const glm::mat4 mvp = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ()

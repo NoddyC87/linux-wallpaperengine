@@ -5,11 +5,10 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <iterator>
 #include <limits>
+#include <optional>
 #include <vector>
-
-#include <ft2build.h>
-#include FT_FREETYPE_H
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -25,17 +24,6 @@
 using namespace WallpaperEngine::Render::Objects;
 
 namespace {
-// TODO: Phase 2 – load font from wallpaper's materials/fonts/ using AssetLocator
-// Phase 1 uses a system font instead of the font shipped by the wallpaper.
-// Wallpaper Engine bundles .ttf files in `materials/fonts/`; wiring those in
-// is deferred to Phase 2 along with dynamic/scripted text.
-const std::vector<std::string> kFontCandidates = {
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/TTF/DejaVuSans.ttf",
-    "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-};
-
 const char* kVertexShader = R"glsl(
 #version 330 core
 layout(location = 0) in vec2 aPos;
@@ -55,8 +43,9 @@ uniform sampler2D uTexture;
 uniform vec4 uColor;
 out vec4 FragColor;
 void main() {
-    float coverage = texture(uTexture, vUV).r;
-    FragColor = vec4(uColor.rgb, uColor.a * coverage);
+    // glyph picture: white with coverage in alpha, colour glyphs in their own colours
+    vec4 glyph = texture(uTexture, vUV);
+    FragColor = vec4(uColor.rgb * glyph.rgb, uColor.a * glyph.a);
 }
 )glsl";
 
@@ -116,39 +105,13 @@ CText::~CText () {
 	    glDeleteTextures (1, texture);
 	}
     }
-    if (m_ftFace != nullptr) {
-	FT_Done_Face (m_ftFace);
-    }
-    if (m_ftLibrary != nullptr) {
-	FT_Done_FreeType (m_ftLibrary);
-    }
 }
 
 void CText::setup () {
     const bool scripted = m_text.text->value->getScriptSource ().has_value ();
-    const auto& text = m_text.text->value->getString ();
-
-    // Nothing to render and no script to produce text later → bail.
-    if (text.empty () && !scripted) {
-	return;
-    }
-
-    if (!initFreeType ()) {
-	return;
-    }
-
-    if (!loadEmbeddedFont () && !loadSystemFont ()) {
-	return;
-    }
-
-    m_requestedPixelSize = computeRequestedPixelSize ();
-    m_lastPixelSize = computeEffectivePixelSize (m_requestedPixelSize);
-    FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (m_lastPixelSize));
 
     buildShader ();
-    // Scripted text may have an empty placeholder; use a single space so the
-    // glyph texture has non-zero dimensions until the script produces a value.
-    rebuildTextureFrom (text.empty () ? std::string (" ") : text);
+    rebuildTextureFrom (m_text.text->value->getString ());
 
     if (scripted) {
 	initScriptLayer ();
@@ -158,7 +121,7 @@ void CText::setup () {
 	uploadMask (m_whiteTexture, 1, 1, { 255 });
     }
 
-    m_valid = m_texture != 0 && m_program != 0 && m_vao != 0;
+    m_valid = m_fonts != nullptr && m_fonts->valid () && m_program != 0;
 
     if (m_valid) {
 	this->ensureEffectLayer ();
@@ -191,128 +154,6 @@ void CText::ensureEffectLayer () {
     m_effectLayer->setup ();
 }
 
-bool CText::initFreeType () {
-    if (FT_Init_FreeType (&m_ftLibrary) == 0) {
-	return true;
-    }
-    sLog.error ("CText: FT_Init_FreeType failed for object ", m_text.name);
-    return false;
-}
-
-bool CText::loadEmbeddedFont () {
-    // Wallpapers packed in .pkg don't expose physical paths, so we read the font
-    // into memory and use FT_New_Memory_Face. m_fontData must outlive the face.
-    // `systemfont_*` references signal "use a system font"; let the fallback handle them.
-    if (m_text.font.empty () || m_text.font.rfind ("systemfont_", 0) == 0) {
-	return false;
-    }
-
-    try {
-	auto stream = getAssetLocator ().read (m_text.font);
-	stream->seekg (0, std::ios::end);
-	const auto size = stream->tellg ();
-	stream->seekg (0, std::ios::beg);
-	m_fontData.resize (static_cast<size_t> (size));
-	stream->read (reinterpret_cast<char*> (m_fontData.data ()), size);
-
-	if (FT_New_Memory_Face (
-		m_ftLibrary, m_fontData.data (), static_cast<FT_Long> (m_fontData.size ()), 0, &m_ftFace
-	    )
-	    == 0) {
-	    return true;
-	}
-
-	sLog.error ("CText: FT_New_Memory_Face failed for '", m_text.font, "', falling back to system font");
-    } catch (const std::exception& e) {
-	sLog.error ("CText: cannot read font '", m_text.font, "': ", e.what (), ", falling back to system font");
-    }
-
-    m_fontData.clear ();
-    return false;
-}
-
-bool CText::loadSystemFont () {
-    std::string fontPath;
-    for (const auto& candidate : kFontCandidates) {
-	if (std::filesystem::exists (candidate)) {
-	    fontPath = candidate;
-	    break;
-	}
-    }
-    if (fontPath.empty ()) {
-	sLog.error ("CText: no usable system font found");
-	return false;
-    }
-    if (FT_New_Face (m_ftLibrary, fontPath.c_str (), 0, &m_ftFace) != 0) {
-	sLog.error ("CText: FT_New_Face failed for ", fontPath);
-	return false;
-    }
-    return true;
-}
-
-namespace {
-// Wallpaper Engine sizes text at about four scene pixels per point. Measured from
-// the bounding "size" the editor stores for each text object: rendering its text
-// with its own font, 12 of 18 objects in 5 workshop scenes match at 3.9-4.3 px per
-// point (median 4.07). Sizing glyphs at one pixel per point drew all text about
-// four times too small.
-constexpr float kScenePixelsPerPoint = 4.0f;
-// Upper bound for the glyph pixel size, far above anything real scenes use
-constexpr float kMaxPixelSize = 16384.0f;
-// Lower bound for the glyph pixel size when rasterizing below the requested size
-constexpr float kMinRasterPixelSize = 32.0f;
-// Upper bound for one text bitmap's pixel count (16 MiB at one byte per pixel).
-// The GL size limit is per side, so on its own it still allows bitmaps of
-// several hundred MiB.
-constexpr double kMaxTextPixels = 16.0 * 1024.0 * 1024.0;
-
-// How much the text has to shrink to fit both limits (1 when it already fits)
-float fitFactor (int width, int height, GLint maxTextureSize) {
-    const double side = static_cast<double> (maxTextureSize) / static_cast<double> (std::max (width, height));
-    const double area = std::sqrt (kMaxTextPixels / (static_cast<double> (width) * static_cast<double> (height)));
-    return static_cast<float> (std::min ({ 1.0, side, area }));
-}
-} // namespace
-
-float CText::computeRequestedPixelSize () const {
-    // The glyph size in scene units, before the object's scale is applied in render()
-    const float pixelSize = m_text.pointSize->value->getFloat () * kScenePixelsPerPoint;
-
-    // a negative or NaN point size (e.g. from a script) can't be converted to unsigned
-    if (!(pixelSize >= 1.0f)) {
-	return 1.0f;
-    }
-    // +inf would make the quad stretch infinite; treat it as the cap
-    if (!std::isfinite (pixelSize)) {
-	return kMaxPixelSize;
-    }
-
-    return pixelSize;
-}
-
-unsigned int CText::computeEffectivePixelSize (float requested) const {
-    // WE text objects often have a scale well below 1, which render() applies
-    // to the quad. Rasterize closer to the size the text ends up at, so the
-    // texture isn't heavily minified; rebuildTextureFrom() sizes the quad back
-    // to the requested size, so only the texture resolution depends on the
-    // scale, not the size on screen.
-    // The scale is rounded up to a power of two: the texture is at most twice
-    // the on-screen size, and an animated scale only re-rasterizes when it
-    // crosses one. Scales of 1 and above rasterize at the requested size.
-    // Include the parents' scale: that is the size the text ends up at.
-    const glm::vec3 scale = CImage::resolveTransform (this->getScene (), m_text).scale;
-    const float avgScale = (std::abs (scale.x) + std::abs (scale.y)) * 0.5f;
-    float factor = 1.0f;
-    if (avgScale > 0.0f && avgScale < 1.0f) {
-	factor = std::exp2 (std::ceil (std::log2 (avgScale)));
-    }
-
-    // Small rasters round glyph metrics to whole pixels, and the quad would
-    // magnify that error, so don't go below kMinRasterPixelSize.
-    const float rasterSize = std::max (requested * factor, std::min (requested, kMinRasterPixelSize));
-    return static_cast<unsigned int> (std::clamp (rasterSize, 1.0f, kMaxPixelSize));
-}
-
 void CText::initScriptLayer () {
     const auto& script = m_text.text->value->getScriptSource ();
 
@@ -329,180 +170,80 @@ void CText::initScriptLayer () {
     }
 }
 
-CText::TextExtent CText::measureText (const std::string& text) const {
-    // Measures the text at the face's current pixel size.
-    // penX is 64-bit so a very long line at a huge size can't overflow.
-    FT_GlyphSlot slot = m_ftFace->glyph;
-    int64_t penX = 0;
-    int maxAscent = 0;
-    int maxDescent = 0;
-
-    for (unsigned char c : text) {
-	if (FT_Load_Char (m_ftFace, static_cast<FT_ULong> (c), FT_LOAD_RENDER) != 0) {
-	    continue;
-	}
-	penX += slot->advance.x >> 6;
-	maxAscent = std::max (maxAscent, slot->bitmap_top);
-	maxDescent = std::max (maxDescent, static_cast<int> (slot->bitmap.rows) - slot->bitmap_top);
-    }
-
-    // Wallpaper Engine's text line is 1.25 x the pixel size tall whatever the font: the editor's
-    // stored box (minus 2 x padding when the layer has effects) is 1.22-1.25 x the size for every
-    // text layer in Audi F1, Vice City Landscape and Lonely Cat (e.g. 620 px for the 496 px Audi
-    // clock, whose ink is ~380 px). Effects such as Perspective rely on that headroom. The spare
-    // height goes above the ascender (the Audi clock then sits where it does in Wallpaper
-    // Engine screenshots); never cut off ink that sticks out of the line.
-    if (m_ftFace->size != nullptr) {
-	const int fontAscent = static_cast<int> (m_ftFace->size->metrics.ascender >> 6);
-	const int fontDescent = static_cast<int> (-(m_ftFace->size->metrics.descender >> 6));
-	const int line = static_cast<int> (std::lround (1.25 * m_ftFace->size->metrics.y_ppem));
-	const int ascent = fontAscent + std::max (0, line - fontAscent - fontDescent);
-	maxAscent = std::max (maxAscent, ascent);
-	maxDescent = std::max (maxDescent, line - ascent);
-    }
-
-    return {
-	static_cast<int> (std::clamp<int64_t> (penX, 1, std::numeric_limits<int>::max ())),
-	std::max (1, maxAscent + maxDescent),
-	maxAscent,
-    };
-}
-
-bool CText::shrinkToTextureLimit (const std::string& text, TextExtent& extent, glm::vec2& kept) {
-    // A long line at a large point size can exceed the GPU's texture size limit,
-    // and glTexImage2D would then fail and leave the text blank, or need a huge
-    // bitmap. Rasterize at a smaller pixel size instead; the quad stretches it
-    // back to full size.
-    // Returns true when the face was left at a reduced size. kept receives the
-    // part of the text (0-1 per axis) that still fits after a last-resort clip.
-    kept = { 1.0f, 1.0f };
-    GLint maxTextureSize = 0;
-    glGetIntegerv (GL_MAX_TEXTURE_SIZE, &maxTextureSize);
-
-    if (maxTextureSize <= 0 || fitFactor (extent.width, extent.height, maxTextureSize) >= 1.0f) {
-	return false;
-    }
-
-    // Glyph metrics don't scale exactly with the pixel size, so shrink again if
-    // the first guess still doesn't fit. Clipping is only a last resort.
-    unsigned int reducedSize = m_lastPixelSize;
-    for (int attempt = 0;
-	 attempt < 4 && fitFactor (extent.width, extent.height, maxTextureSize) < 1.0f && reducedSize > 1; attempt++) {
-	const float factor = fitFactor (extent.width, extent.height, maxTextureSize);
-	reducedSize = std::max (1u, static_cast<unsigned int> (static_cast<float> (reducedSize) * factor));
-
-	if (FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (reducedSize)) != 0) {
-	    break;
-	}
-
-	extent = measureText (text);
-    }
-
-    // Clipping keeps only part of the text, so the quad has to shrink by the
-    // same amount or the clipped bitmap would be stretched over the full size.
-    kept = { std::min (1.0f, static_cast<float> (maxTextureSize) / static_cast<float> (extent.width)),
-	     std::min (1.0f, static_cast<float> (maxTextureSize) / static_cast<float> (extent.height)) };
-    extent.width = std::min (extent.width, static_cast<int> (maxTextureSize));
-    extent.height = std::min (extent.height, static_cast<int> (maxTextureSize));
-    return true;
-}
-
 namespace {
-// Copies one glyph bitmap into the text bitmap, skipping pixels outside it
-void blitGlyph (
-    const FT_Bitmap& bmp, int64_t originX, int originY, int width, int height, std::vector<uint8_t>& pixels
-) {
-    for (unsigned int row = 0; row < bmp.rows; ++row) {
-	const int dstY = originY + static_cast<int> (row);
-	if (dstY < 0 || dstY >= height) {
-	    continue;
-	}
-	for (unsigned int col = 0; col < bmp.width; ++col) {
-	    const int64_t dstX = originX + static_cast<int64_t> (col);
-	    if (dstX < 0 || dstX >= width) {
-		continue;
-	    }
-	    pixels[static_cast<size_t> (dstY) * width + static_cast<size_t> (dstX)] = bmp.buffer[row * bmp.pitch + col];
-	}
-    }
-}
+int horizontalIndex (const std::string& name) { return name == "center" ? 1 : name == "right" ? 2 : 0; }
+int verticalIndex (const std::string& name) { return name == "center" ? 1 : name == "top" ? 2 : 0; }
 } // namespace
 
-std::vector<uint8_t> CText::rasterize (const std::string& text, const TextExtent& extent) const {
-    FT_GlyphSlot slot = m_ftFace->glyph;
-    std::vector<uint8_t> pixels (static_cast<size_t> (extent.width) * extent.height, 0);
-
-    int64_t penX = 0;
-    for (unsigned char c : text) {
-	if (FT_Load_Char (m_ftFace, static_cast<FT_ULong> (c), FT_LOAD_RENDER) != 0) {
-	    continue;
-	}
-
-	blitGlyph (
-	    slot->bitmap, penX + slot->bitmap_left, extent.ascent - slot->bitmap_top, extent.width, extent.height,
-	    pixels
+void CText::rebuildTextureFrom (const std::string& text) {
+    // Lays the text out again and draws it into one picture the size of its ink. Called whenever
+    // the text or the point size changes; GL handles are reused.
+    const float pointSize = m_text.pointSize->value->getFloat ();
+    if (m_fonts == nullptr || pointSize != m_lastPointSize) {
+	m_fonts = std::make_unique<Typography::FontSet> (
+	    m_text.font, pointSize, [this] (const std::string& name) -> std::optional<std::vector<uint8_t>> {
+		try {
+		    const auto stream = this->getAssetLocator ().read (name);
+		    return std::vector<uint8_t> (
+			(std::istreambuf_iterator<char> (*stream)), std::istreambuf_iterator<char> ()
+		    );
+		} catch (const std::exception&) {
+		    return std::nullopt;
+		}
+	    }
 	);
-	penX += slot->advance.x >> 6;
+	m_lastPointSize = pointSize;
     }
+    m_lastRenderedText = text;
 
-    return pixels;
-}
+    const Typography::LayoutOptions options {
+	.spacing = m_text.spacing,
+	.horizontalAlign = horizontalIndex (m_text.alignment),
+	.verticalAlign = verticalIndex (m_text.verticalalign),
+	.maxWidth = m_text.limitWidth ? m_text.maxWidth : 0.0f,
+	.maxRows = m_text.limitRows ? m_text.maxRows : 0,
+	.ellipsis = m_text.limitUseEllipsis,
+	.blockAlign = m_text.blockAlign,
+    };
+    m_layout = Typography::layoutText (*m_fonts, Typography::decodeUtf8 (text), options);
 
-void CText::uploadTexture (int width, int height, const std::vector<uint8_t>& pixels) {
-    const bool firstUpload = (m_texture == 0);
-    if (firstUpload) {
+    GLint maxTextureSize = 0;
+    glGetIntegerv (GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+    const Typography::Bitmap bitmap
+	= Typography::rasterize (*m_fonts, m_layout, std::min<GLint> (maxTextureSize, 8192));
+
+    const bool first = m_texture == 0;
+    if (first) {
 	glGenTextures (1, &m_texture);
     }
     glBindTexture (GL_TEXTURE_2D, m_texture);
     glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D (GL_TEXTURE_2D, 0, GL_RED, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels.data ());
-    if (firstUpload) {
-	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, GL_RGBA8, bitmap.width, bitmap.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, bitmap.rgba.data ()
+    );
+    // text is often drawn well below its laid-out size
+    glGenerateMipmap (GL_TEXTURE_2D);
+    if (first) {
+	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-}
 
-void CText::rebuildTextureFrom (const std::string& text) {
-    // Two-pass rasterization: first measure the bounding box, then rasterize
-    // every glyph into a single grayscale bitmap. Phase 1 renders one line —
-    // multi-line wrapping, alignment, and padding come with Phase 2.
-    //
-    // Safe to call repeatedly: GL handles (texture, VAO, VBO) are reused when
-    // already allocated, so dynamic/scripted text can regenerate the glyph
-    // bitmap every time the rendered string changes without leaking.
-    TextExtent extent = measureText (text);
+    // a picture cut at the texture limit keeps the text's top left corner in place
+    const glm::vec2 size = m_layout.size ();
+    m_quadSize = { static_cast<float> (bitmap.width), static_cast<float> (bitmap.height) };
+    m_quadOffset
+	= { -(std::max (size.x, 1.0f) - m_quadSize.x) * 0.5f, (std::max (size.y, 1.0f) - m_quadSize.y) * 0.5f };
+    m_textureSize = { bitmap.width, bitmap.height };
 
-    // The quad always gets the requested size, so the text covers the same area
-    // on screen whatever size it was rasterized at: the object's scale, the
-    // kMaxPixelSize cap, or the texture limit below.
-    const float quadScale = m_requestedPixelSize / static_cast<float> (m_lastPixelSize);
-    glm::vec2 quadSize
-	= { static_cast<float> (extent.width) * quadScale, static_cast<float> (extent.height) * quadScale };
-
-    glm::vec2 kept;
-    const bool shrunk = shrinkToTextureLimit (text, extent, kept);
-    // keep the text's start (left and top) where it was and drop the clipped
-    // end; quad y- is the top of the text (see uploadQuadVertices)
-    m_quadOffset = -(quadSize - quadSize * kept) * 0.5f;
-    quadSize *= kept;
-    const std::vector<uint8_t> pixels = rasterize (text, extent);
-    uploadTexture (extent.width, extent.height, pixels);
     if (m_text.style.outline || m_text.style.dropShadow) {
-	// bitmap pixels per unit of the text's own space
-	buildStyleTextures (
-	    pixels, extent.width, extent.height, static_cast<float> (extent.width) / std::max (quadSize.x, 1.0f)
-	);
+	std::vector<uint8_t> coverage (static_cast<size_t> (bitmap.width) * bitmap.height);
+	for (size_t i = 0; i < coverage.size (); i++) {
+	    coverage[i] = bitmap.rgba[i * 4 + 3];
+	}
+	buildStyleTextures (coverage, bitmap.width, bitmap.height, 1.0f);
     }
-
-    if (shrunk) {
-	FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (m_lastPixelSize));
-    }
-
-    m_textureSize = { extent.width, extent.height };
-    m_quadSize = quadSize;
-    m_lastRenderedText = text;
 
     uploadQuadVertices ();
 }
@@ -583,6 +324,9 @@ void uploadMask (GLuint& texture, int width, int height, const std::vector<uint8
     glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D (GL_TEXTURE_2D, 0, GL_RED, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels.data ());
     if (first) {
+	// read as white with the coverage in alpha, like the glyph picture
+	const GLint swizzle[] = { GL_ONE, GL_ONE, GL_ONE, GL_RED };
+	glTexParameteriv (GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -703,7 +447,8 @@ void CText::uploadQuadVertices () {
     const float hx = m_quadSize.x * 0.5f;
     const float hy = m_quadSize.y * 0.5f;
     const float ox = m_quadOffset.x;
-    const float oy = m_quadOffset.y;
+    // the offset is in the layer's space (y up); the quad is laid out with y down
+    const float oy = -m_quadOffset.y;
     // v=0 is the first bitmap row, which FreeType fills with the top of the glyphs.
     // It sits on the quad's low-y edge, which ends up at the top of the screen like
     // CImage's texcoords do, so the text comes out upright.
@@ -752,21 +497,17 @@ void CText::render () {
 	    static_cast<double> (getScene ().getDeltaTime ()), static_cast<double> (getScene ().getFps ())
 	);
 	const std::string current = se.layerText (m_layerHandle);
-	renderedText = current.empty () ? std::string (" ") : current;
+	renderedText = current;
     }
 
-    // The quad size follows the requested size even when the glyph size stays
-    // put (past the cap, or after rounding), so rebuild when either changes.
-    const float requested = computeRequestedPixelSize ();
-    const unsigned int pixelSize = computeEffectivePixelSize (requested);
-    const bool requestedChanged = requested != m_requestedPixelSize;
-    m_requestedPixelSize = requested;
-    if (pixelSize != m_lastPixelSize) {
-	m_lastPixelSize = pixelSize;
-	FT_Set_Pixel_Sizes (m_ftFace, 0, static_cast<FT_UInt> (m_lastPixelSize));
+    if (renderedText != m_lastRenderedText || m_text.pointSize->value->getFloat () != m_lastPointSize) {
 	rebuildTextureFrom (renderedText);
-    } else if (requestedChanged || renderedText != m_lastRenderedText) {
-	rebuildTextureFrom (renderedText);
+    }
+    if (m_layout.glyphs.empty () && !m_text.style.background) {
+#if !NDEBUG
+	glPopDebugGroup ();
+#endif /* DEBUG */
+	return;
     }
 
     const glm::vec4 color = m_text.color->value->getVec4 ();
@@ -774,52 +515,24 @@ void CText::render () {
 
     if (m_effectLayer != nullptr && m_target != nullptr) {
 	this->ensureEffectLayer ();
+	// the effect layer shows the target centred on the text's box
+	m_text.effectLayer->layerPivot = m_layout.pivot;
+	m_text.effectLayer->sceneShift = this->anchorShift ();
 	this->renderIntoTarget (color, alpha);
 #if !NDEBUG
 	glPopDebugGroup ();
 #endif /* DEBUG */
 	return;
     }
-    // Text inside groups (clocks are usually a group of text layers) is positioned relative to
-    // its parents: fold in the parent chain like images do.
-    // shift applied in scene space (y up) on top of the layer's world matrix
-    glm::vec3 origin (0.0f);
+    const glm::vec3 origin = this->anchorShift ();
 
-    // Anchor: keeps the layer glued to an edge or corner of the *visible* screen. Wallpaper Engine
-    // shifts anchored layers by the margins that fitting the scene to the output cut off (zero when
-    // the output has the scene's aspect ratio). Scene y is up. (Research/NOTES.md "Anchors")
-    const std::string& anchor = m_text.anchor;
-    if (!anchor.empty () && anchor != "none") {
-	const glm::vec4 m = this->getScene ().getVisibleMargins (); // left, top, right, bottom
-	const bool left = anchor.find ("left") != std::string::npos;
-	const bool right = anchor.find ("right") != std::string::npos;
-	const bool top = anchor.rfind ("top", 0) == 0;
-	const bool bottom = anchor.rfind ("bottom", 0) == 0;
-	origin.x += left ? m.x : right ? -m.z : (m.x - m.z) * 0.5f;
-	origin.y += bottom ? m.w : top ? -m.y : (m.w - m.y) * 0.5f;
-    }
-
-    // Alignment pivots the text on its origin: right-aligned text ends at the origin, bottom-aligned
-    // text sits on it, and so on (consistent with the reference screenshots). Applied in the text's
-    // own unscaled space, after scale and rotation. Local -y is up on screen here.
-    glm::vec2 pivot (0.0f);
-    if (m_text.alignment == "left") {
-	pivot.x = m_quadSize.x * 0.5f;
-    } else if (m_text.alignment == "right") {
-	pivot.x = -m_quadSize.x * 0.5f;
-    }
-    if (m_text.verticalalign == "bottom") {
-	pivot.y = -m_quadSize.y * 0.5f;
-    } else if (m_text.verticalalign == "top") {
-	pivot.y = m_quadSize.y * 0.5f;
-    }
-
-    // The layer's world matrix (its own transform inside its parents') in scene space, then into
-    // the draw space. The text quad is laid out with y down, hence the flip before the pivot.
+    // The layer's world matrix (its own transform inside its parents') in scene space, the pivot
+    // the layout worked out from the alignment, then into the draw space. The text quad is laid
+    // out with y down, hence the flip.
     glm::mat4 model = getScene ().getSceneToDraw (m_text) * glm::translate (glm::mat4 (1.0f), origin)
 	* getScene ().getWorldMatrix (m_text);
+    model = glm::translate (model, glm::vec3 (m_layout.pivot, 0.0f));
     model = glm::scale (model, glm::vec3 (1.0f, -1.0f, 1.0f));
-    model = glm::translate (model, glm::vec3 (pivot, 0.0f));
 
     const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;
 
@@ -837,11 +550,28 @@ void CText::render () {
 #endif /* DEBUG */
 }
 
+glm::vec3 CText::anchorShift () const {
+    // Anchor: keeps the layer glued to an edge or corner of the *visible* screen. Wallpaper Engine
+    // shifts anchored layers by the margins that fitting the scene to the output cut off (zero when
+    // the output has the scene's aspect ratio). Scene y is up.
+    glm::vec3 shift (0.0f);
+    const std::string& anchor = m_text.anchor;
+    if (!anchor.empty () && anchor != "none") {
+	const glm::vec4 m = this->getScene ().getVisibleMargins (); // left, top, right, bottom
+	const bool left = anchor.find ("left") != std::string::npos;
+	const bool right = anchor.find ("right") != std::string::npos;
+	const bool top = anchor.rfind ("top", 0) == 0;
+	const bool bottom = anchor.rfind ("bottom", 0) == 0;
+	shift.x += left ? m.x : right ? -m.z : (m.x - m.z) * 0.5f;
+	shift.y += bottom ? m.w : top ? -m.y : (m.w - m.y) * 0.5f;
+    }
+    return shift;
+}
+
 bool CText::isOwnVisible () const { return m_text.visible->value->getBool (); }
 
 void CText::renderIntoTarget (const glm::vec4& color, float alpha) {
     const glm::vec2 size (m_targetSize);
-    const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
 
     GLint previousFramebuffer = 0;
     GLint previousViewport[4] = { 0, 0, 0, 0 };
@@ -856,19 +586,8 @@ void CText::renderIntoTarget (const glm::vec4& color, float alpha) {
     glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
     glClear (GL_COLOR_BUFFER_BIT);
 
-    // Place the glyphs inside the layer box by their alignment and padding (local -y is up on
-    // screen for the glyph quad).
-    glm::vec2 at (0.0f);
-    if (m_text.alignment == "left") {
-	at.x = -size.x * 0.5f + pad.x + m_quadSize.x * 0.5f;
-    } else if (m_text.alignment == "right") {
-	at.x = size.x * 0.5f - pad.x - m_quadSize.x * 0.5f;
-    }
-    if (m_text.verticalalign == "top") {
-	at.y = -(size.y * 0.5f - pad.y - m_quadSize.y * 0.5f);
-    } else if (m_text.verticalalign == "bottom") {
-	at.y = size.y * 0.5f - pad.y - m_quadSize.y * 0.5f;
-    }
+    // the text's box sits in the middle of the target
+    const glm::vec2 at (0.0f);
 
     const glm::mat4 projection = glm::ortho (-size.x * 0.5f, size.x * 0.5f, -size.y * 0.5f, size.y * 0.5f);
     const glm::mat4 mvp = projection * glm::translate (glm::mat4 (1.0f), glm::vec3 (at, 0.0f));

@@ -129,6 +129,12 @@ struct ImageData {
     std::string alignment;
     /** The size of the image in pixels */
     glm::vec2 size;
+    /**
+     * Set by the owner of a generated layer (a text layer draws through one): extra pivot in the
+     * layer's own space and extra shift in scene space, both y up.
+     */
+    mutable glm::vec2 layerPivot = glm::vec2 (0.0f);
+    mutable glm::vec3 sceneShift = glm::vec3 (0.0f);
     /** Parallax depth used for parallax scrolling */
     UserSettingUniquePtr parallaxDepth;
     /** The color blending mode for this image */
@@ -669,7 +675,16 @@ struct TextData {
     UserSettingUniquePtr parallaxDepth = nullptr;
     /** Rotation about x, y and z in radians */
     UserSettingUniquePtr angles = nullptr;
-    // TODO: PARSE LIMITS TOO!
+    /** Extra advance after every glyph (x) and extra line height (y), in text pixels */
+    glm::vec2 spacing = glm::vec2 (0.0f);
+    /** Rows wider than this are wrapped when `limitWidth` is set */
+    float maxWidth = 500.0f;
+    /** At most this many rows are kept when `limitRows` is set */
+    int maxRows = 1;
+    bool limitWidth = false;
+    bool limitRows = false;
+    bool limitUseEllipsis = false;
+    bool blockAlign = false;
 };
 
 class Text : public Object, public TextData {

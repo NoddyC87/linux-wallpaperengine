@@ -14,6 +14,8 @@ struct Determinism {
     /** Scene seconds per rendered frame */
     float step = 1.0f / 30.0f;
     uint32_t seed = 1;
+    /** What the script clock shows at scene time 0, in seconds since the epoch (default: noon, 1 Jan 2025 UTC) */
+    double clockStart = 1735732800.0;
     /** A fixed pointer position for test renders: 0-1 across the viewport, (0, 0) at the top left; negative = none */
     double pointerX = -1.0;
     double pointerY = -1.0;

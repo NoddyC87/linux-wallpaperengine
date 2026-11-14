@@ -29,4 +29,6 @@ std::chrono::steady_clock::time_point Determinism::now () {
     );
 }
 
-double Determinism::scriptEpochMs () { return 1735732800000.0 + static_cast<double> (g_Time) * 1000.0; }
+double Determinism::scriptEpochMs () {
+    return Determinism::get ().clockStart * 1000.0 + static_cast<double> (g_Time) * 1000.0;
+}

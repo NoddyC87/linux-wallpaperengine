@@ -25,7 +25,7 @@ compiling that is not listed in `shaders.expected`. Run it after any change to s
 
 - scene time advances by `--time-step` seconds per frame (default 1/30), whatever the real frame rate;
 - every random generator is seeded from `--seed`;
-- scripts get a seeded `Math.random` and a `Date` that starts at noon on 1 January 2025 UTC and follows scene time;
+- scripts get a seeded `Math.random` and a `Date` that starts at noon on 1 January 2025 UTC (or at `--clock <seconds since the epoch>`, to match the time shown in a reference capture) and follows scene time;
 - the audio spectrum is a synthetic sweep that depends only on scene time;
 - the time of day is fixed at noon;
 - the renderer exits once `--screenshot` has been written (`--screenshot-delay` is the frame number).

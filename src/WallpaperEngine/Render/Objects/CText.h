@@ -8,7 +8,10 @@
 #include <glm/vec2.hpp>
 #include <glm/vec4.hpp>
 
+#include <memory>
+
 #include "WallpaperEngine/Render/CObject.h"
+#include "WallpaperEngine/Render/Text/TextLayout.h"
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptableObject.h"
 
@@ -53,36 +56,20 @@ private:
     // every time the rendered text changes.
     void rebuildTextureFrom (const std::string& text);
 
-    // rebuildTextureFrom() helpers
-    struct TextExtent {
-	int width;
-	int height;
-	int ascent;
-    };
-    TextExtent measureText (const std::string& text) const;
-    bool shrinkToTextureLimit (const std::string& text, TextExtent& extent, glm::vec2& kept);
-    std::vector<uint8_t> rasterize (const std::string& text, const TextExtent& extent) const;
-    void uploadTexture (int width, int height, const std::vector<uint8_t>& pixels);
     void buildShader ();
     void uploadQuadVertices ();
 
-    // setup() helpers (kept small to keep the setup flow linear).
-    bool initFreeType ();
-    bool loadEmbeddedFont ();
-    bool loadSystemFont ();
-    float computeRequestedPixelSize () const;
-    unsigned int computeEffectivePixelSize (float requested) const;
+    /** Shift (scene space) that keeps an anchored layer on its edge of the visible screen */
+    [[nodiscard]] glm::vec3 anchorShift () const;
     void initScriptLayer ();
 
     const Text& m_text;
     std::string m_lastRenderedText;
-    unsigned int m_lastPixelSize = 0;
-    float m_requestedPixelSize = 0.0f;
+    float m_lastPointSize = 0.0f;
     Scripting::ScriptLayerHandle m_layerHandle = Scripting::kInvalidLayerHandle;
 
-    FT_Library m_ftLibrary = nullptr;
-    FT_Face m_ftFace = nullptr;
-    std::vector<uint8_t> m_fontData;
+    std::unique_ptr<Typography::FontSet> m_fonts;
+    Typography::Layout m_layout;
 
     GLuint m_texture = 0;
     GLuint m_program = 0;

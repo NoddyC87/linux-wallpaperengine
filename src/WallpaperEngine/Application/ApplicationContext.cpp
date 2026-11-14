@@ -718,6 +718,10 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    Determinism::get ().seed = static_cast<uint32_t> (std::stoul (value));
 	});
 
+    debuggingGroup.add_argument ("--clock")
+	.help ("With --deterministic: the time scripts see at the start, in seconds since the epoch (UTC)")
+	.action ([] (const std::string& value) -> void { Determinism::get ().clockStart = std::stod (value); });
+
     debuggingGroup.add_argument ("-z", "--dump-structure")
 	.help ("Dumps the structure of the backgrounds")
 	.flag ()

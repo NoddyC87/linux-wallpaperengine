@@ -17,6 +17,7 @@
 #include "WallpaperEngine/Render/FBOProvider.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
+#include "WallpaperEngine/Render/Text/TextLayout.h"
 #include "WallpaperEngine/Render/WallpaperState.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 
@@ -593,4 +594,110 @@ TEST_CASE ("Lenient JSON: comments and trailing commas are dropped") {
     REQUIRE (json["b"] == "x // not a comment, }");
     // the line count is kept
     REQUIRE (std::ranges::count (lenientJson (text), '\n') == std::ranges::count (text, '\n'));
+}
+
+TEST_CASE ("UTF-8 is decoded to code points, bad bytes become U+FFFD") {
+    using WallpaperEngine::Render::Typography::decodeUtf8;
+    REQUIRE (decodeUtf8 ("a\xC3\xBC\xE2\x82\xAC\xF0\x9F\x98\x80") == U"a\u00FC\u20AC\U0001F600");
+    REQUIRE (decodeUtf8 ("a\xFFz") == U"a\uFFFDz");
+    // cut off in the middle of a character, and an overlong form
+    REQUIRE (decodeUtf8 ("\xE2\x82") == U"\uFFFD\uFFFD");
+    REQUIRE (decodeUtf8 ("\xC0\xAF") == U"\uFFFD\uFFFD");
+    REQUIRE (decodeUtf8 ("").empty ());
+}
+
+TEST_CASE ("System font names map to their Windows families") {
+    using WallpaperEngine::Render::Typography::FontSet;
+    REQUIRE (FontSet::systemFamily ("systemfont_arial") == "Arial");
+    REQUIRE (FontSet::systemFamily ("systemfont_segoe") == "Segoe UI");
+    REQUIRE (FontSet::systemFamily ("fonts/own.ttf").empty ());
+}
+
+TEST_CASE ("Text layout: rows, wrapping, limits and pivots") {
+    using namespace WallpaperEngine::Render::Typography;
+    FontSet fonts ("systemfont_arial", 10.0f, nullptr);
+    if (!fonts.valid ()) {
+	SKIP ("no system font available");
+    }
+    // 10 pt at 300 dpi
+    REQUIRE (fonts.pixelSize () == Catch::Approx (10.0f * 300.0f / 72.0f).margin (1.0));
+
+    LayoutOptions options;
+    const Layout one = layoutText (fonts, U"Hello world", options);
+    REQUIRE (one.rows == 1);
+    REQUIRE (!one.glyphs.empty ());
+    REQUIRE (one.rowAdvance == fonts.lineHeight ());
+    // centred: no horizontal pivot; the middle between ascender and baseline sits on the origin
+    REQUIRE (one.pivot.x == 0.0f);
+    REQUIRE (one.pivot.y == Catch::Approx ((one.bounds.y + one.bounds.w) * 0.5f - fonts.ascender () * 0.5f));
+
+    // explicit lines; extra line height
+    options.spacing = { 0.0f, 7.0f };
+    const Layout three = layoutText (fonts, U"a\nbb\r\nccc", options);
+    REQUIRE (three.rows == 3);
+    REQUIRE (three.rowAdvance == fonts.lineHeight () + 7.0f);
+    REQUIRE (three.rowWidths[0] < three.rowWidths[1]);
+    REQUIRE (three.rowWidths[1] < three.rowWidths[2]);
+    options.spacing = glm::vec2 (0.0f);
+
+    // extra advance per glyph
+    LayoutOptions spaced;
+    spaced.spacing = { 5.0f, 0.0f };
+    REQUIRE (
+	layoutText (fonts, U"abc", spaced).rowWidths[0] == layoutText (fonts, U"abc", options).rowWidths[0] + 15.0f
+    );
+
+    // left and right: the box starts or ends at the origin
+    options.horizontalAlign = 0;
+    Layout aligned = layoutText (fonts, U"Hello", options);
+    REQUIRE (aligned.pivot.x == aligned.size ().x * 0.5f);
+    options.horizontalAlign = 2;
+    aligned = layoutText (fonts, U"Hello", options);
+    REQUIRE (aligned.pivot.x == -aligned.size ().x * 0.5f);
+    // top: the ascender line sits on the origin; bottom: the descender of the last row
+    options.verticalAlign = 2;
+    aligned = layoutText (fonts, U"Hello\nyou", options);
+    REQUIRE (aligned.pivot.y == Catch::Approx ((aligned.bounds.y + aligned.bounds.w) * 0.5f - fonts.ascender ()));
+    options.verticalAlign = 0;
+    aligned = layoutText (fonts, U"Hello\nyou", options);
+    REQUIRE (
+	aligned.pivot.y
+	== Catch::Approx ((aligned.bounds.y + aligned.bounds.w) * 0.5f - (fonts.descender () - aligned.rowAdvance))
+    );
+
+    // wrapping: no row is wider than the limit, words stay whole
+    LayoutOptions wrap;
+    const float full = layoutText (fonts, U"one two three four five six", wrap).rowWidths[0];
+    wrap.maxWidth = full * 0.4f;
+    const Layout wrapped = layoutText (fonts, U"one two three four five six", wrap);
+    REQUIRE (wrapped.rows >= 3);
+    for (const float width : wrapped.rowWidths) {
+	REQUIRE (width <= wrap.maxWidth + 1.0f);
+    }
+    // a word longer than the limit is split rather than lost
+    wrap.maxWidth = layoutText (fonts, U"abc", wrap).rowWidths[0];
+    wrap.maxWidth += 1.0f;
+    REQUIRE (layoutText (fonts, U"abcabcabc", wrap).rows >= 3);
+
+    // row limit, with and without the ellipsis
+    LayoutOptions limit;
+    limit.maxRows = 2;
+    const Layout cut = layoutText (fonts, U"a\nb\nc\nd", limit);
+    REQUIRE (cut.rows == 2);
+    limit.ellipsis = true;
+    const Layout dotted = layoutText (fonts, U"a\nb\nc\nd", limit);
+    REQUIRE (dotted.rows == 2);
+    REQUIRE (dotted.rowWidths[1] > cut.rowWidths[1]);
+    // nothing was cut: no ellipsis
+    REQUIRE (layoutText (fonts, U"a\nb", limit).rowWidths[1] == cut.rowWidths[1]);
+
+    // empty text and spaces draw nothing
+    REQUIRE (layoutText (fonts, U"", options).glyphs.empty ());
+    REQUIRE (layoutText (fonts, U"   ", options).glyphs.empty ());
+
+    // the picture has the size of the ink box
+    const Bitmap bitmap = rasterize (fonts, one, 8192);
+    REQUIRE (bitmap.width == static_cast<int> (one.size ().x));
+    REQUIRE (bitmap.height == static_cast<int> (one.size ().y));
+    REQUIRE (std::ranges::any_of (bitmap.rgba, [] (const uint8_t value) { return value != 255 && value != 0; }));
 }

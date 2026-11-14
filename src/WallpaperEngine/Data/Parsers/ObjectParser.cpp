@@ -187,7 +187,7 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	std::move (base),
 	TextData {
 	    .text = it.user ("text", project.properties),
-	    .font = it.optional ("font", std::string ()),
+	    .font = it.optional ("font", std::string ("systemfont_arial")),
 	    .pointSize = it.user ("pointsize", project.properties, 32.0f),
 	    .size = it.optional ("size", glm::vec2 (0.0f)),
 	    .scale = it.user ("scale", project.properties, glm::vec3 (1.0f)),
@@ -196,8 +196,8 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	    .visible = it.user ("visible", project.properties, true),
 	    .alignment = it.optional ("horizontalalign", it.optional ("alignment", std::string ("center"))),
 	    .verticalalign = it.optional ("verticalalign", std::string ("center")),
-	    .padding = it.optional ("padding", glm::vec2 (0.0f)),
-	    .anchor = it.optional ("anchor", std::string ("center")),
+	    .padding = it.optional ("padding", glm::vec2 (32.0f)),
+	    .anchor = it.optional ("anchor", std::string ("none")),
 	}
     );
 
@@ -223,6 +223,13 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 	const JSON& plain = value->is_object () && value->contains ("value") ? (*value)["value"] : *value;
 	return plain.is_boolean () ? plain.get<bool> () : (plain.is_number () && plain.get<double> () != 0.0);
     };
+    text->spacing = it.optional ("spacing", glm::vec2 (0.0f));
+    text->maxWidth = it.optional ("maxwidth", 500.0f);
+    text->maxRows = it.optional ("maxrows", 1);
+    text->limitWidth = flag ("limitwidth");
+    text->limitRows = flag ("limitrows");
+    text->limitUseEllipsis = flag ("limituseellipsis");
+    text->blockAlign = flag ("blockalign");
     text->style.outline = flag ("outline");
     text->style.outlineThickness = it.optional ("outlinethickness", 1.0f);
     text->style.outlineColor = it.optional ("outlinecolor", glm::vec3 (0.0f));
@@ -258,12 +265,12 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
 
     JSON layer = it;
     for (const char* key : { "text", "font", "pointsize", "padding", "color", "brightness", "anchor", "horizontalalign",
-			     "verticalalign" }) {
+			     "verticalalign", "spacing" }) {
 	layer.erase (key);
     }
     layer["size"] = std::to_string (size.x) + " " + std::to_string (size.y);
-    // the layer quad is pivoted on the origin the same way the text is
-    layer["alignment"] = text->verticalalign + " " + text->alignment;
+    // the text layer places the quad itself (see CText): the layout decides the pivot
+    layer["alignment"] = "center";
 
     const JSON material = { { "passes",
 			      JSON::array (

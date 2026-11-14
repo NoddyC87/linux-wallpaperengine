@@ -312,6 +312,15 @@
       "note": "lookup table filter from the install, half mixed in"
     },
     {
+      "id": "micro-text-layout",
+      "source": "micro:text-layout",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "note": "Text: alignment pivots, lines, wrapping, row limit with ellipsis, block alignment, spacing, UTF-8, ligatures, emoji fallback (font from the install)"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [

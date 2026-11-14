@@ -51,11 +51,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "liveVisibility", true },
     };
     caps["text"] = {
-	{ "multiline", false },
-	{ "shaping", false },
-	{ "utf8", false },
-	{ "effects", true },
-	{ "styles", { "background", "outline", "shadow" } },
+	{ "multiline", true },   { "shaping", true },
+	{ "utf8", true },        { "wrapping", true },
+	{ "systemFonts", true }, { "fontFallback", true },
+	{ "effects", true },     { "styles", { "background", "outline", "shadow" } },
     };
     caps["particles"] = {
 	{ "emitters", { "boxrandom", "sphererandom" } },
