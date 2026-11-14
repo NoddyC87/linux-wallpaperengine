@@ -133,14 +133,15 @@ void CText::ensureEffectLayer () {
 	return;
     }
     // Wallpaper Engine sizes the layer rect from the glyph bounds plus padding on both sides
-    // (padding clamped to 512), not from the editor's "size" box (Research/NOTES.md, text layer
-    // rect). Grow only, so a clock or day name changing length doesn't rebuild every frame.
+    // (padding clamped to 512), not from the editor's "size" box. The size follows the text
+    // exactly: effects work on the whole rect, so a rect left over from a wider text would bend
+    // or cut the glyphs differently.
     const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
     const glm::ivec2 needed = glm::max (glm::ivec2 (glm::ceil (m_quadSize + 2.0f * pad)), glm::ivec2 (4));
-    if (m_effectLayer != nullptr && needed.x <= m_targetSize.x && needed.y <= m_targetSize.y) {
+    if (m_effectLayer != nullptr && needed == m_targetSize) {
 	return;
     }
-    m_targetSize = glm::max (m_targetSize, needed);
+    m_targetSize = needed;
 
     auto& layer = *m_text.effectLayer;
     layer.size = glm::vec2 (m_targetSize);

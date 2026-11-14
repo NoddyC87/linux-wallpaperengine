@@ -499,10 +499,16 @@ Layout WallpaperEngine::Render::Typography::layoutText (
 	    }
 	}
     }
+    // The box is as tall as the rows themselves (ascender of the first to descender of the last),
+    // not just the ink: effects such as Perspective need that room above and below the glyphs.
+    const float rowsBottom
+	= fonts.descender () - static_cast<float> (std::max (layout.rows - 1, 0)) * layout.rowAdvance;
     if (!ink) {
-	// nothing to draw (spaces only): the box of the rows themselves
-	bounds = { 0.0f, fonts.descender () - static_cast<float> (std::max (layout.rows - 1, 0)) * layout.rowAdvance,
-		   widest, fonts.ascender () };
+	// nothing to draw (spaces only)
+	bounds = { 0.0f, rowsBottom, widest, fonts.ascender () };
+    } else {
+	bounds.y = std::min (bounds.y, rowsBottom);
+	bounds.w = std::max (bounds.w, fonts.ascender ());
     }
     // whole pixels, so the picture of the text lines up with them
     layout.bounds = { std::floor (bounds.x), std::floor (bounds.y), std::ceil (bounds.z), std::ceil (bounds.w) };

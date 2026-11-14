@@ -113,7 +113,8 @@ struct PlacedGlyph {
 
 struct Layout {
     std::vector<PlacedGlyph> glyphs;
-    /** Box around the ink: x0, y0 (bottom), x1, y1 (top) */
+    /** Box of the text: the ink sideways, the full rows (or the ink where it sticks out) in height: x0, y0 (bottom),
+     * x1, y1 (top) */
     glm::vec4 bounds = glm::vec4 (0.0f);
     /** Distance between baselines */
     float rowAdvance = 0.0f;
