@@ -32,6 +32,11 @@ public:
     ~CPass ();
 
     void render ();
+    /**
+     * For a pass that redraws a layer already drawn with its colour (the blend-mode pass): the
+     * layer's colour, brightness and opacity are not applied a second time
+     */
+    void useNeutralColour ();
 
     void setDestination (std::shared_ptr<const CFBO> drawTo);
     void setInput (std::shared_ptr<const TextureProvider> input);
@@ -43,6 +48,7 @@ public:
     void setModelMatrix (const glm::mat4* model);
     void setViewProjectionMatrix (const glm::mat4* viewProjection);
     void setBlendingMode (BlendingMode blendingmode);
+    [[nodiscard]] AlphaWritingMode getAlphaWriting () const { return this->m_pass.alphaWriting; }
     [[nodiscard]] BlendingMode getBlendingMode () const;
     [[nodiscard]] std::shared_ptr<const CFBO> resolveFBO (const std::string& name) const;
 
@@ -160,7 +166,7 @@ private:
     [[nodiscard]] std::shared_ptr<const TextureProvider> resolveTexture0 ();
     [[nodiscard]] TextureAnimationState
     resolveTextureAnimationState (const std::shared_ptr<const TextureProvider>& texture) const;
-    void bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& texture, uint32_t frame);
+    void bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& requested, uint32_t frame);
     /** Values that follow the model matrix and the pointer, refreshed for every draw */
     void updateDerivedUniforms ();
     void bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const TextureProvider>& texture0);
@@ -203,6 +209,8 @@ private:
     std::shared_ptr<const TextureProvider> m_input = nullptr;
     std::shared_ptr<const TextureProvider> m_previousInput = nullptr;
     glm::vec4 m_texture0Resolution = {};
+    /** This draw's copy of the frame, when the pass reads the buffer it draws into */
+    std::shared_ptr<const TextureProvider> m_frameCopy = nullptr;
 
     /** Wallpaper Engine has ten texture slots; each has its own information uniforms */
     static constexpr int TEXTURE_SLOTS = 10;

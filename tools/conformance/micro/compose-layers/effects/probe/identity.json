@@ -1,0 +1,10 @@
+{
+	"name": "Conformance identity",
+	"group": "conformance",
+	"version": 1,
+	"passes": [
+		{
+			"material": "materials/effects/probe_identity.json"
+		}
+	]
+}

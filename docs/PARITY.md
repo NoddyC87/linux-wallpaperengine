@@ -181,10 +181,10 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Model layer (`model`) | missing | R6a | Placeholder |
 | Camera paths layer (`camera` + `path`) | missing | R6a | Placeholder |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
-| Compose layer (`passthrough` model) | partial | R2b | Works for common cases |
+| Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
 | Solid layer template | partial | R1 | Parsed |
 | Full-screen layer (`fullscreen`) | partial | R1 | |
-| Project layer (`projectlayer`) | missing | R2b | |
+| Project layer (`projectlayer`) | missing | R6a | Needs the 3D projection work |
 
 ### 3.2 Keys common to every layer
 
@@ -214,11 +214,11 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `color` | done | R1 | |
 | `alpha` | done | R1 | |
 | `brightness` | done | R1 | |
-| `colorBlendMode` (values 0 to 31) | partial | R2b | Extra blend pass; not the exact compositing |
+| `colorBlendMode` (values 0 to 31) | done | R2b | Values 1 to 30 run the shipped blend pass over a copy of the frame; 0 and 31 are normal. Colour and opacity are applied once |
 | `effects` | done | R2b | See section 7 |
 | `alignment` (nine pivots) | done | R1 |  |
 | `anchor` on image layers | excluded | - | Image layers have no anchor on Windows either; only text layers do |
-| `copybackground` | missing | R2b | Ignored |
+| `copybackground` | partial | R2b | A pass that reads the frame while drawing into it gets a copy; the layer key itself is not consulted |
 | `perspective` | missing | R2b | Deferred with the perspective mesh |
 | `castshadow` | missing | R6b | |
 | `ledsource` | missing | A5 | |
@@ -235,9 +235,9 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `fullscreen` | partial | R1 | |
 | `autosize` | partial | R2a | Texture size is used when the layer gives none; sprite-sheet frame size is R2a |
 | `nopadding` | done | R2a | Switches off the 0.15-texel edge inset |
-| `passthrough` | partial | R2b | |
+| `passthrough` | done | R2b |  |
 | `solidlayer` | partial | R1 | Parsed |
-| `projectlayer` | missing | R2b | |
+| `projectlayer` | missing | R6a | Needs the 3D projection work |
 | `instanced` | missing | R6a | |
 | `puppet` | partial | R7 | Static mesh only |
 
@@ -399,7 +399,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Texture resolution setting (full / half / auto) | partial | A1a | `--texture-resolution half` loads one mip level down and sets `g_TextureReductionScale`; `auto` and the live setting are A1a |
 | Reserved target `_rt_FullFrameBuffer` | done | R2b | |
 | Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
-| Reserved target `_rt_FullAlphaMask` | missing | R2b | |
+| Reserved target `_rt_FullAlphaMask` | missing | R7 | Used by clipping masks on puppets |
 | Reserved target `_rt_MipMappedFrameBuffer` | missing | R6b | |
 | Reserved target `_rt_shadowAtlas` | missing | R6b | |
 | Sampler state: trilinear or 8x anisotropic by sampler flag | missing | R2b | unchecked |
@@ -434,10 +434,12 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `functions` | missing | R5a | `clear` actions are called from scripts |
 | `name`, `group`, `version`, `replacementkey` metadata | done | R2b | Not used at run time on Windows either |
 | Effect chain ping-pong between layer targets | done | R2b | |
-| Final-pass hook straight to the scene target | partial | R2b | unchecked |
-| Child objects rendered inside the parent's target | missing | R2b | |
+| Final-pass hook straight to the scene target | partial | R2b | The last pass draws into the scene with the layer's transform; the exact blend-state switches around it are not reproduced |
+| Child objects rendered inside the parent's target | missing | R6a | Only fullscreen layers with children use it; no shipped or installed scene found that does |
 | Effect visibility changing at run time | done | R2b | The layer's chain is rebuilt when an effect is switched on or off |
 | `usershadervalues` (property to material constant) | done | R2b | |
+| Reading the frame while drawing into it (blend modes, composite effects, refraction) | done | R2b | The pass reads a copy taken just before it draws |
+| Option names are upper case whatever the file says | done | R2b | |
 
 ### 7.2 `material.json`
 
@@ -447,19 +449,19 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `combos` | done | R2b | |
 | `constantshadervalues` | done | R2b | |
 | `usershadervalues` | done | R2b | |
-| `textures` (slots, `null` entries) | partial | R2b | 8 of 10 slots |
+| `textures` (slots, `null` entries) | done | R2b | Ten slots; `null` keeps the slot below |
 | `usertextures` | partial | R2b | See section 6 |
 | `blending: normal` | done | R2b | |
 | `blending: translucent` | done | R2b | |
 | `blending: additive` | done | R2b | |
-| `blending: alphatocoverage` | missing | R2b | |
-| `alphawriting` | missing | R2b | |
+| `blending: alphatocoverage` | partial | R6a | Parsed and set; it only changes anything on multisampled targets, which arrive with 3D |
+| `alphawriting` | done | R2b | `default` writes alpha into a layer's own buffers and not into the scene |
 | `depthtest` | done | R2b | |
 | `depthwrite` | done | R2b | |
 | `cullmode` | done | R2b | |
-| Implicit combos from blending (`ADDITIVE`, `ALPHATOCOVERAGE`) | missing | R2b | unchecked |
-| Instance pass overrides merged over the material | partial | R2b | Not a deep merge |
-| Multiply, minimum and maximum blend states | missing | R2b | unchecked |
+| Implicit combos from blending (`ADDITIVE`, `ALPHATOCOVERAGE`) | done | R2b |  |
+| Instance pass overrides merged over the material | partial | R2b | Options, constants and textures; render-state keys in an instance pass are not read (the editor does not write them) |
+| Multiply, minimum and maximum blend states | missing | R7 | Raised by the executor around child draws and masks |
 
 ## 8. Shipped effects
 
@@ -1542,11 +1544,11 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 8 | 12 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 29 | 17 | 20 | 0 | 7 | 0 | 73 |
-| 3. Layers | 13 | 17 | 30 | 0 | 1 | 2 | 63 |
+| 3. Layers | 12 | 15 | 33 | 0 | 1 | 2 | 63 |
 | 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
-| 7. Effects executor and materials | 6 | 7 | 29 | 0 | 1 | 0 | 43 |
+| 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
 | 9. Post-processing | 5 | 2 | 1 | 0 | 4 | 0 | 12 |
 | 10. Text | 15 | 9 | 8 | 0 | 0 | 0 | 32 |
@@ -1569,4 +1571,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **621** | **230** | **306** | **0** | **17** | **38** | **1212** |
+| **Total** | **617** | **228** | **314** | **0** | **17** | **38** | **1214** |

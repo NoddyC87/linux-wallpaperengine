@@ -107,6 +107,12 @@ public:
      * @return The main FBO of this wallpaper
      */
     [[nodiscard]] std::shared_ptr<const CFBO> getFBO () const;
+    /**
+     * Copies what has been drawn so far into a second buffer and returns it. A pass that reads
+     * the frame (blend modes, composite effects, refraction) while drawing into it reads this
+     * copy: reading and writing the same buffer at once is not allowed.
+     */
+    [[nodiscard]] std::shared_ptr<const CFBO> captureFrame ();
 
     /**
      * Updates the UVs coordinates if window/screen/vflip/projection has changed
@@ -185,6 +191,7 @@ protected:
 
     /** The FBO used for scene output */
     std::shared_ptr<const CFBO> m_sceneFBO = nullptr;
+    std::shared_ptr<CFBO> m_frameCopy = nullptr;
 
     GLuint m_vaoBuffer = GL_NONE;
 

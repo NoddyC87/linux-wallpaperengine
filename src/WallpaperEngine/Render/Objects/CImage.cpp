@@ -31,40 +31,6 @@ using namespace WallpaperEngine::Data::Builders;
 using namespace WallpaperEngine::Data::Utils;
 
 namespace {
-bool isMagentaNeonTint (const glm::vec3& color) { return color.r > 0.55f && color.g < 0.25f && color.b > 0.45f; }
-
-std::optional<glm::vec3> findMagentaCompositeTint (const Image& image, const std::vector<int>& skippedEffectIds) {
-    for (const auto& effect : image.effects) {
-	if (std::find (skippedEffectIds.begin (), skippedEffectIds.end (), static_cast<int> (effect->id))
-	    != skippedEffectIds.end ()) {
-	    continue;
-	}
-	if (!effect->visible->value->getBool ()) {
-	    continue;
-	}
-
-	for (const auto& passOverride : effect->passOverrides) {
-	    const auto compositeCombo = passOverride->combos.find ("COMPOSITE");
-	    if (compositeCombo == passOverride->combos.end () || compositeCombo->second != 2) {
-		continue;
-	    }
-
-	    const auto compositeColor = passOverride->constants.find ("compositecolor");
-	    if (compositeColor == passOverride->constants.end () || compositeColor->second == nullptr
-		|| compositeColor->second->value == nullptr) {
-		continue;
-	    }
-
-	    const auto tint = compositeColor->second->value->getVec3 ();
-	    if (isMagentaNeonTint (tint)) {
-		return tint;
-	    }
-	}
-    }
-
-    return std::nullopt;
-}
-
 struct PuppetMeshBlock {
     size_t headerOffset = 0;
     uint32_t vertexBytes = 0;
@@ -569,8 +535,6 @@ void CImage::rebuildPasses () {
     this->m_swaps.clear ();
     this->m_filteredBinds.clear ();
     this->m_virtualPassess.clear ();
-    this->m_materials.compatibilityMaterials.clear ();
-    this->m_materials.compatibilityOverrides.clear ();
     this->m_currentMainFBO = this->m_mainFBO;
     this->m_currentSubFBO = this->m_subFBO;
     this->m_initialized = false;
@@ -741,36 +705,9 @@ void CImage::setup () {
 	}
     }
 
-    if (!debug.baseOnly) {
-	const auto magentaCompositeTint = findMagentaCompositeTint (this->m_image, debug.skipEffects);
-	if (magentaCompositeTint.has_value ()) {
-	    auto tintOverride = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
-		.id = -1,
-		.combos = {
-		    { "BLENDMODE", 30 },
-		},
-		.constants = {},
-		.textures = {},
-	    });
-	    tintOverride->constants.emplace ("color", UserSettingBuilder::fromValue (magentaCompositeTint.value ()));
-	    tintOverride->constants.emplace ("alpha", UserSettingBuilder::fromValue (1.0f));
-
-	    this->m_materials.compatibilityMaterials.emplace_back (
-		MaterialParser::load (this->getScene ().getScene ().project, "materials/effects/tint.json")
-	    );
-	    this->m_materials.compatibilityOverrides.emplace_back (std::move (tintOverride));
-
-	    this->m_passes.push_back (new CPass (
-		*this, std::make_shared<FBOProvider> (this),
-		**this->m_materials.compatibilityMaterials.back ()->passes.begin (),
-		*this->m_materials.compatibilityOverrides.back (), std::nullopt, std::nullopt
-	    ));
-	    this->m_passFlips.push_back (true);
-	}
-    }
-
-    // extra render pass if there's any blending to be done
-    if (!debug.baseOnly && this->m_image.colorBlendMode->value->getInt () > 0) {
+    // blend modes 0 and 31 both mean "normal": no extra pass
+    if (const int blendMode = this->m_image.colorBlendMode->value->getInt ();
+	!debug.baseOnly && blendMode > 0 && blendMode != 31) {
 	this->m_materials.colorBlending.material
 	    = MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json");
 	this->m_materials.colorBlending.override = std::make_unique<ImageEffectPassOverride> (ImageEffectPassOverride {
@@ -787,6 +724,8 @@ void CImage::setup () {
 	    *this->m_materials.colorBlending.override, std::nullopt, std::nullopt
 	));
 	this->m_passFlips.push_back (true);
+	// the passes before this one have applied the layer's colour already
+	this->m_passes.back ()->useNeutralColour ();
     }
 
     // if there's more than one pass the blendmode has to be moved from the beginning to the end
@@ -981,9 +920,13 @@ void CImage::render () {
     for (const auto end = this->m_passes.end (); cur != end; ++cur) {
 	runSwaps (static_cast<size_t> (cur - this->m_passes.begin ()));
 
-	if (std::next (cur) == end) {
-	    glColorMask (true, true, true, false);
-	}
+	// Alpha is written into the layer's own buffers and left alone in the scene, unless the
+	// material says otherwise ("alphawriting")
+	const bool intoScene = std::next (cur) == end;
+	const auto alphaWriting = (*cur)->getAlphaWriting ();
+	const bool writeAlpha
+	    = alphaWriting == AlphaWritingMode_Enabled || (alphaWriting == AlphaWritingMode_Default && !intoScene);
+	glColorMask (true, true, true, writeAlpha);
 
 	(*cur)->render ();
     }

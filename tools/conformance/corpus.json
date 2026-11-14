@@ -90,6 +90,24 @@
       "note": "Our own effect: a frame counter carried between frames by the swap step, conditions on targets, passes and bindings, fit sizing, and a second effect switched on after one second"
     },
     {
+      "id": "micro-blend-modes",
+      "source": "micro:blend-modes",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.002,
+      "note": "Layer colorBlendMode over a flat background: normal, 31 (also normal), multiply, screen, add, darken, lighten, difference; top row opaque, bottom row at half opacity"
+    },
+    {
+      "id": "micro-compose-layers",
+      "source": "micro:compose-layers",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.002,
+      "note": "Compose layers (which copy what is behind them) with an effect that changes nothing, placed, scaled, mirrored and rotated: the picture must be the plain background pattern"
+    },
+    {
       "id": "micro-camera-zoom",
       "source": "micro:camera-zoom",
       "frames": [

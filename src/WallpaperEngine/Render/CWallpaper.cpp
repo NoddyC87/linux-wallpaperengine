@@ -378,6 +378,34 @@ std::shared_ptr<const CFBO> CWallpaper::findFBO (const std::string& name) const 
 
 std::shared_ptr<const CFBO> CWallpaper::getFBO () const { return this->m_sceneFBO; }
 
+std::shared_ptr<const CFBO> CWallpaper::captureFrame () {
+    const auto width = static_cast<GLint> (this->m_sceneFBO->getRealWidth ());
+    const auto height = static_cast<GLint> (this->m_sceneFBO->getRealHeight ());
+
+    if (this->m_frameCopy == nullptr) {
+	this->m_frameCopy = std::make_shared<CFBO> (
+	    "_rt_FullFrameBufferCopy", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, width, height, width, height
+	);
+    }
+
+    GLint previousRead = 0, previousDraw = 0;
+    glGetIntegerv (GL_READ_FRAMEBUFFER_BINDING, &previousRead);
+    glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &previousDraw);
+    // the copy must be complete whatever the pass about to draw has masked
+    GLboolean mask[4] = {};
+    glGetBooleanv (GL_COLOR_WRITEMASK, mask);
+    glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, this->m_sceneFBO->getFramebuffer ());
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, this->m_frameCopy->getFramebuffer ());
+    glBlitFramebuffer (0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    glColorMask (mask[0], mask[1], mask[2], mask[3]);
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, static_cast<GLuint> (previousRead));
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, static_cast<GLuint> (previousDraw));
+    return this->m_frameCopy;
+}
+
 std::unique_ptr<CWallpaper> CWallpaper::fromWallpaper (
     const Wallpaper& wallpaper, RenderContext& context, AudioContext& audioContext,
     WebBrowser::WebBrowserContext* browserContext, const WallpaperState::TextureUVsScaling& scalingMode,

@@ -1,0 +1,167 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0 0 0",
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "background pattern",
+			"image": "models/pattern.json",
+			"origin": "960 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "1920 1080",
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "plain",
+			"image": "models/util/composelayer.json",
+			"origin": "400 800 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "400 300",
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/identity.json",
+					"id": 60,
+					"name": "identity",
+					"visible": true,
+					"passes": [
+						{
+							"id": 51
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 11,
+			"name": "scaled",
+			"image": "models/util/composelayer.json",
+			"origin": "1000 800 0",
+			"scale": "0.5 1.5 1",
+			"angles": "0 0 0",
+			"size": "400 300",
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/identity.json",
+					"id": 61,
+					"name": "identity",
+					"visible": true,
+					"passes": [
+						{
+							"id": 51
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 12,
+			"name": "mirrored",
+			"image": "models/util/composelayer.json",
+			"origin": "1500 800 0",
+			"scale": "-1 1 1",
+			"angles": "0 0 0",
+			"size": "400 300",
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/identity.json",
+					"id": 62,
+					"name": "identity",
+					"visible": true,
+					"passes": [
+						{
+							"id": 51
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 13,
+			"name": "rotated 90",
+			"image": "models/util/composelayer.json",
+			"origin": "400 300 0",
+			"scale": "1 1 1",
+			"angles": "0 0 1.5707963",
+			"size": "400 300",
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/identity.json",
+					"id": 63,
+					"name": "identity",
+					"visible": true,
+					"passes": [
+						{
+							"id": 51
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 14,
+			"name": "rotated 30",
+			"image": "models/util/composelayer.json",
+			"origin": "1000 300 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0.5235988",
+			"size": "400 300",
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/identity.json",
+					"id": 64,
+					"name": "identity",
+					"visible": true,
+					"passes": [
+						{
+							"id": 51
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 15,
+			"name": "mirrored, scaled and rotated like a real wallpaper does",
+			"image": "models/util/composelayer.json",
+			"origin": "1500 300 0",
+			"scale": "-0.109 0.353 1",
+			"angles": "0 0 -1.5707963",
+			"size": "1920 1080",
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/probe/identity.json",
+					"id": 65,
+					"name": "identity",
+					"visible": true,
+					"passes": [
+						{
+							"id": 51
+						}
+					]
+				}
+			]
+		}
+	]
+}

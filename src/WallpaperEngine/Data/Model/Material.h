@@ -14,6 +14,8 @@ enum BlendingMode {
     BlendingMode_Normal = 1,
     BlendingMode_Translucent = 2,
     BlendingMode_Additive = 3,
+    /** No blending; coverage of multisampled targets follows alpha */
+    BlendingMode_AlphaToCoverage = 4,
 };
 
 enum CullingMode { CullingMode_Unknown = 0, CullingMode_Normal = 1, CullingMode_Disable = 2 };
@@ -28,6 +30,14 @@ enum DepthwriteMode {
     DepthwriteMode_Unknown = 0,
     DepthwriteMode_Disabled = 1,
     DepthwriteMode_Enabled = 2,
+};
+
+/** Whether a pass writes the alpha channel of its target */
+enum AlphaWritingMode {
+    /** Left to where the pass draws: yes into a layer's own buffers, no into the scene */
+    AlphaWritingMode_Default = 0,
+    AlphaWritingMode_Enabled = 1,
+    AlphaWritingMode_Disabled = 2,
 };
 
 struct MaterialPass {
@@ -49,6 +59,7 @@ struct MaterialPass {
     ComboMap combos;
     /** Constant shader values (e.g., overbright, bloom settings) */
     ShaderConstantMap constants;
+    AlphaWritingMode alphaWriting = AlphaWritingMode_Default;
 };
 
 struct Material {

@@ -128,6 +128,7 @@ void CPass::setupRenderFramebuffer () const {
     glViewport (0, 0, this->m_drawTo->getRealWidth (), this->m_drawTo->getRealHeight ());
 
     // set texture blending
+    glDisable (GL_SAMPLE_ALPHA_TO_COVERAGE);
     switch (this->getBlendingMode ()) {
 	case BlendingMode_Translucent:
 	    glEnable (GL_BLEND);
@@ -140,6 +141,11 @@ void CPass::setupRenderFramebuffer () const {
 	case BlendingMode_Normal:
 	    glEnable (GL_BLEND);
 	    glBlendFuncSeparate (GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
+	    break;
+	case BlendingMode_AlphaToCoverage:
+	    // only has an effect on multisampled targets; otherwise it is "normal"
+	    glDisable (GL_BLEND);
+	    glEnable (GL_SAMPLE_ALPHA_TO_COVERAGE);
 	    break;
 	default:
 	    glDisable (GL_BLEND);
@@ -183,6 +189,8 @@ void CPass::setupRenderFramebuffer () const {
 void CPass::setupRenderTexture () {
     // use the shader we have registered
     glUseProgram (this->m_programID);
+
+    this->m_frameCopy = nullptr;
 
     // slots nothing is bound to report a 2 x 2 texture, as Wallpaper Engine does
     for (int slot = 0; slot < TEXTURE_SLOTS; slot++) {
@@ -296,9 +304,20 @@ CPass::resolveTextureAnimationState (const std::shared_ptr<const TextureProvider
     return state;
 }
 
-void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& texture, uint32_t frame) {
-    if (texture == nullptr) {
+void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvider>& requested, uint32_t frame) {
+    if (requested == nullptr) {
 	return;
+    }
+
+    // A pass that reads the buffer it is drawing into gets a copy of that buffer as it stands
+    // now (one copy per draw, shared by all the slots that ask)
+    std::shared_ptr<const TextureProvider> texture = requested;
+    if (this->m_drawTo != nullptr && requested.get () == this->m_drawTo.get ()
+	&& this->m_drawTo.get () == this->m_renderable.getScene ().getFBO ().get ()) {
+	if (this->m_frameCopy == nullptr) {
+	    this->m_frameCopy = this->m_renderable.getScene ().captureFrame ();
+	}
+	texture = this->m_frameCopy;
     }
 
     // every slot plays its own animation; slot 0's frame is chosen by the caller
@@ -550,6 +569,14 @@ void CPass::render () {
 std::shared_ptr<const FBOProvider> CPass::getFBOProvider () const { return this->m_fboProvider; }
 
 const CRenderable& CPass::getRenderable () const { return this->m_renderable; }
+
+void CPass::useNeutralColour () {
+    this->addUniform ("g_Color", glm::vec3 (1.0f));
+    this->addUniform ("g_Color4", glm::vec4 (1.0f));
+    this->addUniform ("g_Brightness", 1.0f);
+    this->addUniform ("g_Alpha", 1.0f);
+    this->addUniform ("g_UserAlpha", 1.0f);
+}
 
 void CPass::setDestination (std::shared_ptr<const CFBO> drawTo) { this->m_drawTo = std::move (drawTo); }
 
