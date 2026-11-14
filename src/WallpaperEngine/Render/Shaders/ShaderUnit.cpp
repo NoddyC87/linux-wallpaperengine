@@ -3,11 +3,13 @@
 #include "WallpaperEngine/Logging/Log.h"
 #include <exception>
 #include <regex>
+#include <sstream>
 #include <stack>
 #include <string>
 #include <utility>
 
 #include "GLSLContext.h"
+#include "ShaderPreprocessor.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariable.h"
 #include "WallpaperEngine/Render/Shaders/Variables/ShaderVariableFloat.h"
@@ -32,6 +34,10 @@
 	  "#define max(x, y) max (y, x)\n"                                                                             \
 	  "#define lerp mix\n"                                                                                         \
 	  "#define frac fract\n"                                                                                       \
+	  "#define CASTI(x) (int(x))\n"                                                                                \
+	  "#define CASTU(x) (uint(x))\n"                                                                               \
+	  "#define CASTF(x) (float(x))\n"                                                                              \
+	  "#define CAST4U(x) (uvec4(x))\n"                                                                             \
 	  "#define CAST2(x) (vec2(x))\n"                                                                               \
 	  "#define CAST3(x) (vec3(x))\n"                                                                               \
 	  "#define CAST4(x) (vec4(x))\n"                                                                               \
@@ -42,6 +48,22 @@
 	  "#define int2 ivec2\n"                                                                                       \
 	  "#define int3 ivec3\n"                                                                                       \
 	  "#define int4 ivec4\n"                                                                                       \
+	  "#define uint4 uvec4\n"                                                                                      \
+	  "#define float2x2 mat2\n"                                                                                    \
+	  "#define float3x3 mat3\n"                                                                                    \
+	  "#define float4x4 mat4\n"                                                                                    \
+	  "#define float4x3 mat4x3\n"                                                                                  \
+	  "#define sampler2DComparison sampler2DShadow\n"                                                              \
+	  "#define sampler2DBackBuffer sampler2D\n"                                                                    \
+	  "#define DECLARE_SAMPLER2D_PARAMETER(t) sampler2D t\n"                                                       \
+	  "#define MAKE_SAMPLER2D_ARGUMENT(t) t\n"                                                                     \
+	  "#define DECLARE_SAMPLER2D_COMPARE_PARAMETER(t) sampler2DShadow t\n"                                         \
+	  "#define MAKE_SAMPLER2D_COMPARE_ARGUMENT(t) t\n"                                                             \
+	  "#define texSample2DCompare(s, u, d) texture(s, vec3(u, d))\n"                                               \
+	  "#define texLoad2D(s, u, r) texelFetch(s, ivec2((u) * (r)), 0)\n"                                            \
+	  "#define texSample3D texture\n"                                                                              \
+	  "#define texSample2DBackBuffer(s, u, r) texture(s, (u))\n"                                                   \
+	  "#define clip(x) if ((x) < 0.0) discard\n"                                                                   \
 	  "#define saturate(x) (clamp(x, 0.0, 1.0))\n"                                                                 \
 	  "#define texSample2D texture\n"                                                                              \
 	  "#define texSample2DLod textureLod\n"                                                                        \
@@ -62,6 +84,26 @@
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Data::Builders;
 using namespace WallpaperEngine::Render::Shaders;
+
+namespace {
+/** The type Wallpaper Engine gives each vertex attribute it knows, or nullptr for other names */
+const char* attributeType (const std::string& name) {
+    static const std::map<std::string, const char*> fixed = {
+	{ "a_Position", "vec3" }, { "a_PositionVec4", "vec4" },  { "a_PositionC1", "vec3" },   { "a_Normal", "vec3" },
+	{ "a_Tangent4", "vec4" }, { "a_BlendIndices", "uvec4" }, { "a_BlendWeights", "vec4" }, { "a_Color", "vec4" },
+    };
+    if (const auto found = fixed.find (name); found != fixed.end ()) {
+	return found->second;
+    }
+    // a_TexCoord, a_TexCoordVec3, a_TexCoordVec4, each optionally followed by C1 to C5
+    static const std::regex texCoord (R"(^a_TexCoord(Vec3|Vec4)?(C[1-5])?$)");
+    std::smatch match;
+    if (std::regex_match (name, match, texCoord)) {
+	return match[1] == "Vec3" ? "vec3" : match[1] == "Vec4" ? "vec4" : "vec2";
+    }
+    return nullptr;
+}
+} // namespace
 
 ShaderUnit::ShaderUnit (
     const GLSLContext::UnitType type, std::string file, std::string content, const AssetLocator& assetLocator,
@@ -135,180 +177,16 @@ void ShaderUnit::preprocessVariables () {
 }
 
 void ShaderUnit::preprocessIncludes () {
-    size_t start = 0, end = 0;
-    // prepare the include content
-    while ((start = this->m_preprocessed.find ("#include", end)) != std::string::npos) {
-	// TODO: CHECK FOR ERRORS HERE, MALFORMED INCLUDES WILL NOT BE PROPERLY HANDLED
-	const size_t quoteStart = this->m_preprocessed.find_first_of ('"', start) + 1;
-	const size_t quoteEnd = this->m_preprocessed.find_first_of ('"', quoteStart);
-	const std::string filename = this->m_preprocessed.substr (quoteStart, quoteEnd - quoteStart);
-
-	// some includes might not be present
-	// and that should not be treated as an error mainly because these could come from
-	// commented out content
-	std::string content;
-
-	try {
-	    content += "// begin of include from file ";
-	    content += filename;
-	    content += "\n";
-	    content += this->m_assetLocator.includeShader (filename);
-	    content += "\n// end of included from file ";
-	    content += filename;
-	    content += "\n";
-	} catch (AssetLoadException&) {
-	    content += "// tried including file ";
-	    content += filename;
-	    content += " but was not found\n";
-	}
-
-	// replace the first two letters with a comment so the filelength doesn't change
-	this->m_preprocessed = this->m_preprocessed.replace (start, 2, "//");
-
-	this->m_includes += content;
-
-	// go to the end of the line
-	end = start;
-    }
-
-    // ensure the included files do not include other files
-    end = 0;
-
-    // then apply includes in-place
-    while ((start = this->m_includes.find ("#include", end)) != std::string::npos) {
-	const size_t lineEnd = this->m_includes.find_first_of ('\n', start);
-	// TODO: CHECK FOR ERRORS HERE, MALFORMED INCLUDES WILL NOT BE PROPERLY HANDLED
-	const size_t quoteStart = this->m_includes.find_first_of ('"', start) + 1;
-	const size_t quoteEnd = this->m_includes.find_first_of ('"', quoteStart);
-	const std::string filename = this->m_includes.substr (quoteStart, quoteEnd - quoteStart);
-
-	// some includes might not be present
-	// and that should not be treated as an error mainly because these could come from
-	// commented out content
-	std::string content;
-
-	try {
-	    content = "// begin of include from file ";
-	    content += filename;
-	    content += "\n";
-	    content += this->m_assetLocator.includeShader (filename);
-	    content += "\n// end of included from file ";
-	    content += filename;
-	    content += "\n";
-	} catch (AssetLoadException&) {
-	    content = "// tried including file ";
-	    content += filename;
-	    content += " but was not found\n";
-	}
-
-	// file contents ready, replace things
-	this->m_includes = this->m_includes.replace (start, lineEnd - start, content);
-
-	// go back to the beginning of the line to properly continue detecting things
-	end = start;
-    }
-
-    // search for the main function and add the includes before that for now
-    end = 0;
-    bool includesAdded = false;
-
-    // finally, try to place the include contents before the main function
-    while ((start = this->m_preprocessed.find (" main", end)) != std::string::npos) {
-	char value = this->m_preprocessed.at (start + 5);
-
-	end = start + 5;
-
-	if (value != ' ' && value != '(') {
-	    continue;
-	}
-
-	// main located, search for uniforms and find the latest one available
-	size_t lastAttribute = this->m_preprocessed.rfind ("attribute", start);
-	size_t lastVarying = this->m_preprocessed.rfind ("varying", start);
-	size_t lastUniform = this->m_preprocessed.rfind ("uniform", start);
-	size_t latest = lastAttribute;
-
-	if (latest == std::string::npos) {
-	    latest = lastVarying;
-	} else if (latest < lastVarying && lastVarying != std::string::npos) {
-	    latest = lastVarying;
-	}
-
-	if (latest == std::string::npos) {
-	    latest = lastUniform;
-	} else if (latest < lastUniform && lastUniform != std::string::npos) {
-	    latest = lastUniform;
-	}
-
-	if (latest < start) {
-	    // find the end of the current line
-	    latest = this->m_preprocessed.find ('\n', latest);
-	} else {
-	    // find the end of the previous line
-	    latest = this->m_preprocessed.rfind ('\n', start);
-	}
-
-	// update the function start to point to the end of the previous line
-	// as this will be used to determine the position of the includes
-	start = this->m_preprocessed.rfind ('\n', start);
-
-	// keeps track of the start and end of ifdefs to look for the right
-	// place to put the includes in
-	std::stack<size_t> ifdefStack;
-
-	// start looking for #if and #endif results and add to the stack so we find the start of the current chain of
-	// ifdefs and use that as point
-
-	// for this we'll use regex
-	const std::regex ifdef (R"((#if|#endif))");
-	std::smatch match;
-	size_t current = 0;
-
-	while (
-	    std::regex_search (this->m_preprocessed.cbegin () + current, this->m_preprocessed.cend (), match, ifdef)) {
-	    current += match.position ();
-
-	    // if it's opening an #ifdef keep track of the start of the block
-	    // and that's it
-	    if (this->m_preprocessed.substr (current, 3) == "#if") {
-		// go to the next character so the regex doesn't match with the same thing again
-		ifdefStack.push (current++);
-		continue;
-	    }
-
-	    // go to the next character so the regex doesn't match with the same thing again
-	    current++;
-
-	    // most likely a syntax error, but we'll ignore it for now...
-	    if (ifdefStack.empty ()) {
-		continue;
-	    }
-
-	    size_t stackStart = ifdefStack.top ();
-	    ifdefStack.pop ();
-
-	    if (latest > stackStart && latest <= current) {
-		// The insertion point is inside a conditional block.
-		// Move to BEFORE the #if so includes are available to all branches
-		// (e.g. genericropeparticle.vert has #if GS_ENABLED wrapping two main() functions).
-		size_t beforeIfdef = this->m_preprocessed.rfind ('\n', stackStart);
-		latest = (beforeIfdef != std::string::npos) ? beforeIfdef : 0;
+    // each include goes where its #include line is, once per shader, includes of includes too
+    this->m_preprocessed = ShaderPreprocessor::expandIncludes (
+	this->m_preprocessed, [this] (const std::string& name) -> std::optional<std::string> {
+	    try {
+		return this->m_assetLocator.includeShader (name);
+	    } catch (AssetLoadException&) {
+		return std::nullopt;
 	    }
 	}
-
-	// no more matches, get the one that happens the earliest
-	// TODO: IS THIS GOOD ENOUGH? MAYBE WE SHOULD BE GETTING THE FIRST #IF BLOCK INSTEAD?
-	latest = std::min (latest, start);
-
-	// finally insert it there
-	this->m_preprocessed.insert (latest + 1, this->m_includes + '\n');
-	includesAdded = true;
-	break;
-    }
-
-    if (!includesAdded) {
-	sLog.exception ("Could not find where to place includes for shader unit ", this->m_file);
-    }
+    );
 }
 
 void ShaderUnit::preprocessRequires () {
@@ -527,14 +405,16 @@ void ShaderUnit::parseComboConfiguration (const std::string& content, const int 
 	if (defvalue == data.end ()) {
 	    // TODO: PROPERLY SUPPORT EMPTY COMBOS
 	    this->m_discoveredCombos.emplace (combo, defaultValue);
-	} else if (defvalue->is_number_float ()) {
-	    sLog.exception ("float combos are not supported in shader ", this->m_file, ". ", combo);
-	} else if (defvalue->is_number_integer ()) {
-	    this->m_discoveredCombos.emplace (combo, defvalue->get<int> ());
+	} else if (defvalue->is_number ()) {
+	    // combos are whole numbers; a fraction is cut off
+	    this->m_discoveredCombos.emplace (combo, static_cast<int> (defvalue->get<double> ()));
 	} else if (defvalue->is_string ()) {
-	    sLog.exception ("string combos are not supported in shader ", this->m_file, ". ", combo);
+	    // a number written as text counts; any other text is 0
+	    this->m_discoveredCombos.emplace (combo, std::atoi (defvalue->get<std::string> ().c_str ()));
+	} else if (defvalue->is_boolean ()) {
+	    this->m_discoveredCombos.emplace (combo, defvalue->get<bool> () ? 1 : 0);
 	} else {
-	    sLog.exception ("cannot parse combo information ", combo, ". unknown type for ", defvalue->dump ());
+	    this->m_discoveredCombos.emplace (combo, defaultValue);
 	}
     }
 }
@@ -561,33 +441,35 @@ void ShaderUnit::parseParameterConfiguration (
 	constant = this->m_constants.find (*material);
     }
 
-    if (constant == this->m_constants.end () && !defvalue.has_value ()) {
-	if (type != "sampler2D") {
-	    sLog.exception ("Cannot parse parameter data for ", name, " in shader ", this->m_file);
+    // A default may be missing (the value is then 0 until the material sets it), may be a number
+    // or text, and a vector default may name fewer components than the type has
+    const auto components = [&defvalue] (const int count) {
+	glm::vec4 result (0.0f);
+	if (!defvalue.has_value ()) {
+	    return result;
 	}
-    }
+	if (defvalue->is_number ()) {
+	    return glm::vec4 (defvalue->get<float> ());
+	}
+	if (defvalue->is_string ()) {
+	    std::istringstream stream (defvalue->get<std::string> ());
+	    for (int i = 0; i < count && (stream >> result[i]); i++) { }
+	}
+	return result;
+    };
 
     Variables::ShaderVariable* parameter = nullptr;
 
     if (type == "vec4") {
-	parameter
-	    = new Variables::ShaderVariableVector4 (VectorBuilder::parse<glm::vec4> (defvalue->get<std::string> ()));
+	parameter = new Variables::ShaderVariableVector4 (components (4));
     } else if (type == "vec3") {
-	parameter = new Variables::ShaderVariableVector3 (VectorBuilder::parse<glm::vec3> (*defvalue));
+	parameter = new Variables::ShaderVariableVector3 (glm::vec3 (components (3)));
     } else if (type == "vec2") {
-	parameter = new Variables::ShaderVariableVector2 (VectorBuilder::parse<glm::vec2> (*defvalue));
+	parameter = new Variables::ShaderVariableVector2 (glm::vec2 (components (2)));
     } else if (type == "float") {
-	if (defvalue->is_string ()) {
-	    parameter = new Variables::ShaderVariableFloat (std::stoi (defvalue->get<std::string> ()));
-	} else {
-	    parameter = new Variables::ShaderVariableFloat (defvalue->get<float> ());
-	}
+	parameter = new Variables::ShaderVariableFloat (components (1).x);
     } else if (type == "int") {
-	if (defvalue->is_string ()) {
-	    parameter = new Variables::ShaderVariableInteger (std::stoi (defvalue->get<std::string> ()));
-	} else {
-	    parameter = new Variables::ShaderVariableInteger (defvalue->get<int> ());
-	}
+	parameter = new Variables::ShaderVariableInteger (static_cast<int> (components (1).x));
     } else if (type == "sampler2D" || type == "sampler2DComparison") {
 	// samplers can have special requirements, check what sampler we're working with and create definitions
 	// if needed
@@ -682,6 +564,16 @@ void ShaderUnit::parseParameterConfiguration (
 	    this->m_defaultTextures.emplace (index, *textureName);
 	}
 
+	// "formatcombo": the shader is told the format of whatever is bound to this slot through
+	// TEX<slot>FORMAT. 0 (plain RGBA) unless the pass knows better.
+	if (const auto formatCombo = data.find ("formatcombo");
+	    formatCombo != data.end () && formatCombo->is_boolean () && formatCombo->get<bool> ()) {
+	    const std::string formatName = "TEX" + std::to_string (index) + "FORMAT";
+	    if (!this->m_combos.contains (formatName) && !this->m_overrideCombos.contains (formatName)) {
+		this->m_discoveredCombos.emplace (formatName, 0);
+	    }
+	}
+
 	// samplers are not saved, we can ignore them for now
 	return;
     } else {
@@ -710,6 +602,8 @@ const std::string& ShaderUnit::compile () {
 	return this->m_final;
     }
 
+    // "#version" has to stay the first line; everything else of the header is resolved together
+    // with the shader so its definitions count in the shader's conditions
     this->m_final = SHADER_HEADER (this->m_file);
 
     if (this->m_type == GLSLContext::UnitType_Fragment) {
@@ -784,9 +678,62 @@ const std::string& ShaderUnit::compile () {
     }
 
     // this should be the rest of the shader
-    this->m_final += applyVaryingArrayLimit (this->applyNarrowFragmentVaryingCompatibility (
+    const std::string body = applyVaryingArrayLimit (this->applyNarrowFragmentVaryingCompatibility (
 	this->applyFragmentTexCoordCompatibility (this->applyLinkedVaryingCompatibility (this->m_preprocessed))
     ));
+
+    // Resolve #if and friends by Wallpaper Engine's rules (an identifier nobody defined is 0),
+    // header and shader as one text so the header's definitions are seen
+    const auto headerLines = std::ranges::count (this->m_final, '\n');
+    ShaderPreprocessor::Defines defines;
+    std::string resolved = ShaderPreprocessor::resolveConditionals (this->m_final + body, defines);
+
+    size_t split = 0;
+    for (auto line = headerLines; line > 0 && split != std::string::npos; line--) {
+	split = resolved.find ('\n', split);
+	split = split == std::string::npos ? split : split + 1;
+    }
+    std::string header = resolved.substr (0, split);
+    std::string code = split == std::string::npos ? "" : resolved.substr (split);
+
+    // Declarations move to the top: Wallpaper Engine regenerates them there, so shader code and
+    // includes may use a uniform or varying that is only declared further down
+    std::string declarations;
+    std::set<std::string> declared;
+    for (auto& declaration : ShaderPreprocessor::extractDeclarations (code)) {
+	// the vertex number, instance number, viewport index and the like are built in here
+	if (declaration.name.starts_with ("gl_")) {
+	    if (declaration.name == "gl_ViewportIndex" && this->m_type == GLSLContext::UnitType_Vertex) {
+		// written by shadow-casting vertex shaders; this GLSL version has no such output in
+		// the vertex stage, so the value goes to a plain variable until shadows are rendered
+		declarations += "int wpe_ViewportIndex;\n#define gl_ViewportIndex wpe_ViewportIndex\n";
+	    }
+	    continue;
+	}
+	// the same uniform may be declared by the shader and by an include
+	if (!declared.insert (declaration.name).second) {
+	    continue;
+	}
+	std::string line = declaration.line;
+	// a vertex attribute's type is fixed by its name, whatever the declaration says
+	if (declaration.kind == "attribute") {
+	    if (const char* type = attributeType (declaration.name); type != nullptr) {
+		line = std::string ("attribute ") + type + " " + declaration.name + ";";
+	    }
+	}
+	// an array sized by a name defined later in the shader text needs the number itself up here
+	if (const auto size = defines.find (declaration.arraySize);
+	    !declaration.arraySize.empty () && size != defines.end ()) {
+	    const auto open = line.find ('[');
+	    const auto close = line.find (']', open);
+	    if (open != std::string::npos && close != std::string::npos) {
+		line.replace (open + 1, close - open - 1, size->second);
+	    }
+	}
+	declarations += line + "\n";
+    }
+
+    this->m_final = header + declarations + code;
 
     // the pass itself handles shader compilation, the unit doesn't have enough information for this step
     return this->m_final;

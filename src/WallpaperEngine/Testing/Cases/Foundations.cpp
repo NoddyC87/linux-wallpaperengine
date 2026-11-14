@@ -9,6 +9,7 @@
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
+#include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
 #include "WallpaperEngine/Render/WallpaperState.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 
@@ -259,4 +260,105 @@ TEST_CASE ("A layer's matrix scales, then rotates about x, y and z, then moves")
 	= CScene::localMatrix ({}, glm::vec3 (1.0f), { 0.0f, 0.0f, 1.5707963f }) * glm::vec4 (1, 0, 0, 1);
     REQUIRE (turned.x == Approx (0.0f).margin (1e-5));
     REQUIRE (turned.y == Approx (1.0f));
+}
+
+using WallpaperEngine::Render::Shaders::ShaderPreprocessor;
+
+TEST_CASE ("Shader #if expressions follow Wallpaper Engine's rules") {
+    const ShaderPreprocessor::Defines defines = { { "A", "1" }, { "B", "0" }, { "N", "3" }, { "ALIAS", "N + 1" } };
+    const auto value = [&defines] (const char* text) { return ShaderPreprocessor::evaluate (text, defines); };
+
+    REQUIRE (value ("A") == 1);
+    REQUIRE (value ("UNKNOWN") == 0); // not an error: an identifier nobody defined is 0
+    REQUIRE (value ("A && !B") == 1);
+    REQUIRE (value ("N == 3 && N > 2 && N <= 3") == 1);
+    REQUIRE (value ("ALIAS * 2") == 5); // the text is substituted as written: 3 + 1 * 2
+    REQUIRE (value ("defined(B) && !defined(UNKNOWN) && defined A") == 1); // defined as 0 is still defined
+    REQUIRE (value ("(1 << 4) | 3") == 19);
+    REQUIRE (value ("7 / 0") == 0);
+    REQUIRE (value ("1 << 40") == 0);
+    REQUIRE (value ("0x10 + 2.5f") == 18); // fractions are dropped
+    REQUIRE (value ("-N + ~0") == -4);
+    REQUIRE (value ("A || UNKNOWN // comment") == 1);
+}
+
+TEST_CASE ("Shader conditionals are resolved and blanked, definitions tracked") {
+    ShaderPreprocessor::Defines defines = { { "MODE", "2" } };
+    const std::string source = "#define LOCAL 5\n"
+			       "#if MODE == 1\n"
+			       "one\n"
+			       "#elif MODE == 2 && LOCAL > 4\n"
+			       "two /* note\n"
+			       "#if 1 this is inside a comment */ still two\n"
+			       "#else\n"
+			       "three\n"
+			       "#endif\n"
+			       "#ifdef NEVER\n"
+			       "#define HIDDEN 1\n"
+			       "#endif\n"
+			       "#if SHADERVERSION >= 60 && !HIDDEN\n"
+			       "tail\n"
+			       "#endif\n";
+    const std::string result = ShaderPreprocessor::resolveConditionals (source, defines);
+
+    // same number of lines; only the taken branches survive
+    REQUIRE (std::ranges::count (result, '\n') == std::ranges::count (source, '\n'));
+    REQUIRE (result.find ("#define LOCAL 5") != std::string::npos);
+    REQUIRE (result.find ("one") == std::string::npos);
+    REQUIRE (result.find ("two /* note") != std::string::npos);
+    REQUIRE (result.find ("still two") != std::string::npos);
+    REQUIRE (result.find ("three") == std::string::npos);
+    REQUIRE (result.find ("tail") != std::string::npos);
+    REQUIRE (result.find ("#if MODE") == std::string::npos); // directives go; the "#if" inside the comment is text
+    REQUIRE (result.find ("#endif") == std::string::npos);
+    REQUIRE (defines.at ("LOCAL") == "5");
+    REQUIRE_FALSE (defines.contains ("HIDDEN"));
+}
+
+TEST_CASE ("Shader includes are spliced in place, each file once") {
+    int loads = 0;
+    const auto loader = [&loads] (const std::string& name) -> std::optional<std::string> {
+	loads++;
+	if (name == "a.h") {
+	    return "#include \"b.h\"\nfrom a\n";
+	}
+	if (name == "b.h") {
+	    return "from b\n";
+	}
+	return std::nullopt;
+    };
+    const std::string result = ShaderPreprocessor::expandIncludes (
+	"first\n#include \"a.h\"\nmiddle\n#include \"b.h\"\n #include \"a.h\"\n#include \"missing.h\"\nlast\n", loader
+    );
+
+    REQUIRE (result.find ("from b") < result.find ("from a"));
+    REQUIRE (result.find ("from a") < result.find ("middle"));
+    REQUIRE (result.find ("from b") == result.rfind ("from b")); // b.h came in through a.h; not again
+    REQUIRE (result.find (" #include \"a.h\"") != std::string::npos); // only at the start of a line
+    REQUIRE (result.find ("last") != std::string::npos);
+    REQUIRE (loads == 3);
+}
+
+TEST_CASE ("Shader declarations are found at the start of a line and taken out") {
+    std::string source = "uniform sampler2D g_Texture0; // {\"material\":\"x\"}\n"
+			 "varying mediump vec2 v_TexCoord;\n"
+			 "attribute vec3 a_Position;\n"
+			 "uniform vec4 g_Things[COUNT];\n"
+			 "\tuniform float indented;\n"
+			 "in uint gl_VertexID;\n"
+			 "void main () { float uniformity = 1.0; }\n";
+    const auto found = ShaderPreprocessor::extractDeclarations (source);
+
+    REQUIRE (found.size () == 5);
+    REQUIRE (found[0].kind == "uniform");
+    REQUIRE (found[0].type == "sampler2D");
+    REQUIRE (found[0].name == "g_Texture0");
+    REQUIRE (found[0].line.find ("material") != std::string::npos);
+    REQUIRE (found[1].type == "vec2"); // the precision word is skipped
+    REQUIRE (found[2].kind == "attribute");
+    REQUIRE (found[3].arraySize == "COUNT");
+    REQUIRE (found[4].name == "gl_VertexID");
+    REQUIRE (source.find ("uniform sampler2D") == std::string::npos);
+    REQUIRE (source.find ("\tuniform float indented;") != std::string::npos);
+    REQUIRE (source.find ("void main ()") != std::string::npos);
 }

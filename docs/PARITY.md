@@ -291,25 +291,29 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 |---|---|---|---|
 | Vertex stage | done | R2a | |
 | Fragment stage | done | R2a | |
-| Geometry stage | partial | F0b | The translator accepts one; no pass uses it until R4 |
+| Geometry stage | partial | R4 | The translator accepts one; the shipped particle geometry shaders are used from R4 |
 | OpenGL 4.5 core context | done | F0b | Asks for 4.6, then 4.5, then 3.3 |
 | Zero-to-one depth range and reverse-Z support | missing | R6a | Clip control is available with the 4.5 context; switched on with the perspective camera |
-| Dialect translation to GLSL (`mul`, `frac`, `lerp`, `texSample2D`, casts) | partial | R2a | Per-shader rewrites still needed |
-| `#include` | done | R2a | |
-| Include-once rule | missing | R2a | unchecked |
+| Dialect translation to GLSL (`mul`, `frac`, `lerp`, `texSample2D`, casts) | partial | R2a | Full helper set. 125 of 127 shipped programs compile, 290 of 298 with each option flipped (`tools/conformance/shaders.py`). Code that leans on Direct3D's silent conversions (a number assigned to a vector) still needs the narrow/wide varying rewrites and can fail |
+| `#include` | done | R2a | Spliced where it stands, includes of includes too |
+| Include-once rule | done | R2a |  |
 | Integer combos | done | R2a | |
-| Float and string combos | missing | R2a | Currently an error |
+| Float and string combos | done | R2a | Read as whole numbers; text that is not a number is 0 |
 | `// [COMBO]` annotations with defaults | done | R2a | |
 | Combo `require` rules | partial | R2a | |
-| `#if` operator set | partial | R2a | unchecked |
-| `[PASS]` annotations | missing | R2a | unchecked |
+| `#if` operator set | done | R2a | Resolved by our own evaluator: undefined names are 0, `defined`, C operators without `?:`, `SHADERVERSION` |
+| `[PASS]` annotations | missing | R6b | Only used by shadow casting |
 | Uniform annotations with a `material` key | done | R2a | |
-| Uniform `conversion` | missing | R2a | unchecked |
-| Sampler annotations `combo` / `components` / `formatcombo` | partial | R2a | unchecked |
-| Vector and array uniforms of any length | partial | R2a | unchecked |
-| Vertex attribute table (`a_Position` and friends) | partial | R2a | |
-| `texSample2DCompare` as shadow samplers | missing | R2a | |
-| `texLoad2D` | missing | R2a | unchecked |
+| Uniform `conversion` | missing | R2b | `rad2deg` marks direction values; whether the engine converts or only the editor does is not known |
+| Sampler annotations `combo` / `components` / `formatcombo` | partial | R2b | `combo` and `formatcombo` (0 unless the pass knows the format of slot 0); `components` is not read |
+| Vector and array uniforms of any length | partial | R2b | Arrays sized by numbers, options or names defined in the shader; defaults with too few numbers are padded. Array values cannot be set from a material yet |
+| Vertex attribute table (`a_Position` and friends) | done | R2a | Types come from the attribute names |
+| `texSample2DCompare` as shadow samplers | partial | R6b | Compiles to a shadow sampler lookup; nothing renders shadows until R6b |
+| `texLoad2D` | done | R2a |  |
+| Declarations may come after their first use (uniforms, varyings) | done | R2a | Moved to the top, duplicates dropped |
+| Uniform defaults: missing, a single number for a vector, too few numbers | done | R2a | |
+| Built-in declarations (`gl_VertexID`, `gl_InstanceID`, `gl_ViewportIndex`) | partial | R6b | Dropped; the viewport index is a plain variable until shadows render |
+| Fragment inputs taken from the vertex outputs | partial | R2b | Approximated by widening or narrowing mismatched varyings |
 | Legacy lighting include (`LightingV1`) | partial | R6b | Stub |
 | Uniforms such as `g_Alpha` and `g_Color` read live every draw | done | R1 |  |
 
@@ -1537,7 +1541,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 2. Scene and camera | 29 | 17 | 20 | 0 | 7 | 0 | 73 |
 | 3. Layers | 13 | 17 | 30 | 0 | 1 | 2 | 63 |
 | 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 17 | 15 | 27 | 0 | 0 | 0 | 59 |
+| 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 9 | 10 | 19 | 0 | 0 | 0 | 38 |
 | 7. Effects executor and materials | 17 | 7 | 19 | 0 | 0 | 0 | 43 |
 | 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
@@ -1562,4 +1566,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **639** | **234** | **280** | **0** | **14** | **38** | **1205** |
+| **Total** | **635** | **235** | **287** | **0** | **14** | **38** | **1209** |

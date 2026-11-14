@@ -659,6 +659,11 @@ void ApplicationContext::loadSettingsFromArgv () {
 
     debuggingGroup.add_argument ("--capabilities").help ("Prints what this build supports as JSON and exits").flag ();
 
+    debuggingGroup.add_argument ("--check-shaders")
+	.help ("Compiles every shader in the assets folder and in the wallpaper's folder, prints which fail, and exits")
+	.flag ()
+	.store_into (this->settings.general.checkShaders);
+
     debuggingGroup.add_argument ("--deterministic")
 	.help (
 	    "Repeatable rendering for tests: fixed time step per frame, seeded random numbers, fixed script clock, "

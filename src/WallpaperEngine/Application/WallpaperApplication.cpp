@@ -4,6 +4,8 @@
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
+#include "WallpaperEngine/Render/Shaders/GLSLContext.h"
+#include "WallpaperEngine/Render/Shaders/Shader.h"
 #include "WallpaperEngine/Render/Wallpapers/CWeb.h"
 
 #include "Steam/FileSystem/FileSystem.h"
@@ -1041,6 +1043,145 @@ std::string WallpaperApplication::statusJson () const {
     return status.dump ();
 }
 
+void WallpaperApplication::checkShaders () {
+    namespace fs = std::filesystem;
+    if (this->m_backgrounds.empty () || !this->makeAnyViewportCurrent ()) {
+	sLog.error ("--check-shaders needs a wallpaper and a screen to work with");
+	return;
+    }
+
+    // every fragment shader under a "shaders" folder names one program
+    // program name -> the folder that holds its "shaders" folder
+    std::map<std::string, fs::path> names;
+    std::vector<fs::path> roots = { this->m_context.settings.general.assets / "shaders" };
+    {
+	const auto screen
+	    = this->m_context.settings.general.screenBackgrounds.find (this->m_backgrounds.begin ()->first);
+	const fs::path wallpaper = screen != this->m_context.settings.general.screenBackgrounds.end ()
+	    ? screen->second
+	    : this->m_context.settings.general.defaultBackground;
+	roots.push_back (fs::is_directory (wallpaper) ? wallpaper : wallpaper.parent_path ());
+    }
+    roots[0] = this->m_context.settings.general.assets;
+    for (const auto& root : roots) {
+	std::error_code ignored;
+	for (fs::recursive_directory_iterator it (root, ignored), end; !ignored && it != end; it.increment (ignored)) {
+	    if (!it->is_regular_file () || it->path ().extension () != ".frag") {
+		continue;
+	    }
+	    // the name of a program is its path below the nearest "shaders" folder
+	    const std::string path = it->path ().generic_string ();
+	    const auto marker = path.rfind ("/shaders/");
+	    // "HLSL" holds Direct3D sources (fallbacks and playlist transitions), not shader dialect;
+	    // "workshop" holds whatever the user happens to subscribe to
+	    if (marker != std::string::npos && path.find ("/shaders/HLSL/") == std::string::npos
+		&& path.find ("/workshop/") == std::string::npos) {
+		names.emplace (
+		    fs::path (path.substr (marker + 9)).replace_extension ().generic_string (), path.substr (0, marker)
+		);
+	    }
+	}
+    }
+
+    const auto compile = [] (const std::string& source, const GLenum type, std::string& log) {
+	const GLuint id = glCreateShader (type);
+	const char* text = source.c_str ();
+	glShaderSource (id, 1, &text, nullptr);
+	glCompileShader (id);
+	GLint ok = GL_FALSE;
+	glGetShaderiv (id, GL_COMPILE_STATUS, &ok);
+	if (ok != GL_TRUE) {
+	    char buffer[2048] = { 0 };
+	    glGetShaderInfoLog (id, sizeof (buffer) - 1, nullptr, buffer);
+	    log = buffer;
+	}
+	return id;
+    };
+
+    int passed = 0;
+    int total = 0;
+    std::vector<std::pair<std::string, std::string>> failures;
+    std::map<fs::path, AssetLocatorUniquePtr> locators;
+
+    // one program with the given options; returns what went wrong, and the options it declares
+    const auto build
+	= [&] (const std::string& name, const fs::path& folder, const ComboMap& combos, ComboMap* declared) {
+	      std::string problem;
+	      try {
+		  // effects keep their shaders in their own folder, which is mounted like a wallpaper's
+		  auto& locator = locators[folder];
+		  if (locator == nullptr) {
+		      locator = this->setupAssetLocator (folder.string ());
+		  }
+		  Render::Shaders::Shader shader (*locator, name, combos, {}, {}, {}, {});
+		  const auto [vertex, fragment]
+		      = Render::Shaders::GLSLContext::get ().toGlsl (shader.vertex (), shader.fragment ());
+		  if (declared != nullptr) {
+		      *declared = shader.getVertex ().getDiscoveredCombos ();
+		      declared->insert (
+			  shader.getFragment ().getDiscoveredCombos ().begin (),
+			  shader.getFragment ().getDiscoveredCombos ().end ()
+		      );
+		  }
+		  if (vertex.empty () || fragment.empty ()) {
+		      return std::string ("translation failed");
+		  }
+		  const GLuint vertexId = compile (vertex, GL_VERTEX_SHADER, problem);
+		  const GLuint fragmentId = problem.empty () ? compile (fragment, GL_FRAGMENT_SHADER, problem) : 0;
+		  if (problem.empty ()) {
+		      const GLuint program = glCreateProgram ();
+		      glAttachShader (program, vertexId);
+		      glAttachShader (program, fragmentId);
+		      glLinkProgram (program);
+		      GLint ok = GL_FALSE;
+		      glGetProgramiv (program, GL_LINK_STATUS, &ok);
+		      if (ok != GL_TRUE) {
+			  char buffer[2048] = { 0 };
+			  glGetProgramInfoLog (program, sizeof (buffer) - 1, nullptr, buffer);
+			  problem = std::string ("link: ") + buffer;
+		      }
+		      glDeleteProgram (program);
+		  }
+		  glDeleteShader (vertexId);
+		  if (fragmentId != 0) {
+		      glDeleteShader (fragmentId);
+		  }
+	      } catch (const std::exception& e) {
+		  problem = e.what ();
+	      }
+	      // the first line says enough
+	      return problem.substr (0, problem.find ('\n'));
+	  };
+
+    for (const auto& [name, folder] : names) {
+	// as shipped, then once more per option with that option flipped
+	ComboMap declared;
+	std::vector<std::pair<std::string, ComboMap>> variants = { { "", {} } };
+	for (size_t i = 0; i < variants.size (); i++) {
+	    const auto& [label, combos] = variants[i];
+	    const std::string problem = build (name, folder, combos, i == 0 ? &declared : nullptr);
+	    total++;
+	    if (problem.empty ()) {
+		passed++;
+	    } else {
+		failures.emplace_back (label.empty () ? name : name + " [" + label + "]", problem);
+	    }
+	    if (i == 0 && problem.empty ()) {
+		for (const auto& [combo, value] : declared) {
+		    const int flipped = value == 0 ? 1 : 0;
+		    variants.push_back ({ combo + "=" + std::to_string (flipped), { { combo, flipped } } });
+		}
+	    }
+	}
+    }
+
+    for (const auto& [name, problem] : failures) {
+	std::cout << "SHADER FAIL " << name << ": " << problem << std::endl;
+    }
+    std::cout << "SHADERS " << passed << " of " << total << " variants compile (" << names.size () << " programs)"
+	      << std::endl;
+}
+
 void WallpaperApplication::setupProperties () {
     for (const auto& [background, info] : this->m_backgrounds) {
 	this->setupPropertiesForProject (*info);
@@ -1434,6 +1575,12 @@ void WallpaperApplication::setup () {
     this->setupAudio ();
     this->prepareOutputs ();
     this->setupOpenGLDebugging ();
+
+    if (this->m_context.settings.general.checkShaders) {
+	this->checkShaders ();
+	this->m_context.state.general.keepRunning = false;
+	return;
+    }
 
     if (this->m_context.settings.general.dumpStructure) {
 	auto prettyPrinter = Data::Dumpers::StringPrinter ();

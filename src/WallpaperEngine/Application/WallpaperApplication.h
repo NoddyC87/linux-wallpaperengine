@@ -135,6 +135,8 @@ private:
     std::string openBackground (const std::string& screen, const std::filesystem::path& path);
     /** Volume and audio response follow mute state and the loaded wallpapers */
     void applyAudioState ();
+    /** Compiles every shader that can be found and prints the ones that fail (--check-shaders) */
+    void checkShaders ();
     [[nodiscard]] std::string statusJson () const;
     /**
      * Prepares CEF browser to be used

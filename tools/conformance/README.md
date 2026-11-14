@@ -13,6 +13,12 @@ Needs Python 3.10+, ImageMagick 7 and a built renderer (`build/output/linux-wall
 `--binary`). The built-in wallpapers and the shipped assets are read from the local Steam
 install of Wallpaper Engine; entries that are not installed are skipped.
 
+## Shader survey
+
+`tools/conformance/shaders.py` compiles every shader of the Wallpaper Engine install (`--check-shaders`),
+once as shipped and once per option with that option flipped, and fails when a shader stops
+compiling that is not listed in `shaders.expected`. Run it after any change to shader handling.
+
 ## Deterministic mode
 
 `--deterministic` makes two runs draw the same frames:

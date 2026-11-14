@@ -49,6 +49,15 @@
       "note": "Our own shader: twelve bands, green when a built-in value (screen, frame time, per-slot texture information, pointer state, parallax, texel size, colour and alpha) is as expected"
     },
     {
+      "id": "micro-shader-rules",
+      "source": "micro:shader-rules",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "note": "Our own shader: ten bands, green when a source-level rule holds (undefined names in #if, option defaults, shader version, includes used before declarations and included once, tolerant uniform defaults, dialect helpers, arrays sized by a local name)"
+    },
+    {
       "id": "micro-camera-zoom",
       "source": "micro:camera-zoom",
       "frames": [

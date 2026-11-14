@@ -106,6 +106,8 @@ public:
 	    std::vector<SpanGroup> spanGroups;
 	    /** Unix socket to accept live commands on (empty: none) */
 	    std::filesystem::path controlSocket;
+	    /** Compile every shader of the assets folder (and of the wallpaper) and report, then exit */
+	    bool checkShaders = false;
 	    /** General settings received over the control socket that nothing consumes yet (key -> value) */
 	    std::map<std::string, std::string> stored;
 	} general;

@@ -66,6 +66,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "children", false },
 	{ "events", false },
     };
+    caps["shaders"] = {
+	{ "textureSlots", 10 },           { "includeOnce", true },     { "conditionals", "own" },
+	{ "floatAndStringCombos", true }, { "formatCombos", "slot0" },
+    };
     caps["animation"] = {
 	{ "modes", { "loop", "mirror", "single" } },
 	{ "handles", true },
