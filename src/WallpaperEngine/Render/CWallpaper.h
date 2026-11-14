@@ -63,6 +63,8 @@ public:
     /** Changes how the wallpaper is fitted to the screen */
     void setScaling (WallpaperState::TextureUVsScaling mode) { this->m_state.setTextureUVsStrategy (mode); }
     /** Colour of the bars left when the wallpaper does not cover the screen */
+    /** The colour lookup table chosen in the display options, loaded on first use (null: none) */
+    [[nodiscard]] std::shared_ptr<const TextureProvider> getLut ();
     [[nodiscard]] virtual glm::vec3 getBarColour () const { return glm::vec3 (0.0f); }
     /** Volume (0-128) for wallpapers with their own sound output (videos); sound layers follow the mixer */
     virtual void setVolume (int volume) { }
@@ -202,8 +204,13 @@ private:
     GLuint m_shader = GL_NONE;
     // shader variables
     GLint g_Texture0 = GL_NONE;
-    GLint g_ColorMatrix = GL_NONE;
-    GLint g_ColorOffset = GL_NONE;
+    GLint g_Texture1 = GL_NONE;
+    GLint g_Params = GL_NONE;
+    GLint g_LutParams = GL_NONE;
+    GLint g_ColourMode = GL_NONE;
+    /** The colour lookup table in use and the name it was loaded for */
+    std::shared_ptr<const TextureProvider> m_lut = nullptr;
+    std::string m_lutName;
     GLint g_BarColor = GL_NONE;
     GLint a_Position = GL_NONE;
     GLint a_TexCoord = GL_NONE;

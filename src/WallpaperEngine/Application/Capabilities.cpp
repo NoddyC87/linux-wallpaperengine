@@ -14,13 +14,11 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
 	    "screenshot" } },
 	{ "general",
-	  { { "applied", { "fps", "volume" } },
-	    { "stored",
-	      { "resolution", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "bloom",
-		"displayhdr" } } } },
+	  { { "applied", { "fps", "volume", "postprocessing" } },
+	    { "stored", { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" } } } },
 	{ "display",
-	  { "flip", "brightness", "contrast", "saturation", "hue", "rate", "alignment", "alignposition", "alignx",
-	    "aligny", "alignzoom" } },
+	  { "flip", "brightness", "contrast", "saturation", "hue", "lut", "lutamount", "rate", "alignment",
+	    "alignposition", "alignx", "aligny", "alignzoom" } },
     };
     caps["gl"] = { { "requested", { "4.6", "4.5", "3.3" } }, { "stages", { "vertex", "fragment", "geometry" } } };
     caps["deterministic"] = true;
@@ -32,7 +30,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "projection", { "orthographic" } },
 	{ "general",
 	  { "ambientcolor", "skylightcolor", "clearcolor", "clearenabled", "orthogonalprojection", "zoom", "bloom",
-	    "bloomstrength", "bloomthreshold", "camerashake", "camerashakespeed", "camerashakeamplitude",
+	    "bloomstrength", "bloomthreshold", "bloomtint", "camerashake", "camerashakespeed", "camerashakeamplitude",
 	    "camerashakeroughness", "cameraparallax", "cameraparallaxamount", "cameraparallaxdelay",
 	    "cameraparallaxmouseinfluence" } },
     };

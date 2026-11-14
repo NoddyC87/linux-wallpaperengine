@@ -114,17 +114,45 @@ void CWallpaper::setupShaders () {
 	= "#version 330\n"
 	  "precision highp float;\n"
 	  "uniform sampler2D g_Texture0;\n"
-	  "uniform mat3 g_ColorMatrix;\n"
-	  "uniform vec3 g_ColorOffset;\n"
+	  "uniform sampler3D g_Texture1;\n"
+	  "uniform vec4 g_Params;\n"
+	  "uniform float g_LutParams;\n"
+	  "uniform int g_ColourMode;\n"
 	  "uniform vec4 g_BarColor;\n"
 	  "in vec2 v_TexCoord;\n"
 	  "out vec4 out_FragColor;\n"
+	  "vec3 toHsv (vec3 c) {\n"
+	  "float high = max (c.r, max (c.g, c.b));\n"
+	  "float chroma = high - min (c.r, min (c.g, c.b));\n"
+	  "float h = 0.0;\n"
+	  "if (chroma > 1e-10) {\n"
+	  "if (high == c.r) h = (c.g - c.b) / chroma;\n"
+	  "else if (high == c.g) h = 2.0 + (c.b - c.r) / chroma;\n"
+	  "else h = 4.0 + (c.r - c.g) / chroma;\n"
+	  "h = fract (h / 6.0);\n"
+	  "}\n"
+	  "return vec3 (h, chroma / (high + 1e-10), high);\n"
+	  "}\n"
+	  "vec3 toRgb (vec3 c) {\n"
+	  "vec3 k = clamp (abs (fract (c.xxx + vec3 (0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);\n"
+	  "return c.z * (1.0 + c.y * (k - 1.0));\n"
+	  "}\n"
 	  "void main () {\n"
 	  "vec4 color = texture (g_Texture0, v_TexCoord);\n"
 	  // outside the wallpaper (fit and free modes leave bars): g_BarColor.a switches this on
 	  "if (g_BarColor.a > 0.5 && (any (lessThan (v_TexCoord, vec2 (0.0))) || any (greaterThan (v_TexCoord, "
 	  "vec2 (1.0))))) color = vec4 (g_BarColor.rgb, 1.0);\n"
-	  "out_FragColor = vec4 (clamp (g_ColorMatrix * color.rgb + g_ColorOffset, 0.0, 1.0), color.a);\n"
+	  // the colour options, as the engine's colour correction pass does them (bit 0), then the
+	  // lookup table (bit 1)
+	  "if ((g_ColourMode & 1) != 0) {\n"
+	  "color.rgb = mix (vec3 (0.5), color.rgb, g_Params.y);\n"
+	  "vec3 hsv = toHsv (color.rgb);\n"
+	  "hsv.z *= g_Params.x; hsv.y *= g_Params.z; hsv.x += g_Params.w;\n"
+	  "color.rgb = toRgb (hsv);\n"
+	  "}\n"
+	  "if ((g_ColourMode & 2) != 0) color.rgb = mix (color.rgb, texture (g_Texture1, color.rgb).rgb, "
+	  "g_LutParams);\n"
+	  "out_FragColor = vec4 (clamp (color.rgb, 0.0, 1.0), color.a);\n"
 	  "}";
 
     glShaderSource (fragmentShaderID, 1, &sourcePointer, nullptr);
@@ -187,11 +215,42 @@ void CWallpaper::setupShaders () {
 
     // get textures
     this->g_Texture0 = glGetUniformLocation (this->m_shader, "g_Texture0");
-    this->g_ColorMatrix = glGetUniformLocation (this->m_shader, "g_ColorMatrix");
-    this->g_ColorOffset = glGetUniformLocation (this->m_shader, "g_ColorOffset");
+    this->g_Texture1 = glGetUniformLocation (this->m_shader, "g_Texture1");
+    this->g_Params = glGetUniformLocation (this->m_shader, "g_Params");
+    this->g_LutParams = glGetUniformLocation (this->m_shader, "g_LutParams");
+    this->g_ColourMode = glGetUniformLocation (this->m_shader, "g_ColourMode");
     this->g_BarColor = glGetUniformLocation (this->m_shader, "g_BarColor");
     this->a_Position = glGetAttribLocation (this->m_shader, "a_Position");
     this->a_TexCoord = glGetAttribLocation (this->m_shader, "a_TexCoord");
+}
+
+std::shared_ptr<const TextureProvider> CWallpaper::getLut () {
+    const std::string& name = this->getContext ().getApp ().getContext ().settings.render.display.lut;
+    if (name != this->m_lutName) {
+	this->m_lutName = name;
+	this->m_lut = nullptr;
+	if (!name.empty () && name != "none") {
+	    try {
+		const auto texture = this->getContext ().resolveTexture ("lut/" + name);
+		if (texture != nullptr && texture->getTarget () == GL_TEXTURE_3D) {
+		    // read with the plain colour as coordinate: no repeat, no mipmaps
+		    glBindTexture (GL_TEXTURE_3D, texture->getTextureID (0));
+		    glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		    glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		    glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		    glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		    glTexParameteri (GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		    glBindTexture (GL_TEXTURE_3D, 0);
+		    this->m_lut = texture;
+		} else {
+		    sLog.error ("Colour lookup table '", name, "' is not a volume texture");
+		}
+	    } catch (const std::exception& e) {
+		sLog.error ("Cannot load colour lookup table '", name, "': ", e.what ());
+	    }
+	}
+    }
+    return this->m_lut;
 }
 
 void CWallpaper::setDestinationFramebuffer (GLuint framebuffer) { this->m_destFramebuffer = framebuffer; }
@@ -299,9 +358,8 @@ void CWallpaper::render (
     if (display.flip) {
 	std::swap (ustart, uend);
     }
-    glm::mat3 colorMatrix (1.0f);
-    glm::vec3 colorOffset (0.0f);
-    display.colourTransform (colorMatrix, colorOffset);
+    const auto lut = this->getLut ();
+    const int colourMode = (display.colourNeutral () ? 0 : 1) | (lut != nullptr ? 2 : 0);
 
     const GLfloat texCoords[] = {
 	ustart, vstart, uend, vstart, ustart, vend, ustart, vend, uend, vstart, uend, vend,
@@ -332,8 +390,18 @@ void CWallpaper::render (
     glVertexAttribPointer (this->a_Position, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
 
     glUniform1i (this->g_Texture0, 0);
-    glUniformMatrix3fv (this->g_ColorMatrix, 1, GL_FALSE, &colorMatrix[0][0]);
-    glUniform3fv (this->g_ColorOffset, 1, &colorOffset[0]);
+    {
+	const glm::vec4 params = display.colourParams ();
+	glUniform4fv (this->g_Params, 1, &params[0]);
+	glUniform1f (this->g_LutParams, glm::clamp (display.lutAmount, 0.0f, 100.0f) / 100.0f);
+	glUniform1i (this->g_ColourMode, colourMode);
+	glUniform1i (this->g_Texture1, 1);
+	if (lut != nullptr) {
+	    glActiveTexture (GL_TEXTURE1);
+	    glBindTexture (GL_TEXTURE_3D, lut->getTextureID (0));
+	    glActiveTexture (GL_TEXTURE0);
+	}
+    }
     {
 	const glm::vec3 bars = this->getBarColour ();
 	glUniform4f (this->g_BarColor, bars.r, bars.g, bars.b, this->m_state.hasBars () ? 1.0f : 0.0f);

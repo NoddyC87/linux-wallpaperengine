@@ -82,10 +82,42 @@ def steam_library() -> Path | None:
     return None
 
 
+GALLERY_WORK: Path | None = None
+
+
+def gallery_scene(effect: str) -> Path:
+    """Writes a scene that shows the gallery picture with one shipped effect on it."""
+    assert GALLERY_WORK is not None
+    folder = GALLERY_WORK / effect
+    (folder / "materials").mkdir(parents=True, exist_ok=True)
+    (folder / "models").mkdir(exist_ok=True)
+    shutil.copyfile(HERE / "gallery" / "gallerybase.tex", folder / "materials" / "gallerybase.tex")
+    (folder / "materials" / "gallerybase.json").write_text(json.dumps({"passes": [{
+        "shader": "genericimage2", "blending": "translucent", "cullmode": "nocull", "depthtest": "disabled",
+        "depthwrite": "disabled", "textures": ["gallerybase"]}]}))
+    (folder / "models" / "gallerybase.json").write_text(json.dumps({"material": "materials/gallerybase.json", "autosize": True}))
+    layer = {"id": 1, "name": "picture", "image": "models/gallerybase.json", "origin": "{} 288 0", "scale": "2 2 1",
+             "angles": "0 0 0", "size": "256 256", "visible": True}
+    plain = dict(layer, id=2, origin="256 288 0")
+    with_effect = dict(layer, origin="768 288 0", effects=[{"file": f"effects/{effect}/effect.json", "id": 10, "name": effect, "visible": True, "passes": []}])
+    (folder / "scene.json").write_text(json.dumps({
+        "camera": {"center": "0 0 -1", "eye": "0 0 0", "up": "0 1 0"},
+        "general": {"ambientcolor": "0.3 0.3 0.3", "bloom": False, "clearcolor": "0.1 0.1 0.12",
+                    "orthogonalprojection": {"width": 1024, "height": 576}, "skylightcolor": "0.3 0.3 0.3"},
+        "objects": [plain, with_effect]}))
+    (folder / "project.json").write_text(json.dumps({"file": "scene.json", "general": {"properties": {}}, "title": f"Effect gallery: {effect}"}))
+    return folder
+
+
 def resolve_source(source: str, library: Path | None) -> Path | None:
     scheme, _, value = source.partition(":")
     if scheme == "micro":
         return HERE / "micro" / value
+    if scheme == "gallery":
+        # the effect itself comes from the install
+        if library is None or not (library / "common/wallpaper_engine/assets/effects" / value / "effect.json").is_file():
+            return None
+        return gallery_scene(value)
     if scheme == "path":
         return Path(value).expanduser()
     if library is None:
@@ -300,8 +332,8 @@ def main() -> int:
 
     if args.command == "list":
         for entry in corpus:
-            directory = resolve_source(entry.source, library)
-            present = "installed" if directory is not None and directory.is_dir() else "missing"
+            directory = None if entry.source.startswith("gallery:") else resolve_source(entry.source, library)
+            present = "generated" if entry.source.startswith("gallery:") else "installed" if directory is not None and directory.is_dir() else "missing"
             print(f"{entry.id:28} {entry.kind:6} {entry.expect:8} {present:10} {entry.source}")
         return 0
 
@@ -311,6 +343,8 @@ def main() -> int:
         raise SystemExit(f"renderer not found: {args.binary}")
 
     run = args.store / "runs" / time.strftime("%Y%m%d-%H%M%S")
+    global GALLERY_WORK
+    GALLERY_WORK = run / "gallery"
     results = []
     for entry in corpus:
         frames = check(entry, args, library, run / "frames")

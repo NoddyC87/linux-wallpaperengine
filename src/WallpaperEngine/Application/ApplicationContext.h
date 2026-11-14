@@ -116,6 +116,8 @@ public:
 	 * Render settings
 	 */
 	struct {
+	    /** Post-processing (the scene bloom) on or off, the app's setting of that name */
+	    bool postProcessing = true;
 	    /** The mode to run the background in */
 	    WINDOW_MODE mode;
 	    /** Maximum FPS */

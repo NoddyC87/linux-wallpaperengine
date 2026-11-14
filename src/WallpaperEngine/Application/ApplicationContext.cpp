@@ -644,6 +644,24 @@ void ApplicationContext::loadSettingsFromArgv () {
 	});
     }
 
+    configurationGroup.add_argument ("--lut")
+	.help ("Colour lookup table filter: the name of a table in the assets' materials/lut folder")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.display.lut = value == "none" ? "" : value;
+	});
+    configurationGroup.add_argument ("--lut-amount")
+	.help ("How much of the lookup table filter is mixed in, 0-100")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.display.lutAmount = std::stof (value);
+	});
+    configurationGroup.add_argument ("--post-processing")
+	.help ("Post-processing (bloom): disabled, enabled or ultra")
+	.choices ("disabled", "enabled", "ultra")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.postProcessing = value != "disabled";
+	    this->settings.general.stored["postprocessing"] = value;
+	});
+
     configurationGroup.add_argument ("--control-socket")
 	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });

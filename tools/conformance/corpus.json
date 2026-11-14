@@ -234,6 +234,489 @@
       "note": "zoom mode at 110 percent"
     },
     {
+      "id": "micro-bloom",
+      "source": "micro:bloom",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "note": "scene bloom with a tint: only the white block glows, in orange"
+    },
+    {
+      "id": "micro-bloom-off",
+      "source": "micro:bloom",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--post-processing",
+        "disabled"
+      ],
+      "note": "post-processing disabled: no glow"
+    },
+    {
+      "id": "micro-colour-saturation",
+      "source": "micro:solid-layers",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--saturation",
+        "0"
+      ],
+      "note": "colour filter: saturation 0 (grey = HSV value)"
+    },
+    {
+      "id": "micro-colour-hue",
+      "source": "micro:solid-layers",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--hue",
+        "75"
+      ],
+      "note": "colour filter: hue turned a quarter"
+    },
+    {
+      "id": "micro-colour-contrast",
+      "source": "micro:solid-layers",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--contrast",
+        "80",
+        "--brightness",
+        "60"
+      ],
+      "note": "colour filter: contrast and brightness"
+    },
+    {
+      "id": "micro-lut",
+      "source": "micro:solid-layers",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "args": [
+        "--lut",
+        "simple_film",
+        "--lut-amount",
+        "50"
+      ],
+      "note": "lookup table filter from the install, half mixed in"
+    },
+    {
+      "id": "gallery-blend",
+      "source": "gallery:blend",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'blend' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-blendgradient",
+      "source": "gallery:blendgradient",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'blendgradient' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-blur",
+      "source": "gallery:blur",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'blur' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-blurprecise",
+      "source": "gallery:blurprecise",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'blurprecise' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-blurradial",
+      "source": "gallery:blurradial",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'blurradial' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-chromaticaberration",
+      "source": "gallery:chromaticaberration",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'chromaticaberration' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-cloudmotion",
+      "source": "gallery:cloudmotion",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'cloudmotion' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-clouds",
+      "source": "gallery:clouds",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'clouds' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-colorkey",
+      "source": "gallery:colorkey",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'colorkey' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-cursorripple",
+      "source": "gallery:cursorripple",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'cursorripple' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-depthparallax",
+      "source": "gallery:depthparallax",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'depthparallax' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-edgedetection",
+      "source": "gallery:edgedetection",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'edgedetection' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-filmgrain",
+      "source": "gallery:filmgrain",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'filmgrain' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-fire",
+      "source": "gallery:fire",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'fire' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-fisheye",
+      "source": "gallery:fisheye",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'fisheye' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-fluidsimulation",
+      "source": "gallery:fluidsimulation",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'fluidsimulation' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-foliagesway",
+      "source": "gallery:foliagesway",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'foliagesway' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-glitter",
+      "source": "gallery:glitter",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'glitter' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-godrays",
+      "source": "gallery:godrays",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'godrays' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-iris",
+      "source": "gallery:iris",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'iris' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-lightshafts",
+      "source": "gallery:lightshafts",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'lightshafts' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-localcontrast",
+      "source": "gallery:localcontrast",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'localcontrast' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-motionblur",
+      "source": "gallery:motionblur",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'motionblur' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-nitro",
+      "source": "gallery:nitro",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'nitro' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-opacity",
+      "source": "gallery:opacity",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'opacity' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-perspective",
+      "source": "gallery:perspective",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'perspective' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-pulse",
+      "source": "gallery:pulse",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'pulse' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-reflection",
+      "source": "gallery:reflection",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'reflection' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-refraction",
+      "source": "gallery:refraction",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'refraction' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-scroll",
+      "source": "gallery:scroll",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'scroll' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-shake",
+      "source": "gallery:shake",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'shake' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-shimmer",
+      "source": "gallery:shimmer",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'shimmer' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-shine",
+      "source": "gallery:shine",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'shine' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-skew",
+      "source": "gallery:skew",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'skew' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-spin",
+      "source": "gallery:spin",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'spin' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-swing",
+      "source": "gallery:swing",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'swing' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-tint",
+      "source": "gallery:tint",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'tint' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-transform",
+      "source": "gallery:transform",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'transform' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-twirl",
+      "source": "gallery:twirl",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'twirl' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-vhs",
+      "source": "gallery:vhs",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'vhs' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-watercaustics",
+      "source": "gallery:watercaustics",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'watercaustics' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-waterflow",
+      "source": "gallery:waterflow",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'waterflow' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-waterripple",
+      "source": "gallery:waterripple",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'waterripple' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-waterwaves",
+      "source": "gallery:waterwaves",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'waterwaves' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "gallery-xray",
+      "source": "gallery:xray",
+      "frames": [
+        30
+      ],
+      "size": "1024x576",
+      "note": "Shipped effect 'xray' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
       "id": "builtin-arsenal",
       "source": "builtin:arsenal",
       "kind": "scene",

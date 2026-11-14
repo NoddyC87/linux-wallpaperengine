@@ -9,9 +9,11 @@
 #include "WallpaperEngine/Data/Parsers/ProjectParser.h"
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
 #include "WallpaperEngine/Data/Utils/BinaryReader.h"
+#include "WallpaperEngine/Data/Utils/LenientJson.h"
 #include "WallpaperEngine/Data/Utils/MemoryStream.h"
 #include "WallpaperEngine/Render/CTexture.h"
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/DisplayOptions.h"
 #include "WallpaperEngine/Render/FBOProvider.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
@@ -513,4 +515,82 @@ TEST_CASE ("Effect targets take their size from the layer, fixed sizes, fit and 
     REQUIRE (FBOProvider::targetFormat ("rg1616f") == TextureFormat_RG1616f);
     REQUIRE (FBOProvider::targetFormat ("rgba_backbuffer") == TextureFormat_ARGB8888);
     REQUIRE (FBOProvider::targetFormat ("something new") == TextureFormat_ARGB8888);
+}
+
+TEST_CASE ("Colour options follow the engine's colour correction maths") {
+    using WallpaperEngine::Render::DisplayOptions;
+    DisplayOptions options;
+    REQUIRE (options.colourNeutral ());
+    REQUIRE (options.colourParams () == glm::vec4 (1.0f, 1.0f, 1.0f, 0.0f));
+
+    // HSV round trip
+    const glm::vec3 colour (0.2f, 0.6f, 0.9f);
+    const glm::vec3 back = DisplayOptions::hsvToRgb (DisplayOptions::rgbToHsv (colour));
+    REQUIRE (back.r == Catch::Approx (colour.r).margin (1e-5));
+    REQUIRE (back.g == Catch::Approx (colour.g).margin (1e-5));
+    REQUIRE (back.b == Catch::Approx (colour.b).margin (1e-5));
+
+    // saturation 0: every channel becomes the HSV value (the largest channel)
+    options.saturation = 0.0f;
+    glm::vec3 out = options.applyColour (colour);
+    REQUIRE (out.r == Catch::Approx (0.9f));
+    REQUIRE (out.g == Catch::Approx (0.9f));
+    REQUIRE (out.b == Catch::Approx (0.9f));
+
+    // contrast 0 is mid grey, brightness scales the value
+    options = DisplayOptions ();
+    options.contrast = 0.0f;
+    options.brightness = 75.0f;
+    out = options.applyColour (colour);
+    REQUIRE (out.r == Catch::Approx (0.75f));
+    REQUIRE (out.b == Catch::Approx (0.75f));
+
+    // hue 0 and 100 are half a turn either way: red becomes cyan
+    options = DisplayOptions ();
+    options.hue = 100.0f;
+    out = options.applyColour (glm::vec3 (1.0f, 0.0f, 0.0f));
+    REQUIRE (out.r == Catch::Approx (0.0f).margin (1e-5));
+    REQUIRE (out.g == Catch::Approx (1.0f));
+    REQUIRE (out.b == Catch::Approx (1.0f));
+    // a sixth of a turn: red becomes yellow
+    options.hue = 50.0f + 100.0f / 6.0f;
+    out = options.applyColour (glm::vec3 (1.0f, 0.0f, 0.0f));
+    REQUIRE (out.r == Catch::Approx (1.0f));
+    REQUIRE (out.g == Catch::Approx (1.0f).margin (1e-4));
+    REQUIRE (out.b == Catch::Approx (0.0f).margin (1e-5));
+}
+
+TEST_CASE ("A volume is read like a clamped, linearly filtered texture") {
+    // 2 x 2 x 2: red rises along x, green along y, blue along z
+    std::vector<float> data;
+    for (int z = 0; z < 2; z++) {
+	for (int y = 0; y < 2; y++) {
+	    for (int x = 0; x < 2; x++) {
+		data.insert (data.end (), { static_cast<float> (x), static_cast<float> (y), static_cast<float> (z) });
+	    }
+	}
+    }
+    const glm::ivec3 size (2);
+    using WallpaperEngine::Render::sampleVolume;
+    // texel centres are at 0.25 and 0.75
+    glm::vec3 out = sampleVolume (data.data (), size, glm::vec3 (0.25f, 0.75f, 0.5f));
+    REQUIRE (out.r == Catch::Approx (0.0f));
+    REQUIRE (out.g == Catch::Approx (1.0f));
+    REQUIRE (out.b == Catch::Approx (0.5f));
+    // outside the centres the edge texel is kept
+    out = sampleVolume (data.data (), size, glm::vec3 (0.0f, 1.0f, 2.0f));
+    REQUIRE (out.r == Catch::Approx (0.0f));
+    REQUIRE (out.g == Catch::Approx (1.0f));
+    REQUIRE (out.b == Catch::Approx (1.0f));
+}
+
+TEST_CASE ("Lenient JSON: comments and trailing commas are dropped") {
+    using WallpaperEngine::Data::Utils::lenientJson;
+    const std::string text
+	= "{\n  // a comment\n  \"a\": [1, 2, ], /* block */\n  \"b\": \"x // not a comment, }\",\n}";
+    const auto json = nlohmann::json::parse (lenientJson (text));
+    REQUIRE (json["a"].size () == 2);
+    REQUIRE (json["b"] == "x // not a comment, }");
+    // the line count is kept
+    REQUIRE (std::ranges::count (lenientJson (text), '\n') == std::ranges::count (text, '\n'));
 }

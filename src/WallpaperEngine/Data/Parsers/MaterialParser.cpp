@@ -1,4 +1,5 @@
 #include "MaterialParser.h"
+#include "WallpaperEngine/Data/Utils/LenientJson.h"
 
 #include <algorithm>
 #include <cctype>
@@ -13,7 +14,7 @@ using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
 
 MaterialUniquePtr MaterialParser::load (const Project& project, const std::string& filename) {
-    const auto materialJson = JSON::parse (project.assetLocator->readString (filename));
+    const auto materialJson = JSON::parse (Utils::lenientJson (project.assetLocator->readString (filename)));
 
     return parse (materialJson, filename, project);
 }

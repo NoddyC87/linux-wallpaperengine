@@ -3,6 +3,7 @@
 #include "Determinism.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+#include "WallpaperEngine/Data/Utils/LenientJson.h"
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/Shader.h"
@@ -108,6 +109,26 @@ WallpaperApplication::setupAssetLocator (const std::string& bg, const std::map<s
 	container->mount (this->m_context.settings.general.assets, "/");
     } catch (std::runtime_error&) {
 	sLog.exception ("Cannot find a valid assets folder, resolved to ", this->m_context.settings.general.assets);
+    }
+
+    // Wallpapers carry their own copy of the effects they use. One that names a stock effect
+    // without carrying it (hand-made wallpapers, the test gallery) still finds the effect's
+    // materials and shaders in the effect's folder of the install; these come last.
+    {
+	std::error_code ignored;
+	std::vector<std::filesystem::path> effects;
+	for (std::filesystem::directory_iterator it (this->m_context.settings.general.assets / "effects", ignored), end;
+	     !ignored && it != end; it.increment (ignored)) {
+	    if (it->is_directory ()) {
+		effects.push_back (it->path ());
+	    }
+	}
+	std::ranges::sort (effects);
+	for (const auto& effect : effects) {
+	    try {
+		container->mount (effect, "/");
+	    } catch (std::runtime_error&) { }
+	}
     }
 
     // mount the current directory as root
@@ -253,8 +274,8 @@ ProjectUniquePtr WallpaperApplication::loadBackground (const std::string& bg) {
 	container = this->setupAssetLocator (directory.string ());
     } else {
 	container = this->setupAssetLocator (bg);
-	// project.json is read leniently by Wallpaper Engine: comments are allowed
-	json = JSON::parse (container->readString ("project.json"), nullptr, true, true);
+	// project.json is read leniently by Wallpaper Engine: comments and trailing commas are allowed
+	json = JSON::parse (Data::Utils::lenientJson (container->readString ("project.json")));
     }
 
     // A preset has no file of its own: it names the wallpaper it belongs to ("dependency", a
@@ -268,7 +289,7 @@ ProjectUniquePtr WallpaperApplication::loadBackground (const std::string& bg) {
 	    sLog.exception ("This is a preset for wallpaper ", dependency.string (), ", which is not installed");
 	}
 	container = this->setupAssetLocator (directory.string ());
-	json = JSON::parse (container->readString ("project.json"), nullptr, true, true);
+	json = JSON::parse (Data::Utils::lenientJson (container->readString ("project.json")));
     }
 
     std::filesystem::path sourceImage;
@@ -773,8 +794,17 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	} catch (const std::exception&) {
 	    return "error bad value";
 	}
+	if (key == "postprocessing") {
+	    // disabled | enabled | ultra, as the app's setting; ultra is drawn as enabled for now
+	    if (value != "disabled" && value != "enabled" && value != "ultra") {
+		return "error usage: general postprocessing disabled|enabled|ultra";
+	    }
+	    this->m_context.settings.render.postProcessing = value != "disabled";
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
 	static const std::set<std::string> known
-	    = { "resolution", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
+	    = { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
 	if (!known.contains (key)) {
 	    return "error unknown setting " + key;
 	}
@@ -814,6 +844,10 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 		display.saturation = std::stof (value);
 	    } else if (key == "hue") {
 		display.hue = std::stof (value);
+	    } else if (key == "lut") {
+		display.lut = value == "none" ? "" : value;
+	    } else if (key == "lutamount") {
+		display.lutAmount = std::stof (value);
 	    } else if (key == "alignposition") {
 		display.alignPosition = std::stof (value);
 	    } else if (key == "alignx") {
@@ -852,8 +886,8 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 		}
 	    } else {
 		return "error usage: display "
-		       "flip|brightness|contrast|saturation|hue|rate|alignment|alignposition|alignx|"
-		       "aligny|alignzoom <value>";
+		       "flip|brightness|contrast|saturation|hue|lut|lutamount|rate|alignment|alignposition|"
+		       "alignx|aligny|alignzoom <value>";
 	    }
 	} catch (const std::exception&) {
 	    return "error bad value";
@@ -1034,6 +1068,8 @@ std::string WallpaperApplication::statusJson () const {
 			  { "brightness", display.brightness },
 			  { "contrast", display.contrast },
 			  { "saturation", display.saturation },
+			  { "lut", display.lut },
+			  { "lutamount", display.lutAmount },
 			  { "hue", display.hue },
 			  { "rate", display.rate },
 			  { "alignposition", display.alignPosition },
@@ -1295,27 +1331,37 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	if (display.flip) {
 	    std::swap (ustart, uend);
 	}
-	if (!display.colourNeutral ()) {
-	    glm::mat3 matrix (1.0f);
-	    glm::vec3 offset (0.0f);
-	    display.colourTransform (matrix, offset);
+	// the lookup table, read back so it can be sampled here
+	std::vector<float> lutData;
+	glm::ivec3 lutSize (0);
+	if (const auto lut = wallpaper->getLut (); lut != nullptr) {
+	    glBindTexture (GL_TEXTURE_3D, lut->getTextureID (0));
+	    glGetTexLevelParameteriv (GL_TEXTURE_3D, 0, GL_TEXTURE_WIDTH, &lutSize.x);
+	    glGetTexLevelParameteriv (GL_TEXTURE_3D, 0, GL_TEXTURE_HEIGHT, &lutSize.y);
+	    glGetTexLevelParameteriv (GL_TEXTURE_3D, 0, GL_TEXTURE_DEPTH, &lutSize.z);
+	    lutData.resize (static_cast<size_t> (lutSize.x) * lutSize.y * lutSize.z * 3);
+	    glPixelStorei (GL_PACK_ALIGNMENT, 1);
+	    glGetTexImage (GL_TEXTURE_3D, 0, GL_RGB, GL_FLOAT, lutData.data ());
+	    glBindTexture (GL_TEXTURE_3D, 0);
+	}
+	const float lutAmount = glm::clamp (display.lutAmount, 0.0f, 100.0f) / 100.0f;
+	const auto filter = [&display, &lutData, lutSize, lutAmount] (glm::vec3 rgb) {
+	    rgb = display.applyColour (rgb);
+	    if (!lutData.empty ()) {
+		rgb = glm::mix (rgb, WallpaperEngine::Render::sampleVolume (lutData.data (), lutSize, rgb), lutAmount);
+	    }
+	    return glm::clamp (rgb, 0.0f, 1.0f);
+	};
+	if (!display.colourNeutral () || !lutData.empty ()) {
 	    for (int i = 0; i < bufferSize; i += 3) {
-		const glm::vec3 rgb = glm::clamp (
-		    matrix * (glm::vec3 (buffer[i], buffer[i + 1], buffer[i + 2]) / 255.0f) + offset, 0.0f, 1.0f
-		);
+		const glm::vec3 rgb = filter (glm::vec3 (buffer[i], buffer[i + 1], buffer[i + 2]) / 255.0f);
 		buffer[i] = static_cast<uint8_t> (rgb.r * 255.0f + 0.5f);
 		buffer[i + 1] = static_cast<uint8_t> (rgb.g * 255.0f + 0.5f);
 		buffer[i + 2] = static_cast<uint8_t> (rgb.b * 255.0f + 0.5f);
 	    }
 	}
 
-	glm::vec3 barColour = wallpaper->getBarColour ();
-	if (!display.colourNeutral ()) {
-	    glm::mat3 matrix (1.0f);
-	    glm::vec3 offset (0.0f);
-	    display.colourTransform (matrix, offset);
-	    barColour = glm::clamp (matrix * barColour + offset, 0.0f, 1.0f);
-	}
+	const glm::vec3 barColour = filter (wallpaper->getBarColour ());
 	captures.push_back (
 	    { buffer,
 	      readWidth,

@@ -156,6 +156,10 @@ CScene::CScene (
     const auto bloomOrigin = glm::vec3 { sceneWidth / 2, sceneHeight / 2, 0.0f };
     const auto bloomSize = glm::vec2 { sceneWidth, sceneHeight };
 
+    const glm::vec3& tint = this->getScene ().camera.bloom.tint->value->getVec3 ();
+    const std::string bloomTint
+	= std::to_string (tint.r) + " " + std::to_string (tint.g) + " " + std::to_string (tint.b);
+
     const JSON bloom
 	= { { "image", "models/wpenginelinux.json" },
 	    { "name", "bloomimagewpenginelinux" },
@@ -175,15 +179,18 @@ CScene::CScene (
 		      { "passes",
 			JSON::array (
 			    { { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
+				  { { "bloomtint", bloomTint },
+				    { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
 				    { "bloomthreshold",
 				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } },
 			      { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
+				  { { "bloomtint", bloomTint },
+				    { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
 				    { "bloomthreshold",
 				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } },
 			      { { "constantshadervalues",
-				  { { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
+				  { { "bloomtint", bloomTint },
+				    { "bloomstrength", this->getScene ().camera.bloom.strength->value->getFloat () },
 				    { "bloomthreshold",
 				      this->getScene ().camera.bloom.threshold->value->getFloat () } } } } }
 			) } } }
@@ -403,6 +410,11 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	    continue;
 	}
 	if (std::ranges::find (debug.skipObjects, cur->getId ()) != debug.skipObjects.end ()) {
+	    continue;
+	}
+
+	// the bloom is post-processing: it can be switched off at any time
+	if (cur == this->m_bloomObject && !this->getContext ().getApp ().getContext ().settings.render.postProcessing) {
 	    continue;
 	}
 

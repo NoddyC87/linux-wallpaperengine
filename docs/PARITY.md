@@ -74,7 +74,7 @@ confirmed when the row's phase starts.
 | `project.json` `type` compared without regard to case | done | R1 | `type` is not consulted |
 | `general.supportsaudioprocessing` gate | partial | R5b | Parsed; gating unchecked |
 | Preset projects (`preset` + `dependency`) resolved by the renderer | partial | R1 | Property values apply; the display keys (`alignment*`, `wec_*`, `rate`) are still applied by the front end |
-| Lenient JSON for scene files (comments, trailing commas) | partial | R1 | `project.json` accepts comments; trailing commas are not accepted |
+| Lenient JSON for scene files (comments, trailing commas) | done | R2b | `project.json`, effect, material and model files accept comments and a comma after the last element |
 | Strict JSON for configuration files | missing | R1 | |
 | Duplicate JSON keys: last one wins | done | R1 |  |
 | Shared asset folder lookup after the project folder | done | R1 | `--assets-dir` |
@@ -98,16 +98,16 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `clearenabled` | done | R1 |  |
 | `ambientcolor` | done | R1 | Passed to shaders |
 | `skylightcolor` | done | R1 | Passed to shaders |
-| `bloom` | partial | R2b | Own three-pass approximation |
-| `bloomstrength` | partial | R2b | Feeds the approximation |
-| `bloomthreshold` | partial | R2b | Feeds the approximation |
-| `bloomtint` | missing | R2b | |
-| `hdr` | missing | R2b | |
-| `bloomhdrstrength` | missing | R2b | |
-| `bloomhdrthreshold` | missing | R2b | |
-| `bloomhdrfeather` | missing | R2b | |
-| `bloomhdrscatter` | missing | R2b | |
-| `bloomhdriterations` | missing | R2b | |
+| `bloom` | done | R2b | The shipped standard chain, drawn after every layer |
+| `bloomstrength` | done | R2b |  |
+| `bloomthreshold` | done | R2b |  |
+| `bloomtint` | done | R2b | Conformance scene `micro-bloom` |
+| `hdr` | partial | R6b | Parsed; HDR scenes are drawn with the standard chain in 8-bit targets |
+| `bloomhdrstrength` | missing | R6b | Belongs to the HDR chain |
+| `bloomhdrthreshold` | missing | R6b | Belongs to the HDR chain |
+| `bloomhdrfeather` | missing | R6b | Belongs to the HDR chain |
+| `bloomhdrscatter` | missing | R6b | Belongs to the HDR chain |
+| `bloomhdriterations` | missing | R6b | Belongs to the HDR chain |
 | `zoom` | done | R1 |  |
 | `camerafade` | missing | R1 | Parsed; what it changes is not known yet (needs a capture) |
 | `camerashake` | inferred | R1 | Formula implemented; direction of travel needs a capture |
@@ -466,72 +466,73 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 ## 8. Shipped effects
 
 The 45 effects that ship with Wallpaper Engine, plus the `_empty` template. They run through our
-generic executor using the shaders from the user's own installation. None has been compared with
-Windows yet and none has been checked one by one, so every row is `partial` and "unchecked" until
-the effect gallery exists.
+generic executor using the shaders from the user's own installation. The conformance corpus has a
+gallery entry for each (`gallery-<name>`): the effect with its default settings on one picture,
+next to the plain picture. All 45 compile and draw; none has been compared with Windows yet, so
+the rows are `inferred` until a capture of the same gallery exists.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| `_empty` | partial | R2b | unchecked; pass-through template |
-| `blend` | partial | R2b | unchecked |
-| `blendgradient` | partial | R2b | unchecked |
-| `blur` | partial | R2b | unchecked; four passes on quarter-size targets |
-| `blurprecise` | partial | R2b | unchecked |
-| `blurradial` | partial | R2b | unchecked |
-| `chromaticaberration` | partial | R2b | unchecked |
-| `cloudmotion` | partial | R2b | unchecked |
-| `clouds` | partial | R2b | unchecked |
-| `colorkey` | partial | R2b | unchecked |
-| `cursorripple` | partial | R2b | unchecked; needs target `fit`, float targets, frame time |
-| `depthparallax` | partial | R2b | unchecked; needs `g_ParallaxPosition` |
-| `edgedetection` | partial | R2b | unchecked |
-| `filmgrain` | partial | R2b | unchecked |
-| `fire` | partial | R2b | unchecked |
-| `fisheye` | partial | R2b | unchecked |
-| `fluidsimulation` | partial | R2b | unchecked; needs `swap`, float targets, `conditions`, `g_PointerState` |
-| `foliagesway` | partial | R2b | unchecked |
-| `glitter` | partial | R2b | unchecked |
-| `godrays` | partial | R2b | unchecked; five passes |
-| `iris` | partial | R2b | unchecked; follows the pointer |
-| `lightshafts` | partial | R2b | unchecked; volume-light quad path exists |
-| `localcontrast` | partial | R2b | unchecked; four passes |
-| `motionblur` | partial | R2b | unchecked; needs `unique` targets and frame time |
-| `nitro` | partial | R2b | unchecked |
-| `opacity` | partial | R2b | unchecked |
-| `perspective` | partial | R2b | unchecked |
-| `pulse` | partial | R2b | unchecked; audio-reactive option |
-| `reflection` | partial | R2b | unchecked |
-| `refraction` | partial | R2b | unchecked; needs `compose` and background copy |
-| `scroll` | partial | R2b | unchecked |
-| `shake` | partial | R2b | unchecked; audio-reactive option |
-| `shimmer` | partial | R2b | unchecked |
-| `shine` | partial | R2b | unchecked; five passes |
-| `skew` | partial | R2b | unchecked |
-| `spin` | partial | R2b | unchecked |
-| `swing` | partial | R2b | unchecked |
-| `tint` | partial | R2b | unchecked |
-| `transform` | partial | R2b | unchecked |
-| `twirl` | partial | R2b | unchecked |
-| `vhs` | partial | R2b | unchecked |
-| `watercaustics` | partial | R2b | unchecked |
-| `waterflow` | partial | R2b | unchecked |
-| `waterripple` | partial | R2b | unchecked |
-| `waterwaves` | partial | R2b | unchecked |
-| `xray` | partial | R2b | unchecked; follows the pointer |
+| `_empty` | done | R2b | Pass-through template |
+| `blend` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `blendgradient` | inferred | R2b | In the gallery; needs a Windows capture |
+| `blur` | inferred | R2b | In the gallery; four passes on quarter-size targets; needs a Windows capture |
+| `blurprecise` | inferred | R2b | In the gallery; needs a Windows capture |
+| `blurradial` | inferred | R2b | In the gallery; needs a Windows capture |
+| `chromaticaberration` | inferred | R2b | In the gallery; needs a Windows capture |
+| `cloudmotion` | inferred | R2b | In the gallery; needs a Windows capture |
+| `clouds` | inferred | R2b | In the gallery; needs a Windows capture |
+| `colorkey` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `cursorripple` | inferred | R2b | In the gallery; needs target `fit`, float targets, frame time; needs a Windows capture |
+| `depthparallax` | inferred | R2b | In the gallery; needs `g_ParallaxPosition`; needs a Windows capture |
+| `edgedetection` | inferred | R2b | In the gallery; needs a Windows capture |
+| `filmgrain` | inferred | R2b | In the gallery; needs a Windows capture |
+| `fire` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `fisheye` | inferred | R2b | In the gallery; needs a Windows capture |
+| `fluidsimulation` | inferred | R2b | In the gallery; needs `swap`, float targets, `conditions`, `g_PointerState`; needs a Windows capture |
+| `foliagesway` | inferred | R2b | In the gallery; needs a Windows capture |
+| `glitter` | inferred | R2b | In the gallery; needs a Windows capture |
+| `godrays` | inferred | R2b | In the gallery; five passes; needs a Windows capture |
+| `iris` | inferred | R2b | In the gallery; follows the pointer; needs a Windows capture |
+| `lightshafts` | inferred | R2b | In the gallery; volume-light quad path exists; needs a Windows capture |
+| `localcontrast` | inferred | R2b | In the gallery; four passes; needs a Windows capture |
+| `motionblur` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs `unique` targets and frame time; needs a Windows capture |
+| `nitro` | inferred | R2b | In the gallery; needs a Windows capture |
+| `opacity` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `perspective` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `pulse` | inferred | R2b | In the gallery; audio-reactive option; needs a Windows capture |
+| `reflection` | inferred | R2b | In the gallery; needs a Windows capture |
+| `refraction` | inferred | R2b | In the gallery; needs `compose` and background copy; needs a Windows capture |
+| `scroll` | inferred | R2b | In the gallery; needs a Windows capture |
+| `shake` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); audio-reactive option; needs a Windows capture |
+| `shimmer` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `shine` | inferred | R2b | In the gallery; five passes; needs a Windows capture |
+| `skew` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `spin` | inferred | R2b | In the gallery; needs a Windows capture |
+| `swing` | inferred | R2b | In the gallery; needs a Windows capture |
+| `tint` | inferred | R2b | In the gallery; needs a Windows capture |
+| `transform` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `twirl` | inferred | R2b | In the gallery; needs a Windows capture |
+| `vhs` | inferred | R2b | In the gallery; needs a Windows capture |
+| `watercaustics` | inferred | R2b | In the gallery; needs a Windows capture |
+| `waterflow` | inferred | R2b | In the gallery (its default settings leave the picture unchanged); needs a Windows capture |
+| `waterripple` | inferred | R2b | In the gallery; needs a Windows capture |
+| `waterwaves` | inferred | R2b | In the gallery; needs a Windows capture |
+| `xray` | inferred | R2b | In the gallery; follows the pointer; needs a Windows capture |
 
 ## 9. Post-processing
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| Standard bloom chain (quarter downsample, eighth blur, combine) | partial | R2b | Own approximation |
-| HDR bloom chain (downsample and upsample mips) | missing | R2b | |
-| `postprocessing` levels: disabled / enabled / ultra / displayhdr | missing | R2b | |
-| HDR scenes tone-mapped to SDR | missing | R2b | |
-| Colour filter lookup table (`wcc_v`, `wcc_amt`) | missing | R2b | Semantics need a capture |
-| Display brightness (`wec_brs`) | inferred | R2b | Our own maths |
-| Display contrast (`wec_con`) | inferred | R2b | Our own maths |
-| Display saturation (`wec_sa`) | inferred | R2b | Our own maths |
-| Display hue shift (`wec_hue`) | inferred | R2b | Our own maths |
+| Standard bloom chain (quarter downsample, eighth blur, combine) | done | R2b | The shipped materials, with strength, threshold and tint; needs a Windows capture to verify |
+| HDR bloom chain (downsample and upsample mips) | missing | R6b | Needs float scene targets; scenes with `hdr` use the standard chain meanwhile |
+| `postprocessing` levels: disabled / enabled / ultra / displayhdr | partial | R6b | `--post-processing` and `general postprocessing`: disabled switches the bloom off live; ultra is drawn as enabled; our default is enabled |
+| HDR scenes tone-mapped to SDR | missing | R6b | |
+| Colour filter lookup table (`wcc_v`, `wcc_amt`) | inferred | R2b | `--lut`, `--lut-amount`, `display lut`, `display lutamount`: a table from `materials/lut`, read as the colour correction shader does; the 0-100 range of the amount needs a capture |
+| Display brightness (`wec_brs`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
+| Display contrast (`wec_con`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
+| Display saturation (`wec_sa`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
+| Display hue shift (`wec_hue`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
 | Display colour options enable switch (`wec_e`) | partial | R2b | unchecked |
 | MSAA x2 / x4 / x8 (model layers) | missing | R6a | |
 | Screenshot of the rendered wallpaper | done | F0b | `--screenshot` |
@@ -987,7 +988,7 @@ the effect gallery exists.
 | Native configuration reusing the Windows key names | missing | A1a | |
 | Capability report (`--capabilities`) | done | F0b | |
 | Deterministic rendering for tests (stepped time, seeded random) | done | F0b | `--deterministic`; scenes repeat exactly, web and video do not |
-| Conformance corpus, goldens and report | done | F0b | `tools/conformance`; the effect gallery joins in R2b |
+| Conformance corpus, goldens and report | done | F0b | `tools/conformance`, with the effect gallery |
 | Render harness and unit tests | partial | F0b | |
 
 ## 19. Control interface
@@ -1000,7 +1001,7 @@ Windows accepts commands from a second process (`-control <verb>`). We use a Uni
 | Our verb `ping` | done | F0b | |
 | Our verb `set <property> <value>` | done | F0b | |
 | Our verb `reload` | done | F0b | |
-| Our verb `display` (flip, brightness, contrast, saturation, hue, rate) | done | F0b | |
+| Our verb `display` (flip, brightness, contrast, saturation, hue, lut, lutamount, rate) | done | F0b | |
 | Our verb `audio on/off` | done | F0b | |
 | Our verb `status` (state as JSON) | done | F0b | |
 | Our verb `screenshot <file>` | done | F0b | |
@@ -1115,7 +1116,7 @@ Windows-only keys are listed in section 28 instead.
 | `fps` | Frame limit for scenes (default 15) | partial | A1a |
 | `msaa` | Anti-aliasing level (default x2) | missing | R6a |
 | `resolution` | Texture resolution: full, half, auto (default full) | missing | R2a |
-| `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | missing | R2b |
+| `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | partial | R6b | disabled and enabled work; ours defaults to enabled |
 | `shadows` | Shadow quality (default medium) | missing | R6b |
 | `volumetrics` | Volumetric quality (default medium) | missing | R6b |
 | `reflection` | Reflections on or off (default on) | missing | R6b |
@@ -1542,15 +1543,15 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
-| 1. Wallpaper types and loading | 3 | 8 | 12 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 29 | 17 | 20 | 0 | 7 | 0 | 73 |
+| 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
+| 2. Scene and camera | 27 | 15 | 24 | 0 | 7 | 0 | 73 |
 | 3. Layers | 12 | 15 | 33 | 0 | 1 | 2 | 63 |
 | 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
-| 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
-| 9. Post-processing | 5 | 2 | 1 | 0 | 4 | 0 | 12 |
+| 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
+| 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 15 | 9 | 8 | 0 | 0 | 0 | 32 |
 | 11. Particles | 34 | 13 | 31 | 0 | 0 | 0 | 78 |
 | 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
@@ -1562,7 +1563,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
-| 21. Configuration keys | 74 | 13 | 0 | 0 | 0 | 0 | 87 |
+| 21. Configuration keys | 73 | 14 | 0 | 0 | 0 | 0 | 87 |
 | 22. App: Installed | 39 | 4 | 2 | 0 | 0 | 0 | 45 |
 | 23. App: property panel and presets | 22 | 6 | 11 | 0 | 0 | 0 | 39 |
 | 24. App: Workshop and Discover | 37 | 4 | 2 | 0 | 0 | 0 | 43 |
@@ -1571,4 +1572,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **617** | **228** | **314** | **0** | **17** | **38** | **1214** |
+| **Total** | **612** | **180** | **325** | **0** | **59** | **38** | **1214** |

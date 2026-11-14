@@ -40,7 +40,7 @@ engines and are not repeatable: they are only checked for starting and drawing s
 | Field | Meaning |
 |---|---|
 | `id` | Name used for goldens, references and reports |
-| `source` | `micro:<folder>` (in `micro/`), `builtin:<name>` (shipped with Wallpaper Engine), `workshop:<id>`, `path:<folder>` |
+| `source` | `micro:<folder>` (in `micro/`), `builtin:<name>` (shipped with Wallpaper Engine), `workshop:<id>`, `path:<folder>`, `gallery:<effect>` (see below) |
 | `kind` | `scene` (compared), `video` or `web` (smoke test) |
 | `frames` | Frame numbers to capture |
 | `expect` | `renders`; `fails` for a wallpaper known not to render yet (reported as `fixed` once it does); `unstable` for one that may or may not draw |
@@ -65,6 +65,15 @@ corpus.local.json               your own corpus entries
 Goldens and references of shipped or Workshop wallpapers are other people's artwork and stay in
 the store. Micro-scenes are written for this project: their goldens live in
 `goldens/<id>/` and are committed.
+
+## Effect gallery
+
+`gallery-<effect>` entries (source `gallery:<effect>`) draw the picture in `gallery/` twice, plain
+on the left and with one shipped effect at its default settings on the right. The scene is
+generated at run time; the effect comes from the installation, so these goldens stay in the local
+store. Some effects leave the picture unchanged with default settings (blend, colorkey, fire,
+motionblur, opacity, perspective, shake, shimmer, skew, transform, waterflow): for those the entry
+only shows that the effect compiles and passes the picture through.
 
 ## Test textures
 

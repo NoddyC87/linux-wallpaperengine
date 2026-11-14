@@ -64,6 +64,8 @@ struct SceneData {
 	    UserSettingUniquePtr strength;
 	    /** Bloom's threshold to pass onto the shader */
 	    UserSettingUniquePtr threshold;
+	    /** Colour the bloom is multiplied by */
+	    UserSettingUniquePtr tint;
 	} bloom;
 	/**
 	 * Parallax effect configuration

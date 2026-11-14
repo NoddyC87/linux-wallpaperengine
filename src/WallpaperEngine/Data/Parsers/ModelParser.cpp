@@ -1,5 +1,6 @@
 #include "ModelParser.h"
 #include "MaterialParser.h"
+#include "WallpaperEngine/Data/Utils/LenientJson.h"
 
 #include "WallpaperEngine/Data/Model/DynamicValue.h"
 #include "WallpaperEngine/Data/Model/Material.h"
@@ -11,7 +12,7 @@ using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
 
 ModelUniquePtr ModelParser::load (const Project& project, const std::string& filename) {
-    const auto model = JSON::parse (project.assetLocator->readString (filename));
+    const auto model = JSON::parse (Utils::lenientJson (project.assetLocator->readString (filename)));
 
     return parse (model, project, filename);
 }

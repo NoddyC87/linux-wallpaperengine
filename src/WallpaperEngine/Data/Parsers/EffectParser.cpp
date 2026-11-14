@@ -1,4 +1,5 @@
 #include "EffectParser.h"
+#include "WallpaperEngine/Data/Utils/LenientJson.h"
 
 #include "MaterialParser.h"
 #include <algorithm>
@@ -14,7 +15,7 @@ using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
 
 EffectUniquePtr EffectParser::load (const Project& project, const std::string& filename) {
-    const auto effectJson = JSON::parse (project.assetLocator->readString (filename));
+    const auto effectJson = JSON::parse (Utils::lenientJson (project.assetLocator->readString (filename)));
 
     return parse (effectJson, project);
 }
