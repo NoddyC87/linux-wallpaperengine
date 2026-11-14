@@ -119,6 +119,8 @@ struct SceneData {
 	UserSettingUniquePtr windStrength;
     } environment;
 
+    /** Draw layers by their "sortorder" instead of the order they are listed in */
+    bool customSortOrder = false;
     /** HDR bloom chain requested (not rendered yet) */
     bool hdr = false;
     /** Seconds between redraws (not honoured yet) */

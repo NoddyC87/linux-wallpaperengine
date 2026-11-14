@@ -31,12 +31,6 @@ using namespace WallpaperEngine::Data::Builders;
 using namespace WallpaperEngine::Data::Utils;
 
 namespace {
-glm::vec2 rotateVec2 (const glm::vec2& value, float angle) {
-    const float cosAngle = std::cos (angle);
-    const float sinAngle = std::sin (angle);
-    return { value.x * cosAngle - value.y * sinAngle, value.x * sinAngle + value.y * cosAngle };
-}
-
 bool isMagentaNeonTint (const glm::vec3& color) { return color.r > 0.55f && color.g < 0.25f && color.b > 0.45f; }
 
 std::optional<glm::vec3> findMagentaCompositeTint (const Image& image, const std::vector<int>& skippedEffectIds) {
@@ -108,67 +102,19 @@ std::optional<PuppetMeshBlock> findPuppetMeshBlock (
 }
 }
 
-CImage::ResolvedTransform CImage::localTransform (const Object& object) {
-    glm::vec3 origin = object.origin->value->getVec3 ();
-    glm::vec3 scale = glm::vec3 (1.0f);
-    float angle = 0.0f;
-
-    if (object.is<Image> ()) {
-	const auto* image = object.as<Image> ();
-	scale = image->scale->value->getVec3 ();
-	angle = image->angles->value->getVec3 ().z;
-    } else if (object.is<Text> ()) {
-	const auto* text = object.as<Text> ();
-	scale = text->scale->value->getVec3 ();
-    } else {
-	scale = object.groupScale->value->getVec3 ();
-	angle = object.groupAngles->value->getVec3 ().z;
-    }
-
-    return { origin, scale, angle };
-}
-
 CImage::ResolvedTransform CImage::resolveTransform (const Object& object) const {
     return resolveTransform (this->getScene (), object);
 }
 
 CImage::ResolvedTransform CImage::resolveTransform (const Wallpapers::CScene& scene, const Object& object) {
-    constexpr int kMaxParentDepth = 32;
-
-    // Walk up the parent chain leaf-first, bounded by kMaxParentDepth to guard
-    // against cycles. chain[0] is the requested object; the last entry is the root.
-    const Object* chain[kMaxParentDepth + 1];
-    int count = 0;
-    const Object* current = &object;
-    chain[count++] = current;
-
-    while (current->parent.has_value ()) {
-	if (count > kMaxParentDepth) {
-	    sLog.error ("Parent transform chain is too deep; possible cycle at object id=", current->id);
-	    break;
-	}
-	const auto* parentObject = scene.getObject (current->parent.value ());
-	if (parentObject == nullptr) {
-	    break;
-	}
-	current = &parentObject->getObject ();
-	chain[count++] = current;
-    }
-
-    // Accumulate top-down: the root's local transform is already its resolved
-    // transform, then fold each child onto its already-resolved parent.
-    ResolvedTransform resolved = localTransform (*chain[count - 1]);
-    for (int i = count - 2; i >= 0; --i) {
-	ResolvedTransform local = localTransform (*chain[i]);
-	const glm::vec2 offset
-	    = rotateVec2 ({ local.origin.x * resolved.scale.x, local.origin.y * resolved.scale.y }, resolved.angle);
-	local.origin.x = resolved.origin.x + offset.x;
-	local.origin.y = resolved.origin.y + offset.y;
-	local.origin.z = resolved.origin.z + local.origin.z * resolved.scale.z;
-	resolved = { local.origin, local.scale * resolved.scale, local.angle + resolved.angle };
-    }
-
-    return resolved;
+    // the position, axis lengths and in-plane rotation of the layer's world matrix
+    const glm::mat4 world = scene.getWorldMatrix (object);
+    return { glm::vec3 (world[3]),
+	     glm::vec3 (
+		 glm::length (glm::vec3 (world[0])), glm::length (glm::vec3 (world[1])),
+		 glm::length (glm::vec3 (world[2]))
+	     ),
+	     std::atan2 (world[0].y, world[0].x) };
 }
 
 CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
@@ -282,9 +228,13 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
     );
 
     // build a list of vertices, these might need some change later (or maybe invert the camera)
-    GLfloat sceneSpacePosition[] = { this->m_pos.x, this->m_pos.y, 0.0f, this->m_pos.x, this->m_pos.w, 0.0f,
-				     this->m_pos.z, this->m_pos.y, 0.0f, this->m_pos.z, this->m_pos.y, 0.0f,
-				     this->m_pos.x, this->m_pos.w, 0.0f, this->m_pos.z, this->m_pos.w, 0.0f };
+    // the quad in the layer's own space: centred on its origin, y up. The layer's world matrix
+    // places it in the scene (updateScreenSpacePosition)
+    const GLfloat halfWidth = size.x / 2.0f;
+    const GLfloat halfHeight = size.y / 2.0f;
+    GLfloat sceneSpacePosition[]
+	= { -halfWidth, -halfHeight, 0.0f, -halfWidth, halfHeight, 0.0f, halfWidth, -halfHeight, 0.0f,
+	    halfWidth,  -halfHeight, 0.0f, -halfWidth, halfHeight, 0.0f, halfWidth, halfHeight,  0.0f };
 
     float width = 1.0f;
     float height = 1.0f;
@@ -333,10 +283,11 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
 	y = 0.0f;
 	width = 1.0f;
 	height = 1.0f;
-	realX = this->m_pos.x;
-	realY = this->m_pos.w;
-	realWidth = this->m_pos.z;
-	realHeight = this->m_pos.y;
+	// the layer's own quad (see sceneSpacePosition), paired with the texture coordinates below
+	realX = -size.x / 2.0f;
+	realY = size.y / 2.0f;
+	realWidth = size.x / 2.0f;
+	realHeight = -size.y / 2.0f;
 
 	if (this->getImage ().model->fullscreen) {
 	    realX = -1.0;
@@ -1023,9 +974,13 @@ void CImage::updateScenePosition (
 }
 
 void CImage::uploadGeometryBuffers (const glm::vec2& size) {
-    GLfloat sceneSpacePosition[] = { this->m_pos.x, this->m_pos.y, 0.0f, this->m_pos.x, this->m_pos.w, 0.0f,
-				     this->m_pos.z, this->m_pos.y, 0.0f, this->m_pos.z, this->m_pos.y, 0.0f,
-				     this->m_pos.x, this->m_pos.w, 0.0f, this->m_pos.z, this->m_pos.w, 0.0f };
+    // the quad in the layer's own space: centred on its origin, y up. The layer's world matrix
+    // places it in the scene (updateScreenSpacePosition)
+    const GLfloat halfWidth = size.x / 2.0f;
+    const GLfloat halfHeight = size.y / 2.0f;
+    GLfloat sceneSpacePosition[]
+	= { -halfWidth, -halfHeight, 0.0f, -halfWidth, halfHeight, 0.0f, halfWidth, -halfHeight, 0.0f,
+	    halfWidth,  -halfHeight, 0.0f, -halfWidth, halfHeight, 0.0f, halfWidth, halfHeight,  0.0f };
 
     float width = 1.0f;
     float height = 1.0f;
@@ -1048,10 +1003,11 @@ void CImage::uploadGeometryBuffers (const glm::vec2& size) {
     if (this->getImage ().model->passthrough) {
 	width = 1.0f;
 	height = 1.0f;
-	realX = this->m_pos.x;
-	realY = this->m_pos.w;
-	realWidth = this->m_pos.z;
-	realHeight = this->m_pos.y;
+	// the layer's own quad (see sceneSpacePosition), paired with the texture coordinates below
+	realX = -size.x / 2.0f;
+	realY = size.y / 2.0f;
+	realWidth = size.x / 2.0f;
+	realHeight = -size.y / 2.0f;
 
 	if (this->getImage ().model->fullscreen) {
 	    realX = -1.0f;
@@ -1100,32 +1056,46 @@ CImage::ResolvedTransform CImage::updateGeometryBuffers () {
 }
 
 void CImage::updateScreenSpacePosition () {
-    const ResolvedTransform transform = this->updateGeometryBuffers ();
+    this->updateGeometryBuffers ();
 
-    // Build rotation from angles (already in radians from scene.json — see CParticle.cpp:2119)
-    // Negate X and Z rotations to account for Y-flipped coordinate system (CParticle.cpp:2120)
-    const float angle = transform.angle;
-    glm::mat4 rotModel = glm::mat4 (1.0f);
-    if (angle != 0.0f) {
-	rotModel = glm::translate (rotModel, this->m_sceneCenter);
-	rotModel = glm::rotate (rotModel, -angle, glm::vec3 (0.0f, 0.0f, 1.0f));
-	rotModel = glm::translate (rotModel, -this->m_sceneCenter);
+    const auto sceneWidth = static_cast<float> (this->getScene ().getWidth ());
+    const auto sceneHeight = static_cast<float> (this->getScene ().getHeight ());
+
+    glm::mat4 world;
+    if (this->getImage ().model->fullscreen) {
+	// fullscreen layers cover the scene whatever their own transform says
+	world = glm::translate (glm::mat4 (1.0f), glm::vec3 (sceneWidth / 2.0f, sceneHeight / 2.0f, 0.0f));
+    } else {
+	// "alignment" names the point of the layer that sits on its origin: the quad is moved the
+	// other way, along the layer's own (scaled, rotated) axes
+	glm::vec3 pivot (0.0f);
+	const std::string& alignment = this->getImage ().alignment;
+	if (alignment.find ("top") != std::string::npos) {
+	    pivot.y = -this->m_size.y / 2.0f;
+	} else if (alignment.find ("bottom") != std::string::npos) {
+	    pivot.y = this->m_size.y / 2.0f;
+	}
+	if (alignment.find ("left") != std::string::npos) {
+	    pivot.x = this->m_size.x / 2.0f;
+	} else if (alignment.find ("right") != std::string::npos) {
+	    pivot.x = -this->m_size.x / 2.0f;
+	}
+	world = glm::translate (this->getScene ().getWorldMatrix (this->getImage ()), pivot);
     }
 
-    glm::mat4 mvp
-	= this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt () * rotModel;
-
-    // camera parallax: a shift in scene units (y up); this space has y down
-    if (const glm::vec2 parallax = this->getScene ().getParallaxOffset (this->getImage ());
-	parallax.x != 0.0f || parallax.y != 0.0f) {
-	mvp = glm::translate (mvp, { parallax.x, -parallax.y, 0.0f });
-    }
+    const glm::mat4 mvp = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ()
+	* this->getScene ().getSceneToDraw (this->getImage ()) * world;
 
     this->m_modelViewProjectionScreen = mvp;
     this->m_modelViewProjectionScreenInverse = glm::inverse (mvp);
     if (this->getImage ().model->passthrough) {
-	this->m_modelViewProjectionCopy = this->m_modelViewProjectionScreen;
-	this->m_modelViewProjectionCopyInverse = this->m_modelViewProjectionScreenInverse;
+	// A passthrough layer samples the scene behind it. Its copy pass is given the layer's own
+	// quad, so with the layer's matrix every texel reads the scene exactly where it will be
+	// drawn, whatever the rotation or mirroring.
+	this->m_modelViewProjectionCopy = this->getImage ().model->fullscreen
+	    ? this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ()
+	    : this->m_modelViewProjectionScreen;
+	this->m_modelViewProjectionCopyInverse = glm::inverse (this->m_modelViewProjectionCopy);
     }
 }
 

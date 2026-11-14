@@ -110,14 +110,26 @@ CScene::CScene (
     );
     this->alias ("_alias_lightCookie", "_rt_shadowAtlas");
 
+    // Wallpaper Engine stops at 2048 layers
+    if (scene->objects.size () > 2048) {
+	sLog.error ("The scene has ", scene->objects.size (), " layers; only the first 2048 are used");
+    }
+
     // create all objects based off their dependencies
-    for (const auto& object : scene->objects) {
+    for (const auto& object : scene->objects | std::views::take (2048)) {
 	this->createObject (*object);
     }
 
     // copy over objects by render order
-    for (const auto& object : scene->objects) {
+    for (const auto& object : scene->objects | std::views::take (2048)) {
 	this->addObjectToRenderOrder (*object);
+    }
+
+    // with "customsortorder" the layers' own "sortorder" decides, the list order breaking ties
+    if (scene->customSortOrder) {
+	std::ranges::stable_sort (this->m_objectsByRenderOrder, [] (const CObject* a, const CObject* b) {
+	    return a->getObject ().sortOrder < b->getObject ().sortOrder;
+	});
     }
 
     // create extra framebuffers for the bloom effect
@@ -477,6 +489,68 @@ glm::vec2 CScene::stepParallaxPosition (
     // "delay" is not a time: it sets how much of the remaining distance is covered per second
     const float step = std::min (1.0f, (1.0f - delay / 3.0f) * 10.0f * dt);
     return previous + (target - previous) * step;
+}
+
+glm::mat4 CScene::localMatrix (const glm::vec3& origin, const glm::vec3& scale, const glm::vec3& angles) {
+    glm::mat4 matrix = glm::translate (glm::mat4 (1.0f), origin);
+    matrix = glm::rotate (matrix, angles.z, glm::vec3 (0.0f, 0.0f, 1.0f));
+    matrix = glm::rotate (matrix, angles.y, glm::vec3 (0.0f, 1.0f, 0.0f));
+    matrix = glm::rotate (matrix, angles.x, glm::vec3 (1.0f, 0.0f, 0.0f));
+    return glm::scale (matrix, scale);
+}
+
+void CScene::localTransform (const Object& object, glm::vec3& origin, glm::vec3& scale, glm::vec3& angles) {
+    origin = object.origin->value->getVec3 ();
+    if (object.is<Image> ()) {
+	scale = object.as<Image> ()->scale->value->getVec3 ();
+	angles = object.as<Image> ()->angles->value->getVec3 ();
+    } else if (object.is<Particle> ()) {
+	scale = object.as<Particle> ()->scale->value->getVec3 ();
+	angles = object.as<Particle> ()->angles->value->getVec3 ();
+    } else if (object.is<Text> ()) {
+	scale = object.as<Text> ()->scale->value->getVec3 ();
+	angles = object.as<Text> ()->angles->value->getVec3 ();
+    } else if (object.groupScale != nullptr && object.groupAngles != nullptr) {
+	scale = object.groupScale->value->getVec3 ();
+	angles = object.groupAngles->value->getVec3 ();
+    } else {
+	scale = glm::vec3 (1.0f);
+	angles = glm::vec3 (0.0f);
+    }
+}
+
+glm::mat4 CScene::getWorldMatrix (const Object& object) const {
+    // leaf first; bounded so a cycle in the parent ids cannot hang the renderer
+    constexpr int maxDepth = 32;
+    const Object* chain[maxDepth];
+    int count = 0;
+    for (const Object* current = &object; current != nullptr && count < maxDepth;) {
+	chain[count++] = current;
+	if (!current->parent.has_value ()) {
+	    break;
+	}
+	const auto* parent = this->getObject (current->parent.value ());
+	current = parent != nullptr ? &parent->getObject () : nullptr;
+    }
+
+    glm::mat4 world (1.0f);
+    for (int i = count - 1; i >= 0; i--) {
+	glm::vec3 origin, scale, angles;
+	localTransform (*chain[i], origin, scale, angles);
+	world = world * localMatrix (origin, scale, angles);
+    }
+    return world;
+}
+
+glm::mat4 CScene::getSceneToDraw (const Object& object) const {
+    const glm::vec2 parallax = this->getParallaxOffset (object);
+    glm::mat4 matrix = glm::translate (
+	glm::mat4 (1.0f),
+	glm::vec3 (
+	    parallax.x - this->m_camera->getWidth () / 2.0f, this->m_camera->getHeight () / 2.0f - parallax.y, 0.0f
+	)
+    );
+    return glm::scale (matrix, glm::vec3 (1.0f, -1.0f, 1.0f));
 }
 
 glm::vec2 CScene::getParallaxOffset (const Object& object) const {

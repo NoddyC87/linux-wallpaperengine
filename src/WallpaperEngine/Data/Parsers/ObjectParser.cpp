@@ -46,55 +46,50 @@ bool isDirectDrawQuad (const WallpaperEngine::Data::JSON::JSON& it) {
 } // namespace
 
 ObjectData ObjectParser::parseBaseData (const JSON& it, const Project& project) {
-    // Some particle objects have numeric 'name' fields, so handle type mismatches gracefully
-    ObjectData basedata;
-    try {
-	basedata = ObjectData {
-	    .id = it.require<int> ("id", "Object must have an id"),
-	    .name = it.require<std::string> ("name", "Object must have a name"),
-	    .dependencies = parseDependencies (it),
-	    .parent = it.optional<int> ("parent"),
-	    .origin = it.user ("origin", project.properties, glm::vec3 (0.0f)),
-	    .groupScale = it.user ("scale", project.properties, glm::vec3 (1.0f)),
-	    .groupAngles = it.user ("angles", project.properties, glm::vec3 (0.0f)),
-	    .groupVisible = it.user ("visible", project.properties, true),
-	};
-    } catch (const std::exception& e) {
-	sLog.error ("Error parsing object base data: ", e.what ());
-	const auto idIt = it.find ("id");
-	const auto nameIt = it.find ("name");
-	int id = (idIt != it.end () && idIt->is_number ()) ? idIt->get<int> () : -1;
-	std::string name = "unknown";
-	if (nameIt != it.end ()) {
-	    if (nameIt->is_string ()) {
-		name = nameIt->get<std::string> ();
-	    } else if (nameIt->is_number ()) {
-		name = std::to_string (nameIt->get<int> ());
-	    }
-	}
-	basedata = ObjectData {
-	    .id = id,
-	    .name = name,
-	    .dependencies = parseDependencies (it),
-	    .parent = it.optional<int> ("parent"),
-	    .origin = it.user ("origin", project.properties, glm::vec3 (0.0f)),
-	    .groupScale = it.user ("scale", project.properties, glm::vec3 (1.0f)),
-	    .groupAngles = it.user ("angles", project.properties, glm::vec3 (0.0f)),
-	    .groupVisible = it.user ("visible", project.properties, true),
-	};
+    // Layers written by hand (and the shipped GIF template) can lack an id or a name, and some
+    // particle layers have a number for a name. Missing ids get unique negative ones.
+    static int generatedId = -1000;
+    const auto idIt = it.find ("id");
+    const auto nameIt = it.find ("name");
+    std::string name;
+    if (nameIt != it.end ()) {
+	name = nameIt->is_string () ? nameIt->get<std::string> () : nameIt->is_null () ? "" : nameIt->dump ();
     }
+
+    ObjectData basedata {
+	.id = idIt != it.end () && idIt->is_number () ? idIt->get<int> () : generatedId--,
+	.name = std::move (name),
+	.dependencies = parseDependencies (it),
+	.parent = it.optional<int> ("parent"),
+	.origin = it.user ("origin", project.properties, glm::vec3 (0.0f)),
+	.groupScale = it.user ("scale", project.properties, glm::vec3 (1.0f)),
+	.groupAngles = it.user ("angles", project.properties, glm::vec3 (0.0f)),
+	.groupVisible = it.user ("visible", project.properties, true),
+    };
+    basedata.sortOrder = it.optional ("sortorder", 0);
+    basedata.solid = it.optional ("solid", false);
+    basedata.disablePropagation = it.optional ("disablepropagation", false);
+    basedata.reflected = it.optional ("reflected", true);
+    basedata.castShadow = it.optional ("castshadow", false);
+    basedata.ledSource = it.optional ("ledsource", false);
+    basedata.instanced = it.optional ("instanced", false);
+    basedata.lockTransforms = it.optional ("locktransforms", false);
 
     return basedata;
 }
 
 ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
-    const auto imageIt = it.find ("image");
-    const auto soundIt = it.find ("sound");
+    // What a layer is depends on which of these keys it has and on the key's JSON type; the
+    // editor writes every key and sets the unused ones to null. First match wins, in this order.
+    const auto has = [&it] (const char* key) {
+	const auto found = it.find (key);
+	return found != it.end () && !found->is_null ();
+    };
+    const auto isString = [&it] (const char* key) {
+	const auto found = it.find (key);
+	return found != it.end () && found->is_string ();
+    };
     const auto particleIt = it.find ("particle");
-    const auto textIt = it.find ("text");
-    const auto lightIt = it.find ("light");
-    // use shape to refer to VolumeLight
-    const auto shapeIt = it.find ("shape");
     // Only an inline definition or a file path is a particle system; other objects (text
     // objects, for example) can carry a placeholder like "particle": "None".
     const bool hasParticle = particleIt != it.end ()
@@ -104,17 +99,26 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 
     ObjectData basedata = parseBaseData (it, project);
 
-    if (imageIt != it.end () && imageIt->is_string ()) {
-	return parseImage (it, project, std::move (basedata), *imageIt);
-    } else if (soundIt != it.end () && soundIt->is_array ()) {
-	return parseSound (it, std::move (basedata));
+    if (has ("model")) {
+	// 3D model or puppet layer: nothing draws it yet, but its children still hang off it
+	basedata.placeholderKind = "model";
     } else if (hasParticle) {
 	return parseParticle (it, project, std::move (basedata));
-    } else if (textIt != it.end ()) {
+    } else if (isString ("image")) {
+	return parseImage (it, project, std::move (basedata), it["image"]);
+    } else if (isString ("sprite")) {
+	basedata.placeholderKind = "sprite";
+    } else if (has ("text")) {
 	return parseText (it, project, std::move (basedata));
-    } else if (lightIt != it.end ()) {
-	sLog.error ("Light objects are not supported yet");
-    } else if (shapeIt != it.end ()) {
+    } else if (isString ("light")) {
+	basedata.placeholderKind = "light";
+    } else if (has ("sound")) {
+	if (it["sound"].is_array ()) {
+	    return parseSound (it, std::move (basedata));
+	}
+    } else if (isString ("camera")) {
+	basedata.placeholderKind = "camera";
+    } else if (isString ("shape")) {
 	// Volume light: a "quad" shape carrying effects. The common one ("lightshafts") draws its
 	// rays with DIRECTDRAW, ignoring the layer underneath, so it renders correctly as a solid
 	// layer with the same effects. Other kinds would show the base layer, so stay unsupported.
@@ -128,17 +132,15 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    quad["color"] = "0 0 0";
 	    return parseImage (quad, project, std::move (basedata), "models/util/solidlayer.json");
 	}
-
-	sLog.error ("VolumeLight objects are not supported yet");
-    } else {
-	if (!it.optional ("solid", false)) {
-	    // dump the object for now, might want to change later
-	    // TODO: RE-EVALUATE IF THIS MAKES SENSE, THERE'S OBJECTS THAT CONTAIN OTHER OBJECTS AND THUS AREN'T REALLY
-	    // ANYTHING SPECIAL
-	    sLog.error ("Unknown object type found: ", it.dump ());
-	}
+	basedata.placeholderKind = "shape";
     }
 
+    // everything else is a group: a node that only positions (and hides) its children
+    if (!basedata.placeholderKind.empty ()) {
+	sLog.out (
+	    "Layer ", basedata.id, " (", basedata.name, ") is a ", basedata.placeholderKind, " layer, not drawn yet"
+	);
+    }
     return std::make_unique<Object> (std::move (basedata));
 }
 
@@ -152,7 +154,12 @@ std::vector<int> ObjectParser::parseDependencies (const JSON& it) {
     std::vector<int> result = {};
 
     for (const auto& cur : *dependenciesIt) {
-	result.push_back (cur);
+	// plain ids, or objects such as {"id": 12, "index": 0, "type": "collisionmodel"}
+	if (cur.is_number ()) {
+	    result.push_back (cur.get<int> ());
+	} else if (cur.is_object () && cur.contains ("id") && cur["id"].is_number ()) {
+	    result.push_back (cur["id"].get<int> ());
+	}
     }
 
     return result;
@@ -195,6 +202,7 @@ TextUniquePtr ObjectParser::parseText (const JSON& it, const Project& project, O
     );
 
     text->parallaxDepth = it.user ("parallaxDepth", project.properties, glm::vec2 (1.0f));
+    text->angles = it.user ("angles", project.properties, glm::vec3 (0.0f));
 
     // A text layer's content is text even when it looks like a number: the generic value parser
     // turned Dino Run's score "00000" into the number 0, whose string form is empty, so the layer

@@ -47,6 +47,23 @@ public:
      * smoothed parallax position, times the scene's amount and the root's parallax depth.
      */
     [[nodiscard]] glm::vec2 getParallaxOffset (const WallpaperEngine::Data::Model::Object& object) const;
+    /**
+     * A layer's own transform in its parent's space: scale, then rotation (about x, then y, then
+     * z; radians), then translation. Scene units, y up.
+     */
+    [[nodiscard]] static glm::mat4
+    localMatrix (const glm::vec3& origin, const glm::vec3& scale, const glm::vec3& angles);
+    /** Origin, scale and angles of any kind of layer, as stored */
+    static void localTransform (
+	const WallpaperEngine::Data::Model::Object& object, glm::vec3& origin, glm::vec3& scale, glm::vec3& angles
+    );
+    /** A layer's transform in the scene: its own, applied inside each of its parents' in turn */
+    [[nodiscard]] glm::mat4 getWorldMatrix (const WallpaperEngine::Data::Model::Object& object) const;
+    /**
+     * From scene space (origin bottom left, y up) to the space layers are drawn in (origin at
+     * the centre of the scene, y down), including this frame's parallax shift for the layer
+     */
+    [[nodiscard]] glm::mat4 getSceneToDraw (const WallpaperEngine::Data::Model::Object& object) const;
     /** The smoothed parallax position as a 0-1 fraction of the scene (g_ParallaxPosition) */
     [[nodiscard]] const glm::vec2* getParallaxPosition () const;
 

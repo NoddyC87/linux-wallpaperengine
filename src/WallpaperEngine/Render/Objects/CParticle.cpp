@@ -116,7 +116,8 @@ void CParticle::setup () {
     m_lastScreenWidth = getScene ().getCamera ().getWidth ();
     m_lastScreenHeight = getScene ().getCamera ().getHeight ();
 
-    glm::vec3 origin = m_particle.origin->value->getVec3 ();
+    // where the layer sits in the draw space (centred, y down), parents included
+    glm::vec3 origin = glm::vec3 (getScene ().getWorldMatrix (m_particle)[3]);
     origin.x -= m_lastScreenWidth / 2.0f;
     origin.y = m_lastScreenHeight / 2.0f - origin.y;
     m_transformedOrigin = origin;
@@ -221,7 +222,7 @@ void CParticle::update (float dt) {
 
     if (screenWidth != m_lastScreenWidth || screenHeight != m_lastScreenHeight) {
 	// Resolution changed - recalculate transformed origin
-	glm::vec3 origin = m_particle.origin->value->getVec3 ();
+	glm::vec3 origin = glm::vec3 (getScene ().getWorldMatrix (m_particle)[3]);
 	origin.x -= screenWidth / 2.0f;
 	origin.y = screenHeight / 2.0f - origin.y;
 	m_transformedOrigin = origin;
@@ -1836,18 +1837,10 @@ void CParticle::setupParticleUniforms () {
 }
 
 void CParticle::updateMatrices () {
-    glm::vec3 scale = m_particle.scale->value->getVec3 ();
-    glm::vec3 angles = m_particle.angles->value->getVec3 ();
-
-    m_modelMatrix = glm::mat4 (1.0f);
-    m_modelMatrix = glm::translate (m_modelMatrix, m_transformedOrigin);
-    this->applyParallaxToModelMatrix ();
-
-    // Negate X and Z rotations to account for Y-flipped coordinate system
-    m_modelMatrix = glm::rotate (m_modelMatrix, -angles.z, glm::vec3 (0, 0, 1));
-    m_modelMatrix = glm::rotate (m_modelMatrix, angles.y, glm::vec3 (0, 1, 0));
-    m_modelMatrix = glm::rotate (m_modelMatrix, -angles.x, glm::vec3 (1, 0, 0));
-    m_modelMatrix = glm::scale (m_modelMatrix, scale);
+    // The layer's world matrix (its own transform inside its parents') taken into the draw space.
+    // Particles are simulated with y down, hence the flip on their side of the matrix.
+    m_modelMatrix = getScene ().getSceneToDraw (m_particle) * getScene ().getWorldMatrix (m_particle);
+    m_modelMatrix = glm::scale (m_modelMatrix, glm::vec3 (1.0f, -1.0f, 1.0f));
     m_modelMatrixInverse = glm::inverse (m_modelMatrix);
 
     this->updateParticleViewProjection ();
@@ -1861,17 +1854,6 @@ void CParticle::updateMatrices () {
     m_viewRight = glm::vec3 (1.0f, 0.0f, 0.0f);
 
     this->updateParticleRenderVars ();
-}
-
-void CParticle::applyParallaxToModelMatrix () {
-    if (!getScene ().getScene ().camera.parallax.enabled
-	|| getScene ().getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
-	return;
-    }
-
-    const glm::vec2 parallax = getScene ().getParallaxOffset (m_particle);
-    const glm::vec3 parallaxOffset { parallax.x, -parallax.y, 0.0f };
-    m_modelMatrix = glm::translate (m_modelMatrix, parallaxOffset);
 }
 
 void CParticle::updateParticleViewProjection () {

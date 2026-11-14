@@ -1,0 +1,7 @@
+{
+	"file": "scene.json",
+	"general": {
+		"properties": {}
+	},
+	"title": "Conformance: custom sort order, groups from null keys, missing ids"
+}

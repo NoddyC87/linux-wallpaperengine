@@ -51,7 +51,7 @@ class Entry:
     source: str  # micro:<folder> | builtin:<name> | workshop:<id> | path:<folder>
     kind: str = "scene"  # scene | video | web
     frames: list[int] = field(default_factory=lambda: [60])
-    expect: str = "renders"  # renders | fails (known not to render yet)
+    expect: str = "renders"  # renders | fails (known not to render yet) | unstable (may or may not draw)
     properties: dict[str, str] = field(default_factory=dict)
     size: str = "1920x1080"
     # share of pixels allowed to differ from the golden (0 = identical). Micro-scene goldens are
@@ -200,12 +200,13 @@ def check(entry: Entry, args, library: Path | None, work: Path) -> list[FrameRes
         result = FrameResult(frame, "pass", detail, seconds=seconds)
         results.append(result)
 
+        known_bad = entry.expect in ("fails", "unstable")
         if not ok:
-            result.status = "xfail" if entry.expect == "fails" else "error"
+            result.status = "xfail" if known_bad else "error"
             continue
         result.actual = actual
         if is_blank(actual):
-            result.status = "xfail" if entry.expect == "fails" else "blank"
+            result.status = "xfail" if known_bad else "blank"
             result.detail = "the frame is one flat colour"
             continue
         if entry.expect == "fails":

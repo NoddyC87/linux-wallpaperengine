@@ -31,6 +31,22 @@ struct ObjectData {
     UserSettingUniquePtr groupScale;
     UserSettingUniquePtr groupAngles;
     UserSettingUniquePtr groupVisible;
+
+    /** Position in the draw order when the scene uses "customsortorder" */
+    int sortOrder = 0;
+    /** The layer takes cursor events */
+    bool solid = false;
+    /** Cursor events stop at this layer */
+    bool disablePropagation = false;
+    /** Drawn in reflections (3D scenes) */
+    bool reflected = true;
+    bool castShadow = false;
+    /** Source for RGB hardware output */
+    bool ledSource = false;
+    bool instanced = false;
+    bool lockTransforms = false;
+    /** What the layer is when nothing draws it yet: "model", "light", "camera", "sprite", "shape" or "" (a group) */
+    std::string placeholderKind = {};
 };
 
 /**
@@ -642,6 +658,8 @@ struct TextData {
     } style = {};
     /** How strongly camera parallax moves the layer (x, y) */
     UserSettingUniquePtr parallaxDepth = nullptr;
+    /** Rotation about x, y and z in radians */
+    UserSettingUniquePtr angles = nullptr;
     // TODO: PARSE LIMITS TOO!
 };
 

@@ -10,6 +10,24 @@
       "note": "Solid layers: position, size, scale, rotation, alpha, visibility, a user colour"
     },
     {
+      "id": "micro-layer-transforms",
+      "source": "micro:layer-transforms",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "note": "World matrix: rotation about x, y, z; scale in the layer's own frame; parent chains through groups; pivots; mirroring"
+    },
+    {
+      "id": "micro-layer-order",
+      "source": "micro:layer-order",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.001,
+      "note": "customsortorder, layer kind from JSON types, layers without id or name"
+    },
+    {
       "id": "micro-camera-zoom",
       "source": "micro:camera-zoom",
       "frames": [
@@ -170,8 +188,8 @@
       "frames": [
         60
       ],
-      "expect": "fails",
-      "note": "Needs the vendor LED software; draws nothing without it"
+      "expect": "unstable",
+      "note": "Needs the vendor LED software; draws nothing, or only its loading page, without it"
     },
     {
       "id": "builtin-corsair-o-tron",

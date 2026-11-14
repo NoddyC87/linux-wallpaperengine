@@ -118,7 +118,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `cameraparallaxamount` | done | R1 |  |
 | `cameraparallaxdelay` | done | R1 |  |
 | `cameraparallaxmouseinfluence` | done | R1 |  |
-| `customsortorder` | missing | R1 | |
+| `customsortorder` | inferred | R1 | Layers are drawn by `sortorder`; ascending assumed |
 | `refreshdelay` | partial | R1 | Parsed, not honoured |
 | `precache` | partial | R1 | Parsed, not honoured |
 | `spritesheetrefreshsync` | partial | R1 | Parsed, not honoured |
@@ -158,7 +158,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Visible-area margins feeding layer anchors | missing | R1 | |
 | Parallax limited to root layers, orthographic only | done | R1 | A parent chain moves with its root |
 | Draw order follows the layer list | done | R1 | |
-| Layer cap of 2048 | missing | R1 | |
+| Layer cap of 2048 | done | R1 | |
 | Frame time clamp (0.0001 to 0.25 s) and `g_Time` wrap | missing | R2a | |
 | Frame rate limit | done | A1a | `--fps` |
 | Playback rate (percent) scaling time | done | R1 | `--playback-rate`, control `display rate` |
@@ -174,9 +174,9 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Text layer (`text`) | partial | R3 | See section 10 |
 | Particle layer (`particle`) | partial | R4 | See section 11 |
 | Sound object (`sound`) | partial | R5b | See section 13 |
-| Group node (object with only transform keys) | partial | R1 | Origin, scale, angles, visibility inherited; unchecked for depth limit |
+| Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
-| Sprite layer (`sprite`, occlusion test) | missing | R1 | Placeholder |
+| Sprite layer (`sprite`, occlusion test) | missing | R6a | Parsed as a placeholder so its children still position; the occlusion test is R6a |
 | Light layer (`light`) | missing | R6b | Placeholder |
 | Model layer (`model`) | missing | R6a | Placeholder |
 | Camera paths layer (`camera` + `path`) | missing | R6a | Placeholder |
@@ -194,17 +194,17 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `name` | done | R1 | |
 | `origin` | done | R1 | |
 | `scale` | done | R1 | |
-| `angles` | partial | R1 | Z rotation only |
-| `visible` | partial | R1 | User binding works; live changes limited |
-| `parent` | partial | R1 | No depth limit rule |
+| `angles` | done | R1 | Radians, about x then y then z |
+| `visible` | done | R1 | Read every frame |
+| `parent` | done | R1 | Chain capped at 32 levels; the exact depth rule of Windows is not reproduced |
 | `attachment` | missing | R7 | |
-| `dependencies` | partial | R1 | Parsed |
+| `dependencies` | done | R1 | Plain ids and `{id, index, type}` objects |
 | `parallaxDepth` | done | R1 | |
-| `sortorder` | missing | R1 | |
-| `solid` | missing | R1 | Consumed by cursor events in R5a |
-| `disablepropagation` | missing | R1 | Consumed by cursor events in R5a |
+| `sortorder` | inferred | R1 | Used with `customsortorder`; ascending order assumed, needs a capture |
+| `solid` | partial | R5a | Parsed; consumed by cursor events in R5a |
+| `disablepropagation` | partial | R5a | Parsed; consumed by cursor events in R5a |
 | `locktransforms` | excluded | - | Editor-only; the Windows renderer never reads it |
-| World matrix: scale, rotate (Z then Y then X), translate, then parent | partial | R1 | One shared path for all layer types is missing |
+| World matrix: scale, rotate (Z then Y then X), translate, then parent | done | R1 | Images, text, particles and groups share one path |
 
 ### 3.3 Keys of effect-capable layers (image, text, shape)
 
@@ -216,14 +216,14 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `brightness` | done | R1 | |
 | `colorBlendMode` (values 0 to 31) | partial | R2b | Extra blend pass; not the exact compositing |
 | `effects` | done | R2b | See section 7 |
-| `alignment` (nine pivots) | partial | R1 | Edge keywords only |
-| `anchor` on image layers | missing | R1 | |
+| `alignment` (nine pivots) | done | R1 |  |
+| `anchor` on image layers | excluded | - | Image layers have no anchor on Windows either; only text layers do |
 | `copybackground` | missing | R2b | Ignored |
-| `perspective` | missing | R1 | Ignored |
+| `perspective` | missing | R2b | Deferred with the perspective mesh |
 | `castshadow` | missing | R6b | |
 | `ledsource` | missing | A5 | |
-| `nointerpolation` | partial | R1 | Texture flag honoured; layer key not |
-| `clampuvs` | partial | R1 | Texture flag honoured; layer key not |
+| `nointerpolation` | partial | R2a | Texture flag honoured; layer key not |
+| `clampuvs` | partial | R2a | Texture flag honoured; layer key not |
 | `config` | missing | R1 | unchecked |
 
 ### 3.4 Keys of the image model JSON
@@ -233,8 +233,8 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `material` | done | R1 | |
 | `width` / `height` | done | R1 | |
 | `fullscreen` | partial | R1 | |
-| `autosize` | missing | R1 | Parsed, ignored |
-| `nopadding` | missing | R1 | Parsed, ignored |
+| `autosize` | partial | R2a | Texture size is used when the layer gives none; sprite-sheet frame size is R2a |
+| `nopadding` | missing | R2a | Deferred with the texture work |
 | `passthrough` | partial | R2b | |
 | `solidlayer` | partial | R1 | Parsed |
 | `projectlayer` | missing | R2b | |
@@ -1534,8 +1534,8 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 8 | 12 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 31 | 17 | 19 | 0 | 6 | 0 | 73 |
-| 3. Layers | 19 | 23 | 20 | 0 | 0 | 1 | 63 |
+| 2. Scene and camera | 29 | 17 | 20 | 0 | 7 | 0 | 73 |
+| 3. Layers | 14 | 19 | 27 | 0 | 1 | 2 | 63 |
 | 4. Animation and bindings | 10 | 5 | 9 | 0 | 0 | 0 | 24 |
 | 5. Shaders and uniforms | 29 | 13 | 17 | 0 | 0 | 0 | 59 |
 | 6. Textures | 9 | 10 | 19 | 0 | 0 | 0 | 38 |
@@ -1562,4 +1562,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **668** | **238** | **251** | **0** | **11** | **37** | **1205** |
+| **Total** | **661** | **234** | **259** | **0** | **13** | **38** | **1205** |

@@ -234,3 +234,29 @@ TEST_CASE ("An ordinary image file becomes a texture") {
 
     REQUIRE_THROWS (WallpaperEngine::Data::Parsers::TextureParser::fromImage ("nope", 4, ""));
 }
+
+TEST_CASE ("A layer's matrix scales, then rotates about x, y and z, then moves") {
+    using WallpaperEngine::Render::Wallpapers::CScene;
+    const float ax = 0.3f, ay = -0.5f, az = 1.1f;
+    const glm::mat4 matrix = CScene::localMatrix ({ 10.0f, 20.0f, 30.0f }, { 2.0f, 3.0f, 4.0f }, { ax, ay, az });
+
+    // the layer's x, y and z axes in its parent's space, as Wallpaper Engine builds them
+    const float cx = std::cos (ax), sx = std::sin (ax), cy = std::cos (ay), sy = std::sin (ay), cz = std::cos (az),
+		sz = std::sin (az);
+    const glm::vec3 xAxis = { cy * cz, cy * sz, -sy };
+    const glm::vec3 yAxis = { sy * cz * sx - cx * sz, sy * sz * sx + cx * cz, sx * cy };
+    const glm::vec3 zAxis = { cx * cz * sy + sx * sz, cx * sz * sy - sx * cz, cx * cy };
+
+    for (int i = 0; i < 3; i++) {
+	REQUIRE (matrix[0][i] == Approx (2.0f * xAxis[i]).margin (1e-5));
+	REQUIRE (matrix[1][i] == Approx (3.0f * yAxis[i]).margin (1e-5));
+	REQUIRE (matrix[2][i] == Approx (4.0f * zAxis[i]).margin (1e-5));
+    }
+    REQUIRE (glm::vec3 (matrix[3]) == glm::vec3 (10.0f, 20.0f, 30.0f));
+
+    // a quarter turn about z takes +x to +y: angles are radians, anticlockwise with y up
+    const glm::vec4 turned
+	= CScene::localMatrix ({}, glm::vec3 (1.0f), { 0.0f, 0.0f, 1.5707963f }) * glm::vec4 (1, 0, 0, 1);
+    REQUIRE (turned.x == Approx (0.0f).margin (1e-5));
+    REQUIRE (turned.y == Approx (1.0f));
+}

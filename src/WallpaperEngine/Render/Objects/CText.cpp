@@ -782,9 +782,8 @@ void CText::render () {
     }
     // Text inside groups (clocks are usually a group of text layers) is positioned relative to
     // its parents: fold in the parent chain like images do.
-    const auto transform = CImage::resolveTransform (this->getScene (), m_text);
-    const glm::vec3 scale = transform.scale;
-    glm::vec3 origin = transform.origin;
+    // shift applied in scene space (y up) on top of the layer's world matrix
+    glm::vec3 origin (0.0f);
 
     // Anchor: keeps the layer glued to an edge or corner of the *visible* screen. Wallpaper Engine
     // shifts anchored layers by the margins that fitting the scene to the output cut off (zero when
@@ -815,26 +814,11 @@ void CText::render () {
 	pivot.y = m_quadSize.y * 0.5f;
     }
 
-    // Text origins use the same scene coordinates as images and particles: y is
-    // measured up from the bottom of the scene. Place the quad the way CImage
-    // does (scene_h/2 - origin.y); using origin.y - scene_h/2 mirrored text
-    // vertically in GLFW windows on both Wayland and XWayland.
-    const float scene_w = getScene ().getCamera ().getWidth ();
-    const float scene_h = getScene ().getCamera ().getHeight ();
-    const glm::vec3 gl_origin = {
-	origin.x - scene_w * 0.5f,
-	scene_h * 0.5f - origin.y,
-	origin.z,
-    };
-
-    glm::mat4 model = glm::translate (glm::mat4 (1.0f), gl_origin);
-    if (const glm::vec2 parallax = getScene ().getParallaxOffset (m_text); parallax.x != 0.0f || parallax.y != 0.0f) {
-	model = glm::translate (model, glm::vec3 (parallax.x, -parallax.y, 0.0f));
-    }
-    if (transform.angle != 0.0f) {
-	model = glm::rotate (model, transform.angle, glm::vec3 (0.0f, 0.0f, 1.0f));
-    }
-    model = glm::scale (model, scale);
+    // The layer's world matrix (its own transform inside its parents') in scene space, then into
+    // the draw space. The text quad is laid out with y down, hence the flip before the pivot.
+    glm::mat4 model = getScene ().getSceneToDraw (m_text) * glm::translate (glm::mat4 (1.0f), origin)
+	* getScene ().getWorldMatrix (m_text);
+    model = glm::scale (model, glm::vec3 (1.0f, -1.0f, 1.0f));
     model = glm::translate (model, glm::vec3 (pivot, 0.0f));
 
     const glm::mat4 mvp = getScene ().getCamera ().getProjection () * getScene ().getCamera ().getLookAt () * model;

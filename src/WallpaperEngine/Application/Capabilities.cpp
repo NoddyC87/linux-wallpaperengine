@@ -38,7 +38,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     };
     caps["objects"] = {
 	{ "rendered", { "image", "text", "particle", "sound" } },
-	{ "parsedOnly", { "light", "model", "group", "camera" } },
+	{ "groups", true },
+	{ "parsedOnly", { "light", "model", "camera", "sprite", "shape" } },
+	{ "rotation", "xyz" },
+	{ "customSortOrder", true },
     };
     caps["effects"] = {
 	{ "fbos", true },     { "passBind", true },        { "usershadervalues", true }, { "commands", json::array () },

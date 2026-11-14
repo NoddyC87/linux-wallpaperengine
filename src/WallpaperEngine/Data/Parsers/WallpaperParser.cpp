@@ -96,6 +96,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                 .windDirection = general.user ("winddirection", properties, glm::vec3 (0.7071f, 0.7071f, 0.0f)),
                 .windStrength = general.user ("windstrength", properties, 1.0f),
             },
+            .customSortOrder = general.optional ("customsortorder", false),
             .hdr = general.optional ("hdr", false),
             .refreshDelay = general.optional ("refreshdelay", 0.0f),
             .spritesheetRefreshSync = general.optional ("spritesheetrefreshsync", false),

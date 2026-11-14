@@ -37,7 +37,7 @@ engines and are not repeatable: they are only checked for starting and drawing s
 | `source` | `micro:<folder>` (in `micro/`), `builtin:<name>` (shipped with Wallpaper Engine), `workshop:<id>`, `path:<folder>` |
 | `kind` | `scene` (compared), `video` or `web` (smoke test) |
 | `frames` | Frame numbers to capture |
-| `expect` | `renders`, or `fails` for a wallpaper known not to render yet (reported as `fixed` once it does) |
+| `expect` | `renders`; `fails` for a wallpaper known not to render yet (reported as `fixed` once it does); `unstable` for one that may or may not draw |
 | `properties` | Property values to set |
 | `tolerance` | Share of pixels that may differ from the golden |
 
