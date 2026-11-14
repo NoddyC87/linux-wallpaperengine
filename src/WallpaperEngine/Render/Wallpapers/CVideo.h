@@ -23,6 +23,7 @@ public:
 
     void setPause (bool newState) override;
     void setPlaybackRate (float rate) override;
+    void setVolume (int volume) override;
 
     [[nodiscard]] bool isReadyForScreenshot () const override;
 

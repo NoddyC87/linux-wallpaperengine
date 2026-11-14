@@ -30,6 +30,12 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 	ref->second->render (
 	    viewport->viewport, this->getOutput ().renderVFlip (), viewport->globalPosition, viewport->logicalSize
 	);
+    } else {
+	// nothing assigned (closed over the control socket): black, not whatever the buffer held
+	glBindFramebuffer (GL_FRAMEBUFFER, this->m_app.getDestinationFramebuffer ());
+	glViewport (viewport->viewport.x, viewport->viewport.y, viewport->viewport.z, viewport->viewport.w);
+	glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
+	glClear (GL_COLOR_BUFFER_BIT);
     }
 
 #if !NDEBUG
@@ -43,6 +49,10 @@ void RenderContext::setWallpaper (const std::string& display, std::shared_ptr<CW
     wallpaper->setDestinationFramebuffer (this->m_app.getDestinationFramebuffer ());
     this->m_wallpapers.insert_or_assign (display, wallpaper);
 }
+
+void RenderContext::purgeTextureCache () const { this->m_textureCache->purge (); }
+
+void RenderContext::removeWallpaper (const std::string& display) { this->m_wallpapers.erase (display); }
 
 void RenderContext::setPause (const bool newState) const {
     for (const auto& wallpaper : this->m_wallpapers | std::views::values) {

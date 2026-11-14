@@ -11,12 +11,22 @@ namespace WallpaperEngine::Application {
  * wallpaper without restarting it. Polled from the render loop (never blocks); every command gets
  * one reply line.
  *
- *   ping                  -> ok
- *   set <name> <value>    -> ok | error <reason>     (value is the rest of the line)
- *   reload                -> ok                      (rebuild the scenes with the current values)
- *   display <key> <value> -> ok | error ...          (flip on|off; brightness, contrast, saturation,
+ * Command set 2 (see docs/CONTROL.md for the full description):
+ *
+ *   ping                      -> ok
+ *   status                    -> ok {json}           (screens, paused, muted, fps, settings, GL version)
+ *   open <screen|*> <path>[<TAB><property>=<value>]...
+ *                             -> ok | error <reason> (replace the wallpaper in place; the old one stays on error)
+ *   close <screen|*>          -> ok                  (the screen goes black)
+ *   pause | play              -> ok
+ *   mute on|off               -> ok
+ *   general <key> <value>     -> ok | ok stored | error ...   (fps, volume; quality keys are stored)
+ *   set <name> <value>        -> ok | error <reason> (value is the rest of the line)
+ *   reload                    -> ok                  (rebuild the scenes with the current values)
+ *   display <key> <value>     -> ok | error ...      (flip on|off; brightness, contrast, saturation,
  *                                                     hue 0-100 with 50 neutral; rate in percent)
- *   audio on|off          -> ok                      (audio-reactive effects follow the sound, or stay still)
+ *   audio on|off              -> ok                  (audio-reactive effects follow the sound, or stay still)
+ *   screenshot <file>         -> ok | error ...      (png, jpg or bmp; written before the reply)
  */
 class ControlSocket {
 public:

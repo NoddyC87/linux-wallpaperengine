@@ -62,14 +62,23 @@ std::shared_ptr<const TextureProvider> TextureCache::resolve (const std::string&
     }
 
     // search for the texture in all the different containers just in case
-    for (const auto& project : this->getContext ().getApp ().getBackgrounds () | std::views::values) {
+    // the wallpaper being loaded first: it is not in the list of backgrounds until it is complete
+    std::vector<const Data::Model::Project*> projects;
+    if (const auto* loading = this->getContext ().getApp ().getLoadingProject (); loading != nullptr) {
+	projects.push_back (loading);
+    }
+    for (const auto& background : this->getContext ().getApp ().getBackgrounds () | std::views::values) {
+	projects.push_back (background.get ());
+    }
+
+    for (const auto* project : projects) {
 	try {
 	    const auto contents = project->assetLocator->texture (filename);
 	    auto stream = BinaryReader (contents);
 
 	    // Create metadata loader lambda that captures the assetLocator
 	    // so we need to construct the full path here
-	    auto metadataLoader = [&project] (const std::string& metaFilename) -> std::string {
+	    auto metadataLoader = [project] (const std::string& metaFilename) -> std::string {
 		std::filesystem::path fullPath = std::filesystem::path ("materials") / metaFilename;
 		return project->assetLocator->readString (fullPath);
 	    };
@@ -91,6 +100,12 @@ std::shared_ptr<const TextureProvider> TextureCache::resolve (const std::string&
 
     // TODO: FILL IN WITH A CHECKERED PATTERN TEXTURE INSTEAD?
     throw AssetLoadException ("Cannot find file", filename, std::error_code ());
+}
+
+void TextureCache::purge () {
+    // names repeat between wallpapers ("materials/background"): a new wallpaper must not get the
+    // previous one's textures. Wallpapers still on screen keep theirs through their own references
+    std::erase_if (this->m_textureCache, [] (const auto& entry) { return !entry.first.starts_with ("$media"); });
 }
 
 void TextureCache::store (const std::string& name, std::shared_ptr<const TextureProvider> texture) {

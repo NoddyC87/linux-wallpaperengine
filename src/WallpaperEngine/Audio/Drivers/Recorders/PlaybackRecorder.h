@@ -52,4 +52,13 @@ public:
 	return boundsLow + (boundsHigh - boundsLow) * shaped;
     }
 };
+
+/**
+ * A made-up spectrum that depends only on scene time, for repeatable test renders: a bump that
+ * sweeps up and down the bands on top of a bass-heavy floor, slightly different per channel.
+ */
+class SyntheticPlaybackRecorder final : public PlaybackRecorder {
+public:
+    void update () override;
+};
 } // namespace WallpaperEngine::Audio::Drivers::Recorders

@@ -60,6 +60,8 @@ public:
     virtual void setPause (bool newState);
     /** Playback speed for wallpapers with their own clock (videos); scenes follow g_Time */
     virtual void setPlaybackRate (float rate) { }
+    /** Volume (0-128) for wallpapers with their own sound output (videos); sound layers follow the mixer */
+    virtual void setVolume (int volume) { }
 
     /**
      * @return Whether the wallpaper has content that can be captured by --screenshot

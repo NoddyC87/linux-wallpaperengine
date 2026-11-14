@@ -1,5 +1,9 @@
 #include "WallpaperApplication.h"
+#include "Capabilities.h"
+#include "Determinism.h"
+#include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+#include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Render/Wallpapers/CWeb.h"
 
 #include "Steam/FileSystem/FileSystem.h"
@@ -528,6 +532,153 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
     if (command == "ping") {
 	return "ok";
     }
+    if (command == "status") {
+	return "ok " + this->statusJson ();
+    }
+    if (command == "open") {
+	// open <screen|*> <path>[<TAB><property>=<value>]...   (the properties replace the current overrides)
+	const size_t split = arguments.find (' ');
+	if (split == std::string::npos || split == 0) {
+	    return "error usage: open <screen|*> <path>[<TAB><property>=<value>]...";
+	}
+	const std::string screen = arguments.substr (0, split);
+	std::vector<std::string> fields;
+	for (size_t start = split + 1;;) {
+	    const size_t tab = arguments.find ('\t', start);
+	    fields.push_back (arguments.substr (start, tab == std::string::npos ? tab : tab - start));
+	    if (tab == std::string::npos) {
+		break;
+	    }
+	    start = tab + 1;
+	}
+	std::filesystem::path path;
+	try {
+	    path = ApplicationContext::translateBackground (fields.front ());
+	} catch (const std::exception& e) {
+	    return std::string ("error ") + e.what ();
+	}
+	std::map<std::string, std::string> properties;
+	for (size_t i = 1; i < fields.size (); i++) {
+	    const size_t equals = fields[i].find ('=');
+	    if (equals == std::string::npos || equals == 0) {
+		return "error bad property " + fields[i];
+	    }
+	    properties[fields[i].substr (0, equals)] = fields[i].substr (equals + 1);
+	}
+
+	std::vector<std::string> screens;
+	if (screen == "*") {
+	    for (const auto& key : this->m_backgrounds | std::views::keys) {
+		screens.push_back (key);
+	    }
+	    if (screens.empty () && this->m_renderContext != nullptr) {
+		for (const auto& viewport : this->m_renderContext->getOutput ().getViewports () | std::views::keys) {
+		    screens.push_back (viewport);
+		}
+	    }
+	} else {
+	    screens.push_back (screen);
+	}
+	if (screens.empty ()) {
+	    return "error no screens";
+	}
+
+	const auto previous = std::exchange (this->m_context.settings.general.properties, std::move (properties));
+	this->m_pendingReloads.clear ();
+	std::string failed;
+	for (const auto& target : screens) {
+	    if (const std::string error = this->openBackground (target, path); !error.empty ()) {
+		failed = target + ": " + error;
+		break;
+	    }
+	}
+	if (!failed.empty ()) {
+	    this->m_context.settings.general.properties = previous;
+	    return "error " + failed;
+	}
+	return "ok";
+    }
+    if (command == "close") {
+	// close <screen|*>
+	if (arguments.empty () || this->m_renderContext == nullptr) {
+	    return "error usage: close <screen|*>";
+	}
+	if (arguments != "*" && !this->m_backgrounds.contains (arguments)) {
+	    return "error nothing open on " + arguments;
+	}
+	if (!this->makeAnyViewportCurrent ()) {
+	    return "error no active viewport";
+	}
+	for (auto it = this->m_backgrounds.begin (); it != this->m_backgrounds.end ();) {
+	    if (arguments == "*" || it->first == arguments) {
+		this->m_renderContext->removeWallpaper (it->first);
+		this->m_pendingReloads.erase (it->first);
+		it = this->m_backgrounds.erase (it);
+	    } else {
+		++it;
+	    }
+	}
+	this->applyAudioState ();
+	return "ok";
+    }
+    if (command == "pause" || command == "play") {
+	this->m_userPaused = command == "pause";
+	return "ok";
+    }
+    if (command == "mute") {
+	if (arguments != "on" && arguments != "off") {
+	    return "error usage: mute on|off";
+	}
+	this->m_muted = arguments == "on";
+	this->applyAudioState ();
+	return "ok";
+    }
+    if (command == "general") {
+	// general <key> <value>: engine-wide settings, named as in Wallpaper Engine's config
+	const size_t split = arguments.find (' ');
+	const std::string key = arguments.substr (0, split);
+	const std::string value = split == std::string::npos ? "" : arguments.substr (split + 1);
+	if (key.empty () || value.empty ()) {
+	    return "error usage: general <key> <value>";
+	}
+	try {
+	    if (key == "fps") {
+		this->m_context.settings.render.maximumFPS = std::clamp (std::stoi (value), 1, 1000);
+		return "ok";
+	    }
+	    if (key == "volume") {
+		// 0-100 as in the app; the mixer works in 0-128
+		this->m_context.settings.audio.volume = std::clamp (std::stoi (value), 0, 100) * 128 / 100;
+		this->applyAudioState ();
+		return "ok";
+	    }
+	} catch (const std::exception&) {
+	    return "error bad value";
+	}
+	static const std::set<std::string> known
+	    = { "resolution", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
+	if (!known.contains (key)) {
+	    return "error unknown setting " + key;
+	}
+	// nothing reads these yet; they are kept so a front end can set them now and status shows them
+	this->m_context.settings.general.stored[key] = value;
+	return "ok stored";
+    }
+    if (command == "screenshot") {
+	if (arguments.empty () || this->m_renderContext == nullptr || this->m_backgrounds.empty ()) {
+	    return "error usage: screenshot <file.png|jpg|bmp>";
+	}
+	try {
+	    this->takeScreenshot (arguments);
+	    // "ok" means the file is there
+	    if (this->m_screenshotWriter.joinable ()) {
+		this->m_screenshotWriter.join ();
+	    }
+	} catch (const std::exception& e) {
+	    return std::string ("error ") + e.what ();
+	}
+	return "ok";
+    }
     if (command == "display") {
 	// display <flip|brightness|contrast|saturation|hue|rate> <value>
 	const size_t split = arguments.find (' ');
@@ -564,9 +715,8 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	if (arguments != "on" && arguments != "off") {
 	    return "error usage: audio on|off";
 	}
-	if (this->m_audioRecorder != nullptr) {
-	    this->m_audioRecorder->enabled = arguments == "on";
-	}
+	this->m_audioResponseOff = arguments == "off";
+	this->applyAudioState ();
 	return "ok";
     }
     if (command == "reload") {
@@ -629,15 +779,22 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 }
 
 void WallpaperApplication::reloadBackground (const std::string& background) {
-    if (background.rfind ("span:", 0) == 0 || this->m_renderContext == nullptr) {
-	sLog.error ("Live reload is not supported for ", background);
-	return;
-    }
-
     const auto screenIt = this->m_context.settings.general.screenBackgrounds.find (background);
     const std::filesystem::path path = screenIt != this->m_context.settings.general.screenBackgrounds.end ()
 	? screenIt->second
 	: this->m_context.settings.general.defaultBackground;
+
+    if (const std::string error = this->openBackground (background, path); !error.empty ()) {
+	sLog.error ("Live reload of ", background, " failed: ", error);
+    } else {
+	sLog.out ("Reloaded ", background, " with the current properties");
+    }
+}
+
+std::string WallpaperApplication::openBackground (const std::string& screen, const std::filesystem::path& path) {
+    if (screen.rfind ("span:", 0) == 0 || this->m_renderContext == nullptr) {
+	return "not supported for " + screen;
+    }
 
     try {
 	if (!this->makeAnyViewportCurrent ()) {
@@ -647,10 +804,9 @@ void WallpaperApplication::reloadBackground (const std::string& background) {
 	auto project = this->loadBackground (path.string ());
 	this->setupPropertiesForProject (*project);
 	this->ensureBrowserForProject (*project);
-	this->m_backgrounds[background] = std::move (project);
 
-	const auto scalingIt = this->m_context.settings.general.screenScalings.find (background);
-	const auto clampIt = this->m_context.settings.general.screenClamps.find (background);
+	const auto scalingIt = this->m_context.settings.general.screenScalings.find (screen);
+	const auto clampIt = this->m_context.settings.general.screenClamps.find (screen);
 	const auto scaling = scalingIt != this->m_context.settings.general.screenScalings.end ()
 	    ? scalingIt->second
 	    : this->m_context.settings.render.window.scalingMode;
@@ -658,17 +814,77 @@ void WallpaperApplication::reloadBackground (const std::string& background) {
 	    ? clampIt->second
 	    : this->m_context.settings.render.window.clamp;
 
-	this->m_renderContext->setWallpaper (
-	    background,
-	    WallpaperEngine::Render::CWallpaper::fromWallpaper (
-		*this->m_backgrounds[background]->wallpaper, *this->m_renderContext, *this->m_audioContext,
-		this->m_browserContext.get (), scaling, clamp
-	    )
+	// build the new wallpaper before letting go of the old one: when this throws, the screen
+	// keeps what it was showing
+	this->m_renderContext->purgeTextureCache ();
+	this->m_loadingProject = project.get ();
+	const Data::Utils::ScopeGuard loaded ([this] () { this->m_loadingProject = nullptr; });
+	auto wallpaper = WallpaperEngine::Render::CWallpaper::fromWallpaper (
+	    *project->wallpaper, *this->m_renderContext, *this->m_audioContext, this->m_browserContext.get (), scaling,
+	    clamp
 	);
-	sLog.out ("Reloaded ", background, " with the current properties");
+	wallpaper->setPlaybackRate (this->m_context.settings.render.display.rate / 100.0f);
+	this->m_renderContext->setWallpaper (screen, std::move (wallpaper));
+	// the old project must outlive the old wallpaper, which setWallpaper just released
+	this->m_backgrounds[screen] = std::move (project);
+
+	if (screen == "default") {
+	    this->m_context.settings.general.defaultBackground = path;
+	} else {
+	    this->m_context.settings.general.screenBackgrounds[screen] = path;
+	}
+	this->applyAudioState ();
+	if (this->m_userPaused) {
+	    this->m_renderContext->setPause (true);
+	}
     } catch (const std::exception& e) {
-	sLog.error ("Live reload of ", background, " failed: ", e.what ());
+	return e.what ();
     }
+    return "";
+}
+
+void WallpaperApplication::applyAudioState () {
+    this->m_context.state.audio.volume = this->m_muted ? 0 : this->m_context.settings.audio.volume;
+    if (this->m_renderContext != nullptr) {
+	for (const auto& wallpaper : this->m_renderContext->getWallpapers () | std::views::values) {
+	    wallpaper->setVolume (this->m_context.settings.audio.enabled ? this->m_context.state.audio.volume : 0);
+	}
+    }
+    if (this->m_audioRecorder != nullptr) {
+	const bool wanted = std::ranges::any_of (this->m_backgrounds, [] (const auto& pair) -> bool {
+	    return pair.second->supportsAudioProcessing;
+	});
+	this->m_audioRecorder->enabled = wanted && !this->m_audioResponseOff;
+    }
+}
+
+std::string WallpaperApplication::statusJson () const {
+    nlohmann::json status;
+    status["control"] = CONTROL_SCHEMA;
+    const auto* version = reinterpret_cast<const char*> (glGetString (GL_VERSION));
+    status["gl"] = version != nullptr ? version : "";
+    status["paused"] = this->m_userPaused;
+    status["pausedByRule"] = this->m_isPaused && !this->m_userPaused;
+    status["muted"] = this->m_muted;
+    status["audioResponse"] = !this->m_audioResponseOff;
+    status["fps"] = this->m_context.settings.render.maximumFPS;
+    status["volume"] = this->m_context.settings.audio.volume;
+    status["time"] = g_Time;
+    status["frame"] = this->m_videoDriver != nullptr ? this->m_videoDriver->getFrameCounter () : 0;
+    status["deterministic"] = Determinism::get ().enabled;
+    auto& screens = status["screens"] = nlohmann::json::object ();
+    for (const auto& [screen, project] : this->m_backgrounds) {
+	const auto it = this->m_context.settings.general.screenBackgrounds.find (screen);
+	screens[screen] = it != this->m_context.settings.general.screenBackgrounds.end ()
+	    ? it->second.string ()
+	    : this->m_context.settings.general.defaultBackground.string ();
+    }
+    status["general"] = this->m_context.settings.general.stored;
+    const auto& display = this->m_context.settings.render.display;
+    status["display"] = { { "flip", display.flip },         { "brightness", display.brightness },
+			  { "contrast", display.contrast }, { "saturation", display.saturation },
+			  { "hue", display.hue },           { "rate", display.rate } };
+    return status.dump ();
 }
 
 void WallpaperApplication::setupProperties () {
@@ -807,8 +1023,12 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
     const auto extension = filename.extension ();
     const std::string extStr = extension.string ();
 
-    // Offload pixel processing and saving to a background thread to avoid hitches
-    std::thread ([captures, width, height, vflip, extStr, filename] () {
+    // Offload pixel processing and saving to a background thread to avoid hitches; one at a time,
+    // and joined before exit so a run that stops right after its capture still gets the file
+    if (this->m_screenshotWriter.joinable ()) {
+	this->m_screenshotWriter.join ();
+    }
+    this->m_screenshotWriter = std::thread ([captures, width, height, vflip, extStr, filename] () {
 	auto* bitmap = new uint8_t[width * height * 3] { 0 };
 
 	for (const auto& capture : captures) {
@@ -849,7 +1069,7 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	}
 
 	delete[] bitmap;
-    }).detach ();
+    });
 }
 
 void WallpaperApplication::setupOutput () {
@@ -883,13 +1103,21 @@ void WallpaperApplication::setupAudio () {
 	}
     );
 
-    if (audioProcessingRequired && this->m_context.settings.audio.audioprocessing) {
+    // with a control socket a wallpaper that needs the spectrum can be opened later, so the
+    // recorder must exist from the start (it stays idle while no wallpaper wants it)
+    const bool mayBeRequired = audioProcessingRequired || this->m_controlSocket != nullptr;
+
+    if (Determinism::get ().enabled) {
+	this->m_audioRecorder
+	    = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::SyntheticPlaybackRecorder> ();
+    } else if (mayBeRequired && this->m_context.settings.audio.audioprocessing) {
 	this->m_audioRecorder
 	    = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PulseAudioPlaybackRecorder> (
 		this->m_context.settings.audio.source, this->m_context.settings.audio.inputGain,
 		this->m_context.settings.audio.inputThreshold
 	    );
-	this->m_audioRecorder->enabled = !this->m_context.settings.audio.startMuted;
+	this->m_audioResponseOff = this->m_context.settings.audio.startMuted;
+	this->m_audioRecorder->enabled = audioProcessingRequired && !this->m_audioResponseOff;
     } else {
 	this->m_audioRecorder = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PlaybackRecorder> ();
     }
@@ -1070,10 +1298,13 @@ void WallpaperApplication::render () {
 
     if (this->m_isPaused) {
 	usleep (FULLSCREEN_CHECK_WAIT_TIME);
-	if (this->m_fullScreenDetector->anythingFullscreen () && this->m_context.state.general.keepRunning) {
+	if ((this->m_userPaused || this->m_fullScreenDetector->anythingFullscreen ())
+	    && this->m_context.state.general.keepRunning) {
 	    return;
 	}
 	m_renderContext->setPause (false);
+	// scene time carries on from where it stopped
+	this->m_lastRealTime = -1.0f;
 
 	// account for paused duration in playlist timers
 	const auto pausedNow = std::chrono::steady_clock::now ();
@@ -1091,16 +1322,22 @@ void WallpaperApplication::render () {
 	// update g_Daytime
 	time (&seconds);
 	timeinfo = localtime (&seconds);
-	g_Daytime = static_cast<float> ((timeinfo->tm_hour * 60) + timeinfo->tm_min) / (24.0f * 60.0f);
+	g_Daytime = Determinism::get ().enabled
+	    ? 0.5f
+	    : static_cast<float> ((timeinfo->tm_hour * 60) + timeinfo->tm_min) / (24.0f * 60.0f);
 
 	// keep track of the previous frame's time
 	g_TimeLast = g_Time;
 	// calculate the current time value; the playback rate scales how fast scene time runs
 	{
-	    static float lastRealTime = m_videoDriver->getRenderTime ();
 	    const float realTime = m_videoDriver->getRenderTime ();
-	    g_Time += (realTime - lastRealTime) * (this->m_context.settings.render.display.rate / 100.0f);
-	    lastRealTime = realTime;
+	    if (this->m_lastRealTime < 0.0f) {
+		this->m_lastRealTime = realTime;
+	    }
+	    const float elapsed
+		= Determinism::get ().enabled ? Determinism::get ().step : realTime - this->m_lastRealTime;
+	    g_Time += elapsed * (this->m_context.settings.render.display.rate / 100.0f);
+	    this->m_lastRealTime = realTime;
 	}
 	// advance timeline (keyframe) animations before anything renders this frame
 	Data::Model::AnimationRegistry::tick (g_Time);
@@ -1147,7 +1384,8 @@ void WallpaperApplication::render () {
 	}
 #endif /* DEMOMODE */
 	// check for fullscreen windows and wait until there's none fullscreen
-	if (this->m_fullScreenDetector->anythingFullscreen () && this->m_context.state.general.keepRunning) {
+	if ((this->m_userPaused || this->m_fullScreenDetector->anythingFullscreen ())
+	    && this->m_context.state.general.keepRunning) {
 	    this->m_isPaused = true;
 	    this->m_pauseStart = std::chrono::steady_clock::now ();
 
@@ -1192,6 +1430,10 @@ void WallpaperApplication::render () {
 
     this->takeScreenshot (this->m_context.settings.screenshot.path);
     this->m_screenShotTaken = true;
+    if (Determinism::get ().enabled) {
+	// a test render is finished once its frame is saved
+	this->m_context.state.general.keepRunning = false;
+    }
 }
 
 void WallpaperApplication::cleanup () {
@@ -1214,6 +1456,10 @@ void WallpaperApplication::show () {
 	    break;
 	}
 	render ();
+    }
+    // a run that stops right after its capture still gets the file
+    if (this->m_screenshotWriter.joinable ()) {
+	this->m_screenshotWriter.join ();
     }
     cleanup ();
 }

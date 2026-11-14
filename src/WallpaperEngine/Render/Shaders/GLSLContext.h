@@ -19,6 +19,20 @@ public:
 
     [[nodiscard]] std::pair<std::string, std::string> toGlsl (const std::string& vertex, const std::string& fragment);
 
+    /** Translated sources of one program; all empty when anything failed to compile or link */
+    struct Program {
+	std::string vertex;
+	std::string fragment;
+	/** Empty when the program has no geometry stage */
+	std::string geometry;
+    };
+
+    /**
+     * Same as toGlsl with an optional geometry stage between vertex and fragment
+     * (pass an empty string for none)
+     */
+    [[nodiscard]] Program toGlsl (const std::string& vertex, const std::string& fragment, const std::string& geometry);
+
     [[nodiscard]] static GLSLContext& get ();
 
 private:

@@ -1,0 +1,33 @@
+# Control socket
+
+A front end can drive a running renderer over a Unix socket instead of restarting it. Start the
+renderer with `--control-socket <path>`; connect, send one command per line, read one reply line
+per command. Replies start with `ok` or `error <reason>`.
+
+This is command set 2 (`"control": {"schema": 2}` in `--capabilities` and `status`).
+
+```
+$ printf 'status\n' | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/wallpaper.sock
+ok {"control":2,"paused":false,"screens":{"DP-1":"/path/to/wallpaper"}, ...}
+```
+
+| Command | Reply | What it does |
+|---|---|---|
+| `ping` | `ok` | Liveness check. |
+| `status` | `ok {json}` | Wallpaper per screen, `paused`, `pausedByRule` (a fullscreen window is covering it), `muted`, `audioResponse`, `fps`, `volume`, scene `time`, `frame`, stored `general` settings, `display` options, the OpenGL version. |
+| `open <screen> <path>` | `ok` / `error` | Replaces the wallpaper on a screen without restarting. `<screen>` is an output name (`DP-1`), `default` in window mode, or `*` for every screen. `<path>` is a folder or a Workshop id. Property values may follow, each as a tab then `name=value`; they replace the previous wallpaper's values. If loading fails the screen keeps what it was showing. |
+| `close <screen>` | `ok` | Removes the wallpaper; the screen goes black. `*` closes all. |
+| `pause` / `play` | `ok` | Stops and resumes rendering and scene time. |
+| `mute on` / `mute off` | `ok` | Silences the wallpaper's own sound. |
+| `general <key> <value>` | `ok` / `ok stored` | Engine-wide settings, named as in Wallpaper Engine's configuration. `fps` (1-1000) and `volume` (0-100) apply at once. `resolution`, `postprocessing`, `msaa`, `shadows`, `volumetrics`, `reflection`, `bloom` and `displayhdr` are accepted and kept (`ok stored`) until the renderer uses them. |
+| `set <property> <value>` | `ok` / `error` | Changes a wallpaper property. Colours and sliders change live; other types rebuild the scene after a short pause. |
+| `reload` | `ok` | Rebuilds every wallpaper with the current property values. |
+| `display <key> <value>` | `ok` / `error` | `flip on\|off`; `brightness`, `contrast`, `saturation`, `hue` from 0 to 100 with 50 neutral; `rate` in percent. |
+| `audio on` / `audio off` | `ok` | Whether audio-reactive effects follow the sound. |
+| `screenshot <file>` | `ok` / `error` | Saves what is on screen as `.png`, `.jpg` or `.bmp`. The file exists when the reply arrives. |
+
+## Known limits
+
+- `open` on a span group is not supported yet.
+- Screens can only be opened on outputs the renderer was started for.
+- Preset files are not read by `open`; send the preset's values as properties.

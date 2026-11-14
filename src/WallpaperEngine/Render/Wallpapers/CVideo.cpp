@@ -58,6 +58,8 @@ const Data::Model::Video& CVideo::getVideo () const { return *this->getWallpaper
 
 void CVideo::setPlaybackRate (const float rate) { this->m_player->setSpeed (rate); }
 
+void CVideo::setVolume (const int volume) { this->m_player->setVolume (volume * 100.0 / 128.0); }
+
 void CVideo::setPause (bool newState) {
     if (newState) {
 	this->m_player->setPaused ();

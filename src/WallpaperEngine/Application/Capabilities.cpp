@@ -1,0 +1,81 @@
+#include "Capabilities.h"
+
+#include <nlohmann/json.hpp>
+
+using json = nlohmann::json;
+
+std::string WallpaperEngine::Application::capabilitiesJson () {
+    json caps;
+
+    caps["schema"] = 1;
+    caps["control"] = {
+	{ "schema", CONTROL_SCHEMA },
+	{ "commands",
+	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
+	    "screenshot" } },
+	{ "general",
+	  { { "applied", { "fps", "volume" } },
+	    { "stored",
+	      { "resolution", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "bloom",
+		"displayhdr" } } } },
+	{ "display", { "flip", "brightness", "contrast", "saturation", "hue", "rate" } },
+    };
+    caps["gl"] = { { "requested", { "4.6", "4.5", "3.3" } }, { "stages", { "vertex", "fragment", "geometry" } } };
+    caps["deterministic"] = true;
+
+    caps["wallpaperTypes"] = { "scene", "video", "web" };
+    caps["scene"] = {
+	{ "projection", { "orthographic" } },
+	{ "general",
+	  { "ambientcolor", "skylightcolor", "clearcolor", "orthogonalprojection", "bloom", "bloomstrength",
+	    "bloomthreshold", "cameraparallax", "cameraparallaxamount", "cameraparallaxdelay",
+	    "cameraparallaxmouseinfluence" } },
+    };
+    caps["objects"] = {
+	{ "rendered", { "image", "text", "particle", "sound" } },
+	{ "parsedOnly", { "light", "model", "group", "camera" } },
+    };
+    caps["effects"] = {
+	{ "fbos", true },     { "passBind", true },        { "usershadervalues", true }, { "commands", json::array () },
+	{ "compose", false }, { "passConditions", false }, { "liveVisibility", false },
+    };
+    caps["text"] = {
+	{ "multiline", false },
+	{ "shaping", false },
+	{ "utf8", false },
+	{ "effects", true },
+	{ "styles", { "background", "outline", "shadow" } },
+    };
+    caps["particles"] = {
+	{ "emitters", { "boxrandom", "sphererandom" } },
+	{ "initializers",
+	  { "colorrandom", "sizerandom", "alpharandom", "lifetimerandom", "velocityrandom", "rotationrandom",
+	    "angularvelocityrandom", "turbulentvelocityrandom", "mapsequencearoundcontrolpoint" } },
+	{ "operators",
+	  { "movement", "angularmovement", "alphafade", "sizechange", "alphachange", "colorchange", "turbulence",
+	    "vortex_v2", "controlpointattract", "oscillatealpha", "oscillatesize", "oscillateposition" } },
+	{ "renderers", { "sprite", "spritetrail", "rope", "ropetrail" } },
+	{ "children", false },
+	{ "events", false },
+    };
+    caps["propertyTypes"] = { "color",        "bool", "slider",    "combo",        "text", "textinput",
+			      "scenetexture", "file", "directory", "usershortcut", "group" };
+    caps["scripting"] = {
+	{ "engine", "quickjs" },   { "cursorEvents", false },           { "sceneMutation", false },
+	{ "audioBuffers", false }, { "persistentLocalStorage", false },
+    };
+    caps["audio"] = { { "spectrumBands", { 16, 32, 64 } }, { "stereo", true }, { "soundLayers", "basic" } };
+    caps["video"] = { { "player", "mpv" }, { "fitModes", false } };
+    caps["web"] = {
+	{ "browser", "cef" },
+	{ "api",
+	  { "wallpaperPropertyListener", "wallpaperRegisterAudioListener", "wallpaperRegisterMediaStatusListener",
+	    "wallpaperRegisterMediaPropertiesListener", "wallpaperRegisterMediaThumbnailListener",
+	    "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener" } },
+    };
+    caps["models3d"] = false;
+    caps["puppets"] = { { "staticMesh", true }, { "animation", false } };
+    caps["led"] = false;
+
+    return caps.dump (2);
+}

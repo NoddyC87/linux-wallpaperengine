@@ -1,0 +1,187 @@
+{
+  "entries": [
+    {
+      "id": "micro-solid-layers",
+      "source": "micro:solid-layers",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.001,
+      "note": "Solid layers: position, size, scale, rotation, alpha, visibility, a user colour"
+    },
+    {
+      "id": "builtin-arsenal",
+      "source": "builtin:arsenal",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Perspective scene (R6a)"
+    },
+    {
+      "id": "builtin-audiophile",
+      "source": "builtin:audiophile",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "No type in project.json: type comes from the file extension (R1)"
+    },
+    {
+      "id": "builtin-beach",
+      "source": "builtin:beach",
+      "kind": "scene",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-corsair-collection",
+      "source": "builtin:corsair_collection",
+      "kind": "web",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Needs the vendor LED software; draws nothing without it"
+    },
+    {
+      "id": "builtin-corsair-o-tron",
+      "source": "builtin:corsair_o_tron",
+      "kind": "web",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-deep-space",
+      "source": "builtin:deep_space",
+      "kind": "scene",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-demon-core",
+      "source": "builtin:demon_core",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Perspective scene (R6a)"
+    },
+    {
+      "id": "builtin-dino-run",
+      "source": "builtin:dino_run",
+      "kind": "scene",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-dna-fragment",
+      "source": "builtin:dna_fragment",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Perspective scene (R6a)"
+    },
+    {
+      "id": "builtin-eagleflag",
+      "source": "builtin:eagleflag",
+      "kind": "scene",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-fantasticcar",
+      "source": "builtin:fantasticcar",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Perspective scene (R6a)"
+    },
+    {
+      "id": "builtin-neon-sunset",
+      "source": "builtin:neon_sunset",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Automatic orthographic size (R1)"
+    },
+    {
+      "id": "builtin-razer-bedroom",
+      "source": "builtin:razer_bedroom",
+      "kind": "scene",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-razer-vortex",
+      "source": "builtin:razer_vortex",
+      "kind": "scene",
+      "frames": [
+        60
+      ]
+    },
+    {
+      "id": "builtin-retro",
+      "source": "builtin:retro",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "note": "Renders, but its 3D content is missing until R6a"
+    },
+    {
+      "id": "builtin-ricepod",
+      "source": "builtin:ricepod",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Automatic orthographic size (R1)"
+    },
+    {
+      "id": "builtin-sheep",
+      "source": "builtin:sheep",
+      "kind": "application",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "Application wallpaper (optional stage O1)"
+    },
+    {
+      "id": "builtin-shimmering-particles",
+      "source": "builtin:shimmering_particles",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "note": "Renders, but the particles are wrong until R4"
+    },
+    {
+      "id": "builtin-techno",
+      "source": "builtin:techno",
+      "kind": "scene",
+      "frames": [
+        60
+      ],
+      "expect": "fails",
+      "note": "No type in project.json: type comes from the file extension (R1)"
+    }
+  ]
+}

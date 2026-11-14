@@ -307,6 +307,16 @@ linux-wallpaperengine --set-property bloom=1 2370927443
 
 ---
 
+## 🧭 Parity, control and testing
+
+- [`docs/PARITY.md`](docs/PARITY.md): every Wallpaper Engine feature and whether it works here yet.
+- [`docs/CONTROL.md`](docs/CONTROL.md): the control socket (`--control-socket`), which switches
+  wallpapers, pauses, mutes and changes settings on a running renderer.
+- `--capabilities` prints what the build supports as JSON, for front ends.
+- [`tools/conformance`](tools/conformance/README.md): repeatable test renders (`--deterministic`)
+  compared with stored frames; [`docs/CAPTURES.md`](docs/CAPTURES.md) explains how to take
+  comparison captures on Windows.
+
 ## 🧪 Wayland & X11 Support
 
 - **Wayland**: Works with compositors that support `wlr-layer-shell-unstable`. Uses `xdg-output-unstable-v1` for accurate monitor positioning (required for `--screen-span`).

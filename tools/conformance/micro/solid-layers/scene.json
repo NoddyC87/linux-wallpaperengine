@@ -1,0 +1,41 @@
+{
+	"camera" : { "center" : "0 0 -1", "eye" : "0 0 0", "up" : "0 1 0" },
+	"general" : {
+		"ambientcolor" : "0.3 0.3 0.3",
+		"bloom" : false,
+		"cameraparallax" : false,
+		"clearcolor" : "0.05 0.05 0.08",
+		"clearenabled" : true,
+		"farz" : 10000.0,
+		"nearz" : 0.01,
+		"fov" : 50.0,
+		"orthogonalprojection" : { "width" : 1920, "height" : 1080 },
+		"skylightcolor" : "0.3 0.3 0.3"
+	},
+	"objects" : [
+		{
+			"id" : 1, "name" : "red block, bottom left quarter",
+			"image" : "models/util/solidlayer.json",
+			"origin" : "480 270 0", "scale" : "1 1 1", "angles" : "0 0 0",
+			"size" : "960 540", "color" : "0.8 0.1 0.1", "alpha" : 1.0, "visible" : true
+		},
+		{
+			"id" : 2, "name" : "half-transparent green block over the centre",
+			"image" : "models/util/solidlayer.json",
+			"origin" : "960 540 0", "scale" : "1 1 1", "angles" : "0 0 0",
+			"size" : "600 300", "color" : "0.1 0.8 0.2", "alpha" : 0.5, "visible" : true
+		},
+		{
+			"id" : 3, "name" : "bar in the user colour, scaled and rotated 30 degrees",
+			"image" : "models/util/solidlayer.json",
+			"origin" : "1440 810 0", "scale" : "2 0.5 1", "angles" : "0 0 0.5235988",
+			"size" : "300 200", "color" : { "user" : "barcolour", "value" : "0.1 0.6 0.9" }, "alpha" : 1.0, "visible" : true
+		},
+		{
+			"id" : 4, "name" : "hidden block (must not draw)",
+			"image" : "models/util/solidlayer.json",
+			"origin" : "960 540 0", "scale" : "1 1 1", "angles" : "0 0 0",
+			"size" : "1920 1080", "color" : "1 1 1", "alpha" : 1.0, "visible" : false
+		}
+	]
+}

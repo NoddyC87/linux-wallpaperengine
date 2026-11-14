@@ -26,6 +26,8 @@ using namespace WallpaperEngine::Render::Objects;
 using namespace WallpaperEngine::Render::Shaders::Variables;
 using namespace WallpaperEngine::Render::Objects::Effects;
 
+#include "WallpaperEngine/Application/Determinism.h"
+
 extern float g_Time;
 extern float g_Daytime;
 
@@ -252,7 +254,10 @@ CPass::resolveTextureAnimationState (const std::shared_ptr<const TextureProvider
     }
 
     double currentRenderTime = fmod (
-	static_cast<double> (this->getContext ().getDriver ().getRenderTime ()), this->m_renderable.getAnimationTime ()
+	WallpaperEngine::Application::Determinism::get ().enabled
+	    ? static_cast<double> (g_Time)
+	    : static_cast<double> (this->getContext ().getDriver ().getRenderTime ()),
+	this->m_renderable.getAnimationTime ()
     );
 
     for (const auto& frameCur : texture->getFrames ()) {

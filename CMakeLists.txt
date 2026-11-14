@@ -316,6 +316,10 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Application/ApplicationContext.h
     src/WallpaperEngine/Application/WallpaperApplication.cpp
     src/WallpaperEngine/Application/ControlSocket.cpp
+    src/WallpaperEngine/Application/Determinism.cpp
+    src/WallpaperEngine/Application/Determinism.h
+    src/WallpaperEngine/Application/Capabilities.cpp
+    src/WallpaperEngine/Application/Capabilities.h
     src/WallpaperEngine/Application/ControlSocket.h
     src/WallpaperEngine/Application/WallpaperApplication.h
 
@@ -568,6 +572,7 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/Example.cpp
         src/WallpaperEngine/Testing/Cases/JsonOptional.cpp
         src/WallpaperEngine/Testing/Cases/ForkPatches.cpp
+        src/WallpaperEngine/Testing/Cases/Foundations.cpp
         src/WallpaperEngine/Testing/Render/TestingOpenGLDriver.cpp
         src/WallpaperEngine/Testing/Render/TestingOpenGLDriver.h
         src/WallpaperEngine/Testing/Input/TestingMouseInput.cpp

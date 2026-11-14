@@ -1,11 +1,13 @@
 #include "EngineObject.h"
-#include "ScriptErrors.h"
 #include "ScriptEngine.h"
+#include "ScriptErrors.h"
 #include "WallpaperEngine/Logging/Log.h"
 
 #include <ranges>
 
 using namespace WallpaperEngine::Scripting;
+
+#include "WallpaperEngine/Application/Determinism.h"
 
 extern float g_Time;
 extern float g_TimeLast;
@@ -14,7 +16,9 @@ extern float g_Daytime;
 static uint32_t EngineInstanceId = 0;
 std::map<uint32_t, EngineObject&> engineInstances;
 
-JSValue engine_set_value (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) { return WallpaperEngine::Scripting::scriptError (ctx, "engine_set_value"); }
+JSValue engine_set_value (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
+    return WallpaperEngine::Scripting::scriptError (ctx, "engine_set_value");
+}
 
 JSValue engine_open_user_shortcut (JSContext* ctx, JSValueConst this_val, int argc, JSValueConst* argv) {
     return JS_UNDEFINED;
@@ -215,9 +219,10 @@ EngineObject::~EngineObject () {
 uint32_t EngineObject::reserveNextTimeoutId (JSValue function, uint64_t duration) {
     const auto id = ++this->m_nextTimeoutId;
 
-    this->m_timeouts[id] = Timeout { .callback = function,
-				     .duration = std::chrono::milliseconds (duration),
-				     .next = std::chrono::steady_clock::now () + std::chrono::milliseconds (duration) };
+    this->m_timeouts[id]
+	= Timeout { .callback = function,
+		    .duration = std::chrono::milliseconds (duration),
+		    .next = WallpaperEngine::Application::Determinism::now () + std::chrono::milliseconds (duration) };
 
     return id;
 }
@@ -228,7 +233,7 @@ uint32_t EngineObject::reserveNextIntervalId (JSValue function, uint64_t duratio
     this->m_intervals[id]
 	= Timeout { .callback = function,
 		    .duration = std::chrono::milliseconds (duration),
-		    .next = std::chrono::steady_clock::now () + std::chrono::milliseconds (duration) };
+		    .next = WallpaperEngine::Application::Determinism::now () + std::chrono::milliseconds (duration) };
 
     return id;
 }
@@ -258,7 +263,7 @@ void EngineObject::clearTimeout (uint32_t id) {
 }
 
 void EngineObject::tick () {
-    const auto now = std::chrono::steady_clock::now ();
+    const auto now = WallpaperEngine::Application::Determinism::now ();
 
     // check any interval and run them if needed
     for (auto& timeout : this->m_intervals | std::views::values) {

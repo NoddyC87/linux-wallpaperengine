@@ -6,6 +6,7 @@
 #include "Modules/ScriptModule.h"
 #include "ScriptPropertiesObject.h"
 #include "ScriptableObject.h"
+#include "WallpaperEngine/Application/Determinism.h"
 #include "WallpaperEngine/Audio/AudioContext.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
@@ -306,6 +307,35 @@ void ScriptEngine::installBuiltins () {
     }
     JS_FreeValue (this->m_context, result);
     this->m_builtinsInstalled = true;
+
+    if (const auto& determinism = WallpaperEngine::Application::Determinism::get (); determinism.enabled) {
+	// test renders: scripts get a seeded Math.random and a clock that follows scene time
+	JSValue global = JS_GetGlobalObject (this->m_context);
+	JS_SetPropertyStr (
+	    this->m_context, global, "__sceneEpochMs",
+	    JS_NewCFunction (
+		this->m_context,
+		[] (JSContext* ctx, JSValueConst, int, JSValueConst*) -> JSValue {
+		    return JS_NewFloat64 (ctx, WallpaperEngine::Application::Determinism::scriptEpochMs ());
+		},
+		"__sceneEpochMs", 0
+	    )
+	);
+	JS_FreeValue (this->m_context, global);
+	const std::string prelude = "(function(){var s=" + std::to_string (determinism.seed)
+	    + ">>>0;Math.random=function(){s=(s+0x6D2B79F5)|0;var t=Math.imul(s^(s>>>15),1|s);"
+	      "t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};"
+	      "var R=Date;function D(){if(!new.target)return new R(__sceneEpochMs()).toString();"
+	      "return arguments.length?new R(...arguments):new R(__sceneEpochMs());}"
+	      "D.prototype=R.prototype;D.now=function(){return __sceneEpochMs();};D.parse=R.parse;D.UTC=R.UTC;"
+	      "globalThis.Date=D;})();";
+	JSValue patched
+	    = JS_Eval (this->m_context, prelude.c_str (), prelude.size (), "<deterministic>", JS_EVAL_TYPE_GLOBAL);
+	if (JS_IsException (patched)) {
+	    logJSException (this->m_context, "deterministic prelude");
+	}
+	JS_FreeValue (this->m_context, patched);
+    }
 }
 
 // ---------------------------------------------------------------------------

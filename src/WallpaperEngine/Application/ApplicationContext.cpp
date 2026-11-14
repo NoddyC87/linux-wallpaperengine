@@ -1,4 +1,5 @@
 #include "ApplicationContext.h"
+#include "Determinism.h"
 
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Data/JSON.h"
@@ -643,6 +644,26 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.append ();
 
     auto& debuggingGroup = program.add_group ("Debugging options");
+
+    debuggingGroup.add_argument ("--capabilities").help ("Prints what this build supports as JSON and exits").flag ();
+
+    debuggingGroup.add_argument ("--deterministic")
+	.help (
+	    "Repeatable rendering for tests: fixed time step per frame, seeded random numbers, fixed script clock, "
+	    "synthetic audio spectrum; exits after --screenshot"
+	)
+	.flag ()
+	.store_into (Determinism::get ().enabled);
+
+    debuggingGroup.add_argument ("--time-step")
+	.help ("Scene seconds per frame with --deterministic (default 1/30)")
+	.action ([] (const std::string& value) -> void { Determinism::get ().step = std::stof (value); });
+
+    debuggingGroup.add_argument ("--seed")
+	.help ("Random seed with --deterministic (default 1)")
+	.action ([] (const std::string& value) -> void {
+	    Determinism::get ().seed = static_cast<uint32_t> (std::stoul (value));
+	});
 
     debuggingGroup.add_argument ("-z", "--dump-structure")
 	.help ("Dumps the structure of the backgrounds")

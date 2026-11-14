@@ -11,6 +11,8 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
+#include "WallpaperEngine/Application/Determinism.h"
+
 extern float g_Time;
 
 using namespace WallpaperEngine::Render::Objects;
@@ -27,8 +29,12 @@ CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
 
     this->detectTexture ();
     // Initialize random number generator with time-based seed
-    std::random_device rd;
-    m_rng.seed (rd ());
+    if (const auto& determinism = WallpaperEngine::Application::Determinism::get (); determinism.enabled) {
+	m_rng.seed (determinism.seedFor (static_cast<uint32_t> (particle.id)));
+    } else {
+	std::random_device rd;
+	m_rng.seed (rd ());
+    }
 
     // Read renderer configuration early to determine rendering mode
     if (!m_particle.renderers.empty ()) {
@@ -280,11 +286,8 @@ void CParticle::update (float dt) {
 
 	    if (m_particle.animationMode == "randomframe") {
 		if (p.frame < 0.0f) {
-		    std::mt19937 particleRng (
-			static_cast<std::mt19937::result_type> (reinterpret_cast<uintptr_t> (&p))
-		    );
 		    std::uniform_int_distribution<int> dist (0, m_spritesheetFrames - 1);
-		    p.frame = static_cast<float> (dist (particleRng));
+		    p.frame = static_cast<float> (dist (m_rng));
 		}
 	    } else if (m_particle.animationMode == "once") {
 		p.frame = std::min (

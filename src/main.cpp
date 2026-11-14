@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
+#include "WallpaperEngine/Application/Capabilities.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/WebBrowser/CEF/WallpaperApi.h"
@@ -115,6 +116,13 @@ int main (int argc, char* argv[]) {
 
 	if (enableLogging) {
 	    initLogging ();
+	}
+
+	for (int i = 1; i < argc; i++) {
+	    if (strcmp (argv[i], "--capabilities") == 0) {
+		std::cout << WallpaperEngine::Application::capabilitiesJson () << std::endl;
+		return 0;
+	    }
 	}
 
 	WallpaperEngine::Application::ApplicationContext appContext (argc, argv);

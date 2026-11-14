@@ -1,7 +1,10 @@
 #include "GLFWOpenGLDriver.h"
 #include "VideoFactories.h"
+#include "WallpaperEngine/Application/Determinism.h"
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Drivers/Output/GLFWWindowOutput.h"
+#include <algorithm>
+#include <utility>
 #ifdef ENABLE_X11
 #include "WallpaperEngine/Render/Drivers/Output/X11Output.h"
 #endif
@@ -28,8 +31,6 @@ GLFWOpenGLDriver::GLFWOpenGLDriver (const char* windowTitle, ApplicationContext&
 
     // set some window hints (opengl version to be used)
     glfwWindowHint (GLFW_SAMPLES, 4);
-    glfwWindowHint (GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint (GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint (GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint (GLFW_VISIBLE, GLFW_FALSE);
     // set X11-specific hints
@@ -48,7 +49,16 @@ GLFWOpenGLDriver::GLFWOpenGLDriver (const char* windowTitle, ApplicationContext&
 #endif /* DEBUG */
 
     // create window, size doesn't matter as long as we don't show it
-    this->m_window = glfwCreateWindow (640, 480, windowTitle, nullptr, nullptr);
+    // newest first: 4.5 brings BC7, clip control and the rest of what 3D scenes need; 3.3 still
+    // runs every 2D scene
+    for (const auto& [major, minor] : { std::pair { 4, 6 }, std::pair { 4, 5 }, std::pair { 3, 3 } }) {
+	glfwWindowHint (GLFW_CONTEXT_VERSION_MAJOR, major);
+	glfwWindowHint (GLFW_CONTEXT_VERSION_MINOR, minor);
+	this->m_window = glfwCreateWindow (640, 480, windowTitle, nullptr, nullptr);
+	if (this->m_window != nullptr) {
+	    break;
+	}
+    }
 
     if (this->m_window == nullptr) {
 	sLog.exception ("Cannot create window");
@@ -108,7 +118,9 @@ glm::ivec2 GLFWOpenGLDriver::getFramebufferSize () const {
 uint32_t GLFWOpenGLDriver::getFrameCounter () const { return this->m_frameCounter; }
 
 void GLFWOpenGLDriver::dispatchEventQueue () {
-    static float startTime, endTime, minimumTime = 1.0f / this->m_context.settings.render.maximumFPS;
+    // read every frame: the frame rate can change while running (control socket "general fps")
+    float startTime, endTime;
+    const float minimumTime = 1.0f / static_cast<float> (std::max (1, this->m_context.settings.render.maximumFPS));
     // get the start time of the frame
     startTime = this->getRenderTime ();
     // clear the screen
@@ -155,7 +167,7 @@ void GLFWOpenGLDriver::dispatchEventQueue () {
     endTime = this->getRenderTime ();
 
     // ensure the frame time is correct to not overrun FPS
-    if ((endTime - startTime) < minimumTime) {
+    if (!WallpaperEngine::Application::Determinism::get ().enabled && (endTime - startTime) < minimumTime) {
 	usleep ((minimumTime - (endTime - startTime)) * CLOCKS_PER_SEC);
     }
 }

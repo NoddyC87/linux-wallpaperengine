@@ -1,5 +1,7 @@
 #pragma once
 
+#include <thread>
+
 #include <chrono>
 #include <csignal>
 #include <random>
@@ -63,6 +65,8 @@ public:
      * @return Maps screens to loaded backgrounds
      */
     [[nodiscard]] const std::map<std::string, ProjectUniquePtr>& getBackgrounds () const;
+    /** A wallpaper that is being built and is not in getBackgrounds () yet (nullptr when none) */
+    [[nodiscard]] const Project* getLoadingProject () const { return this->m_loadingProject; }
     /**
      * @return The current application context
      */
@@ -122,6 +126,15 @@ private:
     std::string handleControlCommand (const std::string& command, const std::string& arguments);
     /** Rebuilds the scene of one background in-process, keeping the current property values */
     void reloadBackground (const std::string& background);
+    /**
+     * Loads the wallpaper at `path` onto a screen that is already being drawn, replacing what is there.
+     * The current wallpaper stays when loading fails.
+     * @return an empty string, or what went wrong
+     */
+    std::string openBackground (const std::string& screen, const std::filesystem::path& path);
+    /** Volume and audio response follow mute state and the loaded wallpapers */
+    void applyAudioState ();
+    [[nodiscard]] std::string statusJson () const;
     /**
      * Prepares CEF browser to be used
      */
@@ -193,8 +206,20 @@ private:
     std::chrono::steady_clock::time_point m_reloadAt = {};
     std::unique_ptr<WallpaperEngine::Media::MediaSource> m_mediaSource = nullptr;
     std::mt19937 m_playlistRng { std::random_device {}() };
+    /** The project whose wallpaper is being built by openBackground, if any */
+    const Project* m_loadingProject = nullptr;
     bool m_isPaused = false;
+    /** Paused over the control socket ("pause"), until "play" */
+    bool m_userPaused = false;
+    /** Muted over the control socket */
+    bool m_muted = false;
+    /** "audio off" over the control socket: audio-reactive effects stay still whatever the wallpaper */
+    bool m_audioResponseOff = false;
+    /** Driver time at the previous frame; negative right after a pause so scene time does not jump */
+    float m_lastRealTime = -1.0f;
     bool m_screenShotTaken = false;
+    /** Saves the last screenshot; mutable because capturing does not change the application */
+    mutable std::thread m_screenshotWriter;
     uint32_t m_nextFrameScreenshot = 0;
     std::chrono::steady_clock::time_point m_screenshotDeadline {};
     uint32_t m_screenshotReadyFrame = 0;

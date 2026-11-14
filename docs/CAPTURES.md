@@ -1,0 +1,61 @@
+# Reference captures from Windows
+
+Some behaviour can only be settled by looking at what Wallpaper Engine itself draws. A reference
+capture is a screenshot (or a short recording) of a wallpaper running in Wallpaper Engine on
+Windows, taken in a way that can be compared with this renderer. The conformance harness scores
+its frames against them (structural similarity); they never fail a run on their own.
+
+Captures of Workshop wallpapers belong to their authors: keep them in the local store, not in
+this repository.
+
+## Before capturing
+
+Set Wallpaper Engine up the same way every time, so differences come from the renderer and not
+the settings:
+
+1. One monitor at **1920 x 1080**, 100% display scaling, SDR (Windows HDR off).
+2. Settings > Performance: quality preset **Ultra**; anti-aliasing **None**; post-processing
+   **Ultra**; texture resolution **Full**; FPS **30**; resolution **Full**.
+3. Settings > General: no playback rule that pauses (set every rule to *Keep running*).
+4. The wallpaper's own properties: press **Reset** in the property panel, then change only what
+   the request asks for. Alignment **Cover**, position centred, no flip, playback rate 100,
+   brightness/contrast/saturation/hue at 50, unless the request says otherwise.
+5. No audio playing, unless the request is about audio. For audio requests play the named file
+   from its start at 100% volume in a player with no effects.
+6. Keep the mouse pointer still at the centre of the screen (or off-screen for parallax-free
+   captures, as requested).
+
+## Taking a still
+
+1. Apply the wallpaper and wait until the request's time has passed (default: 5 seconds).
+2. Show the desktop (Win + D) so nothing covers the wallpaper; hide desktop icons
+   (right-click the desktop > View > Show desktop icons) and auto-hide the taskbar.
+3. Press **Win + PrtScn**. The PNG lands in `Pictures\Screenshots`. Do not crop or convert it.
+
+## Taking a recording
+
+For anything that moves (particles, transitions, puppets, audio response):
+
+1. Record the screen with OBS at 1920 x 1080, 30 fps, lossless or CRF 16 or better, MKV or MP4.
+2. Start recording first, then apply the wallpaper, so the start of the wallpaper is in the file.
+3. Record for the time the request names (default: 15 seconds).
+
+## Naming and delivery
+
+Name files `<workshop id or built-in name>__<what>.png`, for example
+`3651484075__align-fit-flipped.png` or `dino_run__5s.png`, and note anything that was not at the
+defaults in a text file beside them.
+
+Put them in the store, one folder per corpus entry:
+
+```
+~/.local/share/linux-wallpaperengine-conformance/references/<corpus id>/<name>.png
+```
+
+The corpus ids are listed by `tools/conformance/conformance.py list`.
+
+## What gets compared
+
+A still is compared with the renderer's frame at the same scene time. Windows cannot freeze the
+clock, so anything animated will differ a little; the report shows both images side by side with
+the similarity score, and a person decides whether the remaining difference matters.

@@ -1,0 +1,1565 @@
+# Feature parity matrix
+
+This file tracks how closely this project matches Wallpaper Engine 2.8.42 for Windows. It covers
+the renderer in this repository (`src/WallpaperEngine/`) and the front-end app, which lives in a
+separate repository. It is the single list of what exists, what is missing and which phase of the
+plan will deliver it.
+
+## Status legend
+
+| Status | Meaning |
+|---|---|
+| `missing` | Not implemented. |
+| `partial` | Some of the behaviour exists, or it exists as our own approximation. The note says what is lacking. |
+| `done` | Implemented and believed to match, but not yet compared with a Windows capture. |
+| `verified` | Implemented and matches a capture taken from the Windows app. No row is `verified` yet because no captures exist. |
+| `inferred` | Implemented from indirect evidence (shipped shaders, JSON files, documentation). Needs a capture to confirm. |
+| `excluded` | Deliberately not planned. The note gives the reason. |
+
+A note that says "unchecked" means the status was not settled by reading the code and should be
+confirmed when the row's phase starts.
+
+## Phases
+
+| Phase | Scope |
+|---|---|
+| F0b | Conformance harness, capability report, control protocol v2, OpenGL 4.5 context |
+| R1 | Scene core and layer model |
+| R2a | Shader front end, builtin uniforms, texture container |
+| R2b | Effect executor, materials, blending, bloom, colour filter |
+| R3 | Text |
+| R4 | Particles |
+| R5a | SceneScript |
+| R5b | Audio, sound, video, web |
+| R6a | 3D core |
+| R6b | Lighting, shadows, volumetrics, reflection |
+| R7 | Puppets and character animation |
+| A1a | Engine daemon, monitors, playback rules |
+| A1b | Playlist engine and the 27 transitions |
+| A2 | App: Installed tab, property panel, presets |
+| A3 | App: Workshop and Discover |
+| A4 | App: playlists, displays, settings, hotkeys, tray |
+| A5 | System integration and LED output through OpenRGB |
+| A6 | Release |
+| O1 | Optional, unscheduled: application wallpapers |
+| O2 | Optional, unscheduled: mobile companion |
+| O3 | Optional, unscheduled: scene editor |
+
+## How to update
+
+- Change a row's status in the same commit that changes the behaviour. Keep the note to one short line.
+- Add a row when a feature is found that has none. Give it a phase, or list it under "Optional stages" or "Excluded" with a reason.
+- Move a row to `verified` only when a Windows capture exists and the conformance run compares against it. Name the capture in the note.
+- Use `inferred` when the implementation rests on indirect evidence, and say which capture would settle it.
+- Recount the summary table at the end after any change to the rows.
+- Use public names only: JSON keys, uniform names, effect names, configuration keys.
+
+---
+
+## 1. Wallpaper types and loading
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Scene wallpaper from a loose `scene.json` folder | done | R1 | |
+| Scene wallpaper from `scene.pkg` | done | R1 | |
+| Package version gate (reject versions above 24) | missing | R1 | Only the `PKGV` prefix is checked |
+| Video wallpaper | done | R5b | Played through mpv |
+| Web wallpaper from local `index.html` | done | R5b | Embedded Chromium |
+| Web wallpaper from a URL (`http://`, `https://`, `www.`) | partial | R5b | unchecked |
+| Image wallpaper (`.png .bmp .jpeg .jpg .jfif`) | missing | R1 | |
+| GIF wallpaper loaded through the built-in GIF scene template | missing | R1 | GIF textures inside scenes do decode |
+| Application wallpaper (`.exe`) | missing | O1 | Optional stage |
+| Wallpaper type chosen by file extension | missing | R1 | Type is taken from `project.json` |
+| `project.json` core keys (`file`, `title`, `type`, `general.properties`, `workshopid`) | done | R1 | |
+| `project.json` `type` compared without regard to case | partial | R1 | unchecked |
+| `general.supportsaudioprocessing` gate | partial | R5b | Parsed; gating unchecked |
+| Preset projects (`preset` + `dependency`) resolved by the renderer | missing | R1 | The front end applies presets today |
+| Lenient JSON for scene files (comments, trailing commas) | partial | R1 | unchecked |
+| Strict JSON for configuration files | missing | R1 | |
+| Duplicate JSON keys: last one wins | partial | R1 | unchecked |
+| Shared asset folder lookup after the project folder | done | R1 | `--assets-dir` |
+| Per-type default properties merged with stored user values | partial | A2 | Done by the front end, not the renderer |
+| Reload in place when the new wallpaper has the same type | done | F0b | Control verb `open`; the front end still restarts until A1a |
+| Close and recreate when the type differs, without restarting | partial | F0b | Works for scene and video; a web wallpaper opened after another web wallpaper is unchecked |
+| Lazy compilation of source textures and models | missing | O3 | Workshop items ship compiled assets |
+| Run as screensaver | missing | A5 | |
+
+## 2. Scene and camera
+
+Keys of the `general` block of `scene.json`, then camera and fit behaviour.
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `orthogonalprojection` `width` / `height` | done | R1 | |
+| `orthogonalprojection` `auto` | partial | R1 | Size is detected; exact first-image rule unchecked |
+| `orthogonalprojection` absent means perspective | missing | R6a | Perspective scenes are rejected |
+| `camera` `center` / `eye` / `up` | partial | R6a | Parsed; orthographic only |
+| `clearcolor` | done | R1 | |
+| `clearenabled` | missing | R1 | |
+| `ambientcolor` | done | R1 | Passed to shaders |
+| `skylightcolor` | done | R1 | Passed to shaders |
+| `bloom` | partial | R2b | Own three-pass approximation |
+| `bloomstrength` | partial | R2b | Feeds the approximation |
+| `bloomthreshold` | partial | R2b | Feeds the approximation |
+| `bloomtint` | missing | R2b | |
+| `hdr` | missing | R2b | |
+| `bloomhdrstrength` | missing | R2b | |
+| `bloomhdrthreshold` | missing | R2b | |
+| `bloomhdrfeather` | missing | R2b | |
+| `bloomhdrscatter` | missing | R2b | |
+| `bloomhdriterations` | missing | R2b | |
+| `zoom` | missing | R1 | |
+| `camerafade` | missing | R1 | Parsed, unused |
+| `camerashake` | missing | R1 | Parsed, unused |
+| `camerashakespeed` | missing | R1 | Parsed, unused |
+| `camerashakeamplitude` | missing | R1 | Parsed, unused |
+| `camerashakeroughness` | missing | R1 | Parsed, unused |
+| `cameraparallax` | partial | R1 | Works; exact formula not matched |
+| `cameraparallaxamount` | partial | R1 | |
+| `cameraparallaxdelay` | partial | R1 | |
+| `cameraparallaxmouseinfluence` | partial | R1 | |
+| `customsortorder` | missing | R1 | |
+| `refreshdelay` | missing | R1 | |
+| `precache` | missing | R1 | |
+| `spritesheetrefreshsync` | missing | R1 | |
+| `version` | missing | R1 | Stored only on Windows |
+| `norecompile` | missing | O3 | Asset recompile switch |
+| `gravitydirection` | missing | R1 | Parse in R1, used by particles in R4 |
+| `gravitystrength` | missing | R1 | As above |
+| `windenabled` | missing | R1 | As above |
+| `winddirection` | missing | R1 | As above |
+| `windstrength` | missing | R1 | As above |
+| `fov` | missing | R6a | Parsed, unused |
+| `perspectiveoverridefov` | missing | R6a | |
+| `nearz` | partial | R6a | Parsed; orthographic range is our own |
+| `farz` | partial | R6a | Parsed; orthographic range is our own |
+| `transparentsorting` | missing | R6a | |
+| `fogdistance` | missing | R6a | |
+| `fogdistancecolor` | missing | R6a | |
+| `fogdistancestart` | missing | R6a | |
+| `fogdistanceend` | missing | R6a | |
+| `fogdistancestartdensity` | missing | R6a | |
+| `fogdistanceenddensity` | missing | R6a | |
+| `fogheight` | missing | R6a | |
+| `fogheightcolor` | missing | R6a | |
+| `fogheightstart` | missing | R6a | |
+| `fogheightend` | missing | R6a | |
+| `fogheightstartdensity` | missing | R6a | |
+| `fogheightenddensity` | missing | R6a | |
+| `lightconfig` | missing | R6b | |
+| Orthographic near/far fixed at plus and minus 2000 | missing | R1 | unchecked |
+| Fit mode: cover | partial | R1 | `--scaling fill` |
+| Fit mode: fit | partial | R1 | `--scaling fit` |
+| Fit mode: stretch | partial | R1 | `--scaling stretch` |
+| Fit mode: free (1:1) | missing | R1 | |
+| Fit mode: zoom | missing | R1 | |
+| Alignment position (`alignmentx`, `alignmenty`, `alignmentz`) | missing | R1 | |
+| Horizontal flip | done | R1 | `--flip` and control `display flip` |
+| Visible-area margins feeding layer anchors | missing | R1 | |
+| Parallax limited to root layers, orthographic only | missing | R1 | unchecked |
+| Draw order follows the layer list | done | R1 | |
+| Layer cap of 2048 | missing | R1 | |
+| Frame time clamp (0.0001 to 0.25 s) and `g_Time` wrap | missing | R2a | |
+| Frame rate limit | done | A1a | `--fps` |
+| Playback rate (percent) scaling time | done | R1 | `--playback-rate`, control `display rate` |
+| Pause fade (about half a second) with audio following | missing | R5b | |
+
+## 3. Layers
+
+### 3.1 Object types
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Image layer (`image`) | done | R1 | |
+| Text layer (`text`) | partial | R3 | See section 10 |
+| Particle layer (`particle`) | partial | R4 | See section 11 |
+| Sound object (`sound`) | partial | R5b | See section 13 |
+| Group node (object with only transform keys) | partial | R1 | Origin, scale, angles, visibility inherited; unchecked for depth limit |
+| Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
+| Sprite layer (`sprite`, occlusion test) | missing | R1 | Placeholder |
+| Light layer (`light`) | missing | R6b | Placeholder |
+| Model layer (`model`) | missing | R6a | Placeholder |
+| Camera paths layer (`camera` + `path`) | missing | R6a | Placeholder |
+| Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
+| Compose layer (`passthrough` model) | partial | R2b | Works for common cases |
+| Solid layer template | partial | R1 | Parsed |
+| Full-screen layer (`fullscreen`) | partial | R1 | |
+| Project layer (`projectlayer`) | missing | R2b | |
+
+### 3.2 Keys common to every layer
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `id` | done | R1 | |
+| `name` | done | R1 | |
+| `origin` | done | R1 | |
+| `scale` | done | R1 | |
+| `angles` | partial | R1 | Z rotation only |
+| `visible` | partial | R1 | User binding works; live changes limited |
+| `parent` | partial | R1 | No depth limit rule |
+| `attachment` | missing | R7 | |
+| `dependencies` | partial | R1 | Parsed |
+| `parallaxDepth` | done | R1 | |
+| `sortorder` | missing | R1 | |
+| `solid` | missing | R1 | Consumed by cursor events in R5a |
+| `disablepropagation` | missing | R1 | Consumed by cursor events in R5a |
+| `locktransforms` | excluded | - | Editor-only; the Windows renderer never reads it |
+| World matrix: scale, rotate (Z then Y then X), translate, then parent | partial | R1 | One shared path for all layer types is missing |
+
+### 3.3 Keys of effect-capable layers (image, text, shape)
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `size` | done | R1 | |
+| `color` | done | R1 | |
+| `alpha` | done | R1 | |
+| `brightness` | done | R1 | |
+| `colorBlendMode` (values 0 to 31) | partial | R2b | Extra blend pass; not the exact compositing |
+| `effects` | done | R2b | See section 7 |
+| `alignment` (nine pivots) | partial | R1 | Edge keywords only |
+| `anchor` on image layers | missing | R1 | |
+| `copybackground` | missing | R2b | Ignored |
+| `perspective` | missing | R1 | Ignored |
+| `castshadow` | missing | R6b | |
+| `ledsource` | missing | A5 | |
+| `nointerpolation` | partial | R1 | Texture flag honoured; layer key not |
+| `clampuvs` | partial | R1 | Texture flag honoured; layer key not |
+| `config` | missing | R1 | unchecked |
+
+### 3.4 Keys of the image model JSON
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `material` | done | R1 | |
+| `width` / `height` | done | R1 | |
+| `fullscreen` | partial | R1 | |
+| `autosize` | missing | R1 | Parsed, ignored |
+| `nopadding` | missing | R1 | Parsed, ignored |
+| `passthrough` | partial | R2b | |
+| `solidlayer` | partial | R1 | Parsed |
+| `projectlayer` | missing | R2b | |
+| `instanced` | missing | R6a | |
+| `puppet` | partial | R7 | Static mesh only |
+
+### 3.5 Effect instance keys on a layer
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `file` | done | R2b | |
+| `id` | done | R2b | |
+| `name` | done | R2b | |
+| `visible` | partial | R2b | Fixed when the layer is built |
+| `passes[].combos` | done | R2b | |
+| `passes[].constantshadervalues` | done | R2b | |
+| `passes[].textures` | done | R2b | |
+| `passes[].usertextures` | done | R2b | |
+
+## 4. Animation and bindings
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| User binding, string form (`user: "name"`) | done | R1 | |
+| User binding, object form (`name`, `condition`) | done | R1 | |
+| User binding `type: system` | missing | R1 | |
+| User binding `type: usershortcut` | missing | R1 | |
+| Animation binding (`animation`) | partial | R1 | Keyframes play; solver not exact |
+| Script binding (`script`) | partial | R5a | See section 12 |
+| `scriptproperties` | done | R5a | |
+| User, animation and script bindings on the same value | partial | R1 | unchecked |
+| Animation option `length` | done | R1 | |
+| Animation option `fps` | done | R1 | |
+| Animation mode `loop` | done | R1 | |
+| Animation mode `mirror` | done | R1 | |
+| Animation mode `single` | done | R1 | |
+| Animation option `wraploop` | partial | R1 | Default differs from Windows |
+| Animation option `random` | missing | R1 | |
+| Animation option `startpaused` | missing | R1 | |
+| Animation option `relative` | missing | R1 | |
+| Animation `events` | missing | R1 | |
+| Animation names (lookup by name) | missing | R1 | |
+| Keyframe `frame` / `value` | done | R1 | |
+| Keyframe handles `front` / `back` (`enabled`, `x`, `y`) | partial | R1 | Parsed; exact Bezier solver missing |
+| Keyframe `step` (hold) | missing | R1 | unchecked |
+| Easing for keys without handles | missing | R1 | |
+| Events firing across a loop wrap | missing | R1 | |
+
+## 5. Shaders and uniforms
+
+### 5.1 Shader front end
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Vertex stage | done | R2a | |
+| Fragment stage | done | R2a | |
+| Geometry stage | partial | F0b | The translator accepts one; no pass uses it until R4 |
+| OpenGL 4.5 core context | done | F0b | Asks for 4.6, then 4.5, then 3.3 |
+| Zero-to-one depth range and reverse-Z support | missing | R6a | Clip control is available with the 4.5 context; switched on with the perspective camera |
+| Dialect translation to GLSL (`mul`, `frac`, `lerp`, `texSample2D`, casts) | partial | R2a | Per-shader rewrites still needed |
+| `#include` | done | R2a | |
+| Include-once rule | missing | R2a | unchecked |
+| Integer combos | done | R2a | |
+| Float and string combos | missing | R2a | Currently an error |
+| `// [COMBO]` annotations with defaults | done | R2a | |
+| Combo `require` rules | partial | R2a | |
+| `#if` operator set | partial | R2a | unchecked |
+| `[PASS]` annotations | missing | R2a | unchecked |
+| Uniform annotations with a `material` key | done | R2a | |
+| Uniform `conversion` | missing | R2a | unchecked |
+| Sampler annotations `combo` / `components` / `formatcombo` | partial | R2a | unchecked |
+| Vector and array uniforms of any length | partial | R2a | unchecked |
+| Vertex attribute table (`a_Position` and friends) | partial | R2a | |
+| `texSample2DCompare` as shadow samplers | missing | R2a | |
+| `texLoad2D` | missing | R2a | unchecked |
+| Legacy lighting include (`LightingV1`) | partial | R6b | Stub |
+| Uniforms such as `g_Alpha` and `g_Color` read live every draw | partial | R1 | Some are captured by value |
+
+### 5.2 Builtin uniforms
+
+Windows has 140 builtin uniforms. Rows group them; each row names its members.
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Core (5): `g_Alpha`, `g_Color`, `g_Color4`, `g_Time`, `g_Daytime` | done | R2a | |
+| Core (1): `g_Frametime` | missing | R2a | |
+| Screen (2): `g_TexelSize`, `g_TexelSizeHalf` | done | R2a | |
+| Screen (1): `g_Screen` | missing | R2a | |
+| Screen (1): `g_TextureReductionScale` | partial | R2a | Always 1 |
+| Matrices (5): `g_ModelMatrix`, `g_ViewProjectionMatrix`, `g_ModelViewProjectionMatrix`, `g_ModelViewProjectionMatrixInverse`, `g_ModelMatrixInverse` | done | R2a | `g_ModelMatrixInverse` on particles only |
+| Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | partial | R2a | Identity or aliases of the model matrices |
+| Matrices (6): `g_AltModelMatrix`, `g_AltNormalModelMatrix`, `g_AltViewProjectionMatrix`, `g_ViewportViewProjectionMatrices`, `g_EffectModelViewProjectionMatrixInverse`, `g_LayerModelMatrix` | missing | R2a | |
+| View vectors (6): `g_EyePosition`, `g_ViewRight`, `g_ViewUp`, `g_OrientationForward`, `g_OrientationRight`, `g_OrientationUp` | partial | R2a | Set for particles only |
+| View vectors (1): `g_ViewForward` | missing | R6a | |
+| Texture samplers (8): `g_Texture0` to `g_Texture7` | done | R2a | |
+| Texture samplers (2): `g_Texture8`, `g_Texture9` | missing | R2a | |
+| Texture resolution (8): `g_Texture0Resolution` to `g_Texture7Resolution` | done | R2a | |
+| Texture resolution (2): `g_Texture8Resolution`, `g_Texture9Resolution` | missing | R2a | |
+| Texture rotation (1): `g_Texture0Rotation` | done | R2a | |
+| Texture rotation (9): `g_Texture1Rotation` to `g_Texture9Rotation` | missing | R2a | |
+| Texture translation (1): `g_Texture0Translation` | done | R2a | |
+| Texture translation (9): `g_Texture1Translation` to `g_Texture9Translation` | missing | R2a | |
+| Texture texel (10): `g_Texture0Texel` to `g_Texture9Texel` | missing | R2a | |
+| Texture mip info (10): `g_Texture0MipMapInfo` to `g_Texture9MipMapInfo` | missing | R2a | |
+| Audio (6): `g_AudioSpectrum16Left`, `g_AudioSpectrum16Right`, `g_AudioSpectrum32Left`, `g_AudioSpectrum32Right`, `g_AudioSpectrum64Left`, `g_AudioSpectrum64Right` | done | R2a | Values come from our own spectrum maths, see section 13 |
+| Pointer (2): `g_PointerPosition`, `g_PointerPositionLast` | done | R2a | |
+| Pointer (2): `g_PointerState`, `g_ParallaxPosition` | missing | R2a | |
+| Render variables (2): `g_RenderVar0`, `g_RenderVar1` | partial | R2a | Set for particles only |
+| Render variables (3): `g_RenderVar2`, `g_RenderVar3`, `g_RenderVar4` | missing | R2a | |
+| Scene light colours (2): `g_LightAmbientColor`, `g_LightSkylightColor` | done | R2a | |
+| Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | missing | R6a | |
+| Point lights (2): `g_LPoint_Color`, `g_LPoint_Origin` | missing | R6b | |
+| Spot lights (4): `g_LSpot_Color`, `g_LSpot_Origin`, `g_LSpot_Direction`, `g_LSpot_Exponent` | missing | R6b | |
+| Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | missing | R6b | |
+| Directional lights (2): `g_LDirectional_Color`, `g_LDirectional_Direction` | missing | R6b | |
+| Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | missing | R6b | |
+| Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | missing | R6a | |
+| HDR (1): `g_HDRParams` | missing | R2b | |
+| Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | missing | R7 | |
+| Morph targets (4): `g_MorphOffsets`, `g_MorphWeights`, `g_MorphBoneTransform`, `g_MorphBoneRules` | missing | R7 | |
+
+## 6. Textures
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `TEXV0005` container with `TEXI0001` header | done | R2a | |
+| Legacy `TEXV0004` container | missing | R2a | |
+| Image blocks `TEXB0001` to `TEXB0004` | done | R2a | |
+| Sprite-sheet blocks `TEXS0001` to `TEXS0003` | done | R2a | |
+| Format RGBA8888 | done | R2a | |
+| Format DXT1 | done | R2a | |
+| Format DXT3 | done | R2a | |
+| Format DXT5 | done | R2a | |
+| Format RG88 | done | R2a | |
+| Format R8 | done | R2a | |
+| Format BC7 | partial | R2a | unchecked; needs the newer GL context |
+| Format RGB888 | partial | R2a | unchecked |
+| Format RGB565 | partial | R2a | unchecked |
+| Format RGBA1010102 | partial | R2a | unchecked |
+| Float formats (`r16f`, `rg1616f`, `rgba16161616f`) | partial | R2a | unchecked |
+| Signed format `rgba8888s` | missing | R2a | |
+| LZ4-compressed mip levels | done | R2a | |
+| Mip chain upload and sampling | partial | R2a | unchecked |
+| Embedded PNG and JPEG payloads | done | R2a | |
+| Animated GIF textures (frame data) | done | R2a | |
+| Video textures (MP4 payload) | partial | R5b | See section 14 |
+| Flag: no interpolation | done | R2a | |
+| Flag: clamp UVs | done | R2a | |
+| Flag: sprite sheet | done | R2a | |
+| Flag: 3D slices | missing | R2a | unchecked |
+| Material `usertextures`, string form | done | R2b | |
+| Material `usertextures`, object form (`system` / `usershortcut`, `keepaspect`, `value`) | partial | R2b | |
+| `scenetexture` property bound as a user texture | partial | R2b | unchecked |
+| `$mediaThumbnail` album-art texture | done | R2a | Fed from the desktop media player interface |
+| Texture resolution setting (full / half / auto) | missing | R2a | |
+| Reserved target `_rt_FullFrameBuffer` | done | R2b | |
+| Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
+| Reserved target `_rt_FullAlphaMask` | missing | R2b | |
+| Reserved target `_rt_MipMappedFrameBuffer` | missing | R6b | |
+| Reserved target `_rt_shadowAtlas` | missing | R6b | |
+| Sampler state: trilinear or 8x anisotropic by sampler flag | missing | R2b | unchecked |
+| Render-target mip count rule | missing | R2b | |
+| Texture wrap override | done | R2a | `--clamp` is our own option |
+
+## 7. Effects executor and materials
+
+### 7.1 `effect.json`
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `passes` with `material` | done | R2b | |
+| Pass `target` | done | R2b | |
+| Pass `source` | partial | R2b | unchecked |
+| Pass `bind` (`name`, `index`) | done | R2b | |
+| Bind `conditions` | missing | R2b | |
+| Pass `command: copy` | done | R2b | |
+| Pass `command: swap` | missing | R2b | |
+| Pass `compose` | missing | R2b | |
+| Pass `conditions` (evaluated against instance combos) | missing | R2b | |
+| `fbos` `name` | done | R2b | |
+| `fbos` `scale` | done | R2b | |
+| `fbos` `format` (20 formats including float and `rgba_backbuffer` / `rgb_backbuffer`) | missing | R2b | Parsed, every target is RGBA8888 |
+| `fbos` `unique` | missing | R2b | Parsed, ignored |
+| `fbos` `fit` | missing | R2b | |
+| `fbos` `width` / `height` | missing | R2b | |
+| `fbos` `clear` | missing | R2b | |
+| `fbos` `uvs: repeat` | missing | R2b | |
+| `fbos` `conditions` | missing | R2b | |
+| `dependencies` | partial | R2b | Parsed |
+| `functions` | missing | R2b | Will be implemented as inferred |
+| `name`, `group`, `version`, `replacementkey` metadata | done | R2b | Not used at run time on Windows either |
+| Effect chain ping-pong between layer targets | done | R2b | |
+| Final-pass hook straight to the scene target | partial | R2b | unchecked |
+| Child objects rendered inside the parent's target | missing | R2b | |
+| Effect visibility changing at run time | partial | R2b | Needs a rebuild today |
+| `usershadervalues` (property to material constant) | done | R2b | |
+
+### 7.2 `material.json`
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `shader` | done | R2b | |
+| `combos` | done | R2b | |
+| `constantshadervalues` | done | R2b | |
+| `usershadervalues` | done | R2b | |
+| `textures` (slots, `null` entries) | partial | R2b | 8 of 10 slots |
+| `usertextures` | partial | R2b | See section 6 |
+| `blending: normal` | done | R2b | |
+| `blending: translucent` | done | R2b | |
+| `blending: additive` | done | R2b | |
+| `blending: alphatocoverage` | missing | R2b | |
+| `alphawriting` | missing | R2b | |
+| `depthtest` | done | R2b | |
+| `depthwrite` | done | R2b | |
+| `cullmode` | done | R2b | |
+| Implicit combos from blending (`ADDITIVE`, `ALPHATOCOVERAGE`) | missing | R2b | unchecked |
+| Instance pass overrides merged over the material | partial | R2b | Not a deep merge |
+| Multiply, minimum and maximum blend states | missing | R2b | unchecked |
+
+## 8. Shipped effects
+
+The 45 effects that ship with Wallpaper Engine, plus the `_empty` template. They run through our
+generic executor using the shaders from the user's own installation. None has been compared with
+Windows yet and none has been checked one by one, so every row is `partial` and "unchecked" until
+the effect gallery exists.
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `_empty` | partial | R2b | unchecked; pass-through template |
+| `blend` | partial | R2b | unchecked |
+| `blendgradient` | partial | R2b | unchecked |
+| `blur` | partial | R2b | unchecked; four passes on quarter-size targets |
+| `blurprecise` | partial | R2b | unchecked |
+| `blurradial` | partial | R2b | unchecked |
+| `chromaticaberration` | partial | R2b | unchecked |
+| `cloudmotion` | partial | R2b | unchecked |
+| `clouds` | partial | R2b | unchecked |
+| `colorkey` | partial | R2b | unchecked |
+| `cursorripple` | partial | R2b | unchecked; needs target `fit`, float targets, frame time |
+| `depthparallax` | partial | R2b | unchecked; needs `g_ParallaxPosition` |
+| `edgedetection` | partial | R2b | unchecked |
+| `filmgrain` | partial | R2b | unchecked |
+| `fire` | partial | R2b | unchecked |
+| `fisheye` | partial | R2b | unchecked |
+| `fluidsimulation` | partial | R2b | unchecked; needs `swap`, float targets, `conditions`, `g_PointerState` |
+| `foliagesway` | partial | R2b | unchecked |
+| `glitter` | partial | R2b | unchecked |
+| `godrays` | partial | R2b | unchecked; five passes |
+| `iris` | partial | R2b | unchecked; follows the pointer |
+| `lightshafts` | partial | R2b | unchecked; volume-light quad path exists |
+| `localcontrast` | partial | R2b | unchecked; four passes |
+| `motionblur` | partial | R2b | unchecked; needs `unique` targets and frame time |
+| `nitro` | partial | R2b | unchecked |
+| `opacity` | partial | R2b | unchecked |
+| `perspective` | partial | R2b | unchecked |
+| `pulse` | partial | R2b | unchecked; audio-reactive option |
+| `reflection` | partial | R2b | unchecked |
+| `refraction` | partial | R2b | unchecked; needs `compose` and background copy |
+| `scroll` | partial | R2b | unchecked |
+| `shake` | partial | R2b | unchecked; audio-reactive option |
+| `shimmer` | partial | R2b | unchecked |
+| `shine` | partial | R2b | unchecked; five passes |
+| `skew` | partial | R2b | unchecked |
+| `spin` | partial | R2b | unchecked |
+| `swing` | partial | R2b | unchecked |
+| `tint` | partial | R2b | unchecked |
+| `transform` | partial | R2b | unchecked |
+| `twirl` | partial | R2b | unchecked |
+| `vhs` | partial | R2b | unchecked |
+| `watercaustics` | partial | R2b | unchecked |
+| `waterflow` | partial | R2b | unchecked |
+| `waterripple` | partial | R2b | unchecked |
+| `waterwaves` | partial | R2b | unchecked |
+| `xray` | partial | R2b | unchecked; follows the pointer |
+
+## 9. Post-processing
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Standard bloom chain (quarter downsample, eighth blur, combine) | partial | R2b | Own approximation |
+| HDR bloom chain (downsample and upsample mips) | missing | R2b | |
+| `postprocessing` levels: disabled / enabled / ultra / displayhdr | missing | R2b | |
+| HDR scenes tone-mapped to SDR | missing | R2b | |
+| Colour filter lookup table (`wcc_v`, `wcc_amt`) | missing | R2b | Semantics need a capture |
+| Display brightness (`wec_brs`) | inferred | R2b | Our own maths |
+| Display contrast (`wec_con`) | inferred | R2b | Our own maths |
+| Display saturation (`wec_sa`) | inferred | R2b | Our own maths |
+| Display hue shift (`wec_hue`) | inferred | R2b | Our own maths |
+| Display colour options enable switch (`wec_e`) | partial | R2b | unchecked |
+| MSAA x2 / x4 / x8 (model layers) | missing | R6a | |
+| Screenshot of the rendered wallpaper | done | F0b | `--screenshot` |
+
+## 10. Text
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `text`, static | done | R3 | |
+| `text` from a script | done | R3 | |
+| `text` bound to a user property | done | R3 | |
+| `font` from the project (`.ttf`, `.otf`) | done | R3 | FreeType |
+| `font` `systemfont_*` names | missing | R3 | Substitute fonts will wrap differently |
+| Font fallback chain | missing | R3 | |
+| Colour emoji | missing | R3 | |
+| `pointsize` | partial | R3 | Own pixel-per-point rule |
+| `size` | done | R3 | |
+| `padding` | partial | R3 | Default differs |
+| `horizontalalign` | done | R3 | |
+| `verticalalign` | done | R3 | |
+| `anchor` | partial | R3 | Parsed |
+| `color`, `alpha`, `visible`, `scale` | done | R3 | |
+| `limitwidth` / `maxwidth` wrapping | missing | R3 | |
+| `limitrows` / `maxrows` | missing | R3 | |
+| `limituseellipsis` | missing | R3 | |
+| `blockalign` | missing | R3 | |
+| `spacing` | missing | R3 | |
+| Multi-line text | missing | R3 | Single line only |
+| UTF-8 decoding | missing | R3 | Bytes are treated as characters |
+| Complex shaping (HarfBuzz) | missing | R3 | |
+| Signed-distance glyph atlas with the shipped font materials | missing | R3 | |
+| `opaquebackground`, `backgroundcolor`, `backgroundbrightness` | partial | R3 | Own approximation |
+| `outline`, `outlinethickness`, `outlinecolor` | partial | R3 | Own approximation |
+| `dropshadow`, `dropshadowsize`, `dropshadowopacity`, `dropshadowcolor`, `dropshadowoffset` | partial | R3 | Own approximation |
+| `blursize` | missing | R3 | |
+| `depthtest` | missing | R3 | |
+| Style keys bindable to properties and scripts | missing | R3 | |
+| Effects on text layers | partial | R3 | unchecked |
+| Relayout when text or style changes | partial | R3 | unchecked |
+| Rotation and pivots | partial | R3 | Z rotation only |
+
+## 11. Particles
+
+### 11.1 System keys and emitters
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `material` | done | R4 | |
+| `maxcount` | done | R4 | |
+| `starttime` pre-warm | partial | R4 | Parsed; unchecked |
+| `animationmode` (sequence / randomframe / once) | done | R4 | |
+| `sequencemultiplier` | done | R4 | |
+| `flags` | partial | R4 | unchecked |
+| `controlpoint` (up to 8, mouse link, world space) | partial | R4 | |
+| `instanceoverride` (`alpha`, `size`, `count`, `rate`, `lifetime`, `color`, `colorn`) | partial | R4 | `speed`, `brightness`, control-point overrides missing |
+| `children` | missing | R4 | Parsed, not simulated |
+| Emitter `sphererandom` | done | R4 | |
+| Emitter `boxrandom` | done | R4 | |
+| Emitter `layerimage` | missing | R4 | |
+| Emitter timing: `rate`, `instantaneous`, `delay`, `duration` | partial | R4 | |
+| Emitter periodic keys (`minperiodicduration`, `maxperiodicduration`, `minperiodicdelay`, `maxperiodicdelay`, `maxtoemitperperiod`) | missing | R4 | unchecked |
+| Emitter `cone`, `sign`, `directions`, `distancemin`, `distancemax`, `speedmin`, `speedmax` | done | R4 | |
+| Emitter audio response (`audioprocessingmode` and bounds) | partial | R4 | Own maths |
+| Capacity rule (emit at most capacity minus live) | partial | R4 | unchecked |
+| Pixel-scale against unit-scale defaults | missing | R4 | |
+
+### 11.2 Initializers
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `lifetimerandom` | done | R4 | |
+| `sizerandom` | done | R4 | |
+| `colorrandom` | done | R4 | |
+| `alpharandom` | done | R4 | |
+| `velocityrandom` | done | R4 | |
+| `rotationrandom` | done | R4 | |
+| `angularvelocityrandom` | done | R4 | |
+| `turbulentvelocityrandom` | done | R4 | |
+| `mapsequencearoundcontrolpoint` | done | R4 | |
+| `hsvcolorrandom` | missing | R4 | |
+| `colorlist` | missing | R4 | |
+| `inheritcontrolpointvelocity` | missing | R4 | |
+| `positionoffsetrandom` | missing | R4 | |
+| `mapsequencebetweencontrolpoints` | missing | R4 | |
+| `remapinitialvalue` | missing | R4 | |
+| `inheritinitialvaluefromevent` | missing | R4 | |
+
+### 11.3 Operators
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `movement` | done | R4 | |
+| `angularmovement` | done | R4 | |
+| `alphafade` | done | R4 | |
+| `sizechange` | done | R4 | |
+| `colorchange` | done | R4 | |
+| `alphachange` | done | R4 | |
+| `oscillateposition` | done | R4 | |
+| `oscillatealpha` | done | R4 | |
+| `oscillatesize` | done | R4 | |
+| `controlpointattract` | done | R4 | |
+| `turbulence` | done | R4 | |
+| `vortex` | done | R4 | |
+| `vortex_v2` | done | R4 | Ring pull scaling unchecked |
+| `maintaindistancetocontrolpoint` | missing | R4 | |
+| `maintaindistancebetweencontrolpoints` | missing | R4 | |
+| `reducemovementnearcontrolpoint` | missing | R4 | |
+| `boids` | missing | R4 | |
+| `capvelocity` | missing | R4 | |
+| `remapvalue` | missing | R4 | |
+| `inheritvaluefromevent` | missing | R4 | |
+| `collisionplane` | missing | R4 | |
+| `collisionsphere` | missing | R4 | |
+| `collisionbox` | missing | R4 | Does nothing on Windows either |
+| `collisionbounds` | missing | R4 | |
+| `collisionquad` | missing | R4 | |
+| `collisionmodel` | missing | R4 | |
+| Blend-envelope variants of 13 operators | missing | R4 | |
+| Collision behaviours: bounce, slide, stop, delete | missing | R4 | |
+| Operator audio response | missing | R4 | unchecked |
+
+### 11.4 Renderers, events and simulation rules
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Renderer `sprite` | done | R4 | |
+| Renderer `spritetrail` | partial | R4 | |
+| Renderer `rope` | partial | R4 | |
+| Renderer `ropetrail` | partial | R4 | |
+| Rope subdivision | done | R4 | |
+| Rope UV scrolling | partial | R4 | unchecked |
+| Sprite-sheet frame blending | missing | R4 | unchecked |
+| Child event `eventfollow` | missing | R4 | |
+| Child event `eventspawn` | missing | R4 | |
+| Child event `eventdeath` | missing | R4 | |
+| Mersenne Twister generator with one random value per particle | missing | R4 | Uses the system random source |
+| Simplex noise field | partial | R4 | unchecked |
+| Frame-time smoothing factor for forces | missing | R4 | |
+| Draw order by slot, no depth sort | partial | R4 | unchecked |
+| Script control (`play`, `pause`, `stop`, `emitParticles`) | missing | R5a | |
+
+## 12. SceneScript
+
+### 12.1 Engine and globals
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| JavaScript engine | partial | R5a | QuickJS instead of V8 |
+| ES module syntax | done | R5a | |
+| Shipped base classes and modules loaded at run time | missing | R5a | Own small copies today |
+| `Intl` and `toLocale*String` | missing | R5a | Clock wallpapers depend on it |
+| `engine` | partial | R5a | See 12.2 |
+| `input` | done | R5a | |
+| `thisScene` | partial | R5a | See 12.3 |
+| `thisLayer` | partial | R5a | See 12.4 |
+| `thisObject` | missing | R5a | |
+| `localStorage` | partial | R5a | In memory only |
+| `shared` | done | R5a | |
+| `console` (`log`, `error`) | done | R5a | |
+| `createScriptProperties()` builder (`addSlider`, `addCheckbox`, `addText`, `addCombo`, `addColor`, `finish`) | done | R5a | |
+| `scriptProperties` | done | R5a | |
+| `setTimeout`, `setInterval` | done | R5a | |
+| `clearTimeout`, `clearInterval` | done | R5a | |
+| `requestFeatures` | missing | R5a | |
+| `registerAsset` | missing | R5a | |
+| `registerAudioBuffers` (16 / 32 / 64) | missing | R5a | |
+| `Vec2`, `Vec3`, `Vec4` | partial | R5a | Own implementation |
+| `WEMath` module | partial | R5a | `mix`, `smoothStep` |
+| `WEColor` module | partial | R5a | `expandColor`, `normalizeColor` |
+| `WEVector` module | missing | R5a | unchecked |
+| `MediaPlaybackEvent` constants | done | R5a | |
+| Script tick order relative to the scene update | partial | R5a | Needs a logging run on Windows |
+
+### 12.2 `engine`, `input`, `localStorage`
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `engine.frametime` | done | R5a | |
+| `engine.runtime` | done | R5a | |
+| `engine.timeOfDay` | done | R5a | |
+| `engine.openUserShortcut` | partial | R5a | Click-only rule unchecked |
+| `engine.userProperties` | missing | R5a | unchecked |
+| `engine.screenResolution` | missing | R5a | |
+| `engine.canvasSize` | missing | R5a | |
+| `engine.isRunningInEditor` | missing | R5a | |
+| `engine.isPortrait` | missing | R5a | |
+| `engine.isLandscape` | missing | R5a | |
+| `engine.isMobileDevice` | missing | R5a | |
+| `engine.isDesktopDevice` | missing | R5a | |
+| `engine.isWallpaper` | missing | R5a | |
+| `engine.isScreensaver` | missing | R5a | |
+| `engine.isObjectValid` | missing | R5a | |
+| `input.cursorWorldPosition` | done | R5a | |
+| `input.cursorScreenPosition` | done | R5a | |
+| `input.cursorLeftDown` | done | R5a | |
+| `localStorage.get` | done | R5a | |
+| `localStorage.set` | done | R5a | |
+| `localStorage.delete` | partial | R5a | Named `remove` today |
+| `localStorage.clear` | done | R5a | |
+| `localStorage` locations (`LOCATION_GLOBAL`, `LOCATION_SCREEN`) | missing | R5a | |
+| `localStorage` saved to disk | missing | R5a | |
+
+### 12.3 `thisScene`
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `getLayer` | done | R5a | |
+| `getLayerByID` | missing | R5a | |
+| `getLayerCount` | missing | R5a | |
+| `enumerateLayers` | missing | R5a | |
+| `getLayerIndex` | missing | R5a | |
+| `sortLayer` | missing | R5a | |
+| `createLayer` | missing | R5a | |
+| `destroyLayer` | missing | R5a | |
+| `getInitialLayerConfig` | missing | R5a | |
+| `getCameraTransforms` | missing | R5a | |
+| `setCameraTransforms` | missing | R5a | |
+| `getAnimation` | missing | R5a | |
+| `createModelData` | missing | R6a | |
+| `destroyModelData` | missing | R6a | |
+| Writable scene properties (bloom, clear colour, camera, parallax, shake, light colours) | partial | R5a | Values stored; several have no renderer effect yet |
+
+### 12.4 Layer classes
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Layer: `origin`, `scale`, `angles`, `visible` | partial | R5a | |
+| Layer: `name`, `alpha`, `color`, `brightness`, `parallaxDepth` | partial | R5a | unchecked |
+| Layer: `getMaterial`, `getMaterialCount` | missing | R5a | |
+| Layer: `setMaterialProperty` | missing | R5a | |
+| Layer: `executeMaterialFunction` | missing | R5a | |
+| Text layer: `text` | done | R5a | |
+| Image layer: `getTextureAnimation` | missing | R5a | |
+| Texture animation: `rate`, `frameCount`, `duration`, `pause`, `isPlaying`, `setFrame`, `getFrame` | missing | R5a | |
+| Image layer: `getVideoTexture` | missing | R5b | |
+| Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | missing | R5b | |
+| Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | missing | R5b | |
+| Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | missing | R5a | |
+| Camera paths layer: `fov`, `zoom`, `queuemode` | missing | R6a | |
+| Model layer: animation layer methods, `rootmotion` | missing | R6a | |
+| Model data object (`applyData`, `replaceData`, vertex formats) | missing | R6a | |
+| Animation layer object | missing | R7 | See section 17 |
+| Bone and blend-shape methods | missing | R7 | See section 17 |
+
+### 12.5 Events
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `init` | done | R5a | |
+| `update` | done | R5a | |
+| `destroy` | done | R5a | |
+| `resizeScreen` | missing | R5a | |
+| `applyUserProperties` | missing | R5a | |
+| `applyGeneralSettings` | missing | R5a | |
+| `animationEvent` | missing | R5a | |
+| `cursorHitTest` | missing | R5a | |
+| `cursorEnter` | missing | R5a | |
+| `cursorLeave` | missing | R5a | |
+| `cursorMove` | missing | R5a | |
+| `cursorClick` | missing | R5a | |
+| `cursorDown` | missing | R5a | |
+| `cursorUp` | missing | R5a | |
+| `mediaStatusChanged` | missing | R5a | |
+| `mediaPlaybackChanged` | done | R5a | |
+| `mediaPropertiesChanged` | done | R5a | |
+| `mediaThumbnailChanged` | done | R5a | |
+| `mediaTimelineChanged` | done | R5a | |
+
+## 13. Audio and sound
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Capture of system audio output | done | R5b | PulseAudio monitor source |
+| Choice of input device | partial | R5b | `--audio-source` |
+| Input volume | done | R5b | `--audio-gain` |
+| Input threshold | done | R5b | `--audio-threshold` |
+| Capture runs only when a wallpaper asks for audio | partial | R5b | unchecked |
+| 64 log-spaced bands per channel | partial | R5b | Own band mapping |
+| Frequency-to-band warp and tilt | missing | R5b | |
+| Automatic gain, peak and smoothing on playback capture | missing | R5b | Own calibration instead |
+| 64 to 32 to 16 merge by pairwise maximum | partial | R5b | unchecked |
+| Separate left and right channels | done | R5b | |
+| Spectrum cleared after one second of silence | missing | R5b | unchecked |
+| Microphone path without normalisation | missing | R5b | |
+| Sound object `sound` file list | done | R5b | |
+| Sound formats MP3, OGG, FLAC, WAV | partial | R5b | unchecked |
+| `playbackmode: loop` | done | R5b | |
+| `playbackmode: random` | missing | R5b | |
+| `playbackmode: single` | partial | R5b | Plays once; unchecked |
+| `mintime` / `maxtime` | missing | R5b | |
+| Sound `volume` | missing | R5b | |
+| `startsilent` | missing | R5b | |
+| `muteineditor` | excluded | - | Editor-only key |
+| Spatial sound (`spatialization`, `attenuation`, `mindistance`) | missing | R5b | |
+| Gain law (volume squared times master) | missing | R5b | |
+| Master volume | done | R5b | `--volume` |
+| Mute | done | R5b | `--silent`, control `audio` |
+| Per-wallpaper `volume` property | missing | R5b | |
+| Mute while another application plays audio | done | A1a | Can be turned off with `--noautomute` |
+| Now-playing data (title, artist, album, state, timeline) | done | R5b | MPRIS over D-Bus instead of the Windows media interface |
+| Album art with derived colours | done | R5b | |
+| Media integration on/off and player blocklist | missing | A4 | |
+
+## 14. Video
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Video wallpaper playback | done | R5b | mpv |
+| Containers `.mp4 .webm .mkv .avi .mov .wmv .m4v` | partial | R5b | unchecked; whatever mpv decodes |
+| Hardware decoding | done | R5b | `--hwdec` |
+| Looping | done | R5b | |
+| Loop mode setting (`videoloopmode`) | missing | R5b | |
+| Fit modes with alignment | partial | R5b | Global `--scaling` only |
+| Letterbox colour | missing | R5b | |
+| Pause and resume | done | R5b | |
+| Volume ramp on pause and resume | missing | R5b | |
+| Audio output on/off globally and per monitor | partial | R5b | Global only |
+| End-of-video event for playlists (`videosequence`) | partial | A1b | Setting parsed; unchecked |
+| Video textures inside scenes | partial | R5b | unchecked |
+| Video texture pauses when not drawn | missing | R5b | |
+| Video texture script object | missing | R5b | See section 12.4 |
+| HDR video tone-mapped to SDR | missing | R5b | |
+| Playback rate option | done | R5b | |
+
+## 15. Web
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Chromium host rendering into the wallpaper | done | R5b | Off-screen rendering |
+| Local files served to the page | done | R5b | Custom scheme handler |
+| File requests limited to the project folder | partial | R5b | unchecked |
+| `wallpaperPropertyListener.applyUserProperties` | done | R5b | |
+| `wallpaperPropertyListener.applyGeneralProperties` | missing | R5b | |
+| `wallpaperPropertyListener.setPaused` | done | R5b | |
+| `wallpaperPropertyListener.userDirectoryFilesAddedOrChanged` | missing | R5b | |
+| `wallpaperPropertyListener.userDirectoryFilesRemoved` | missing | R5b | |
+| `wallpaperRegisterAudioListener` (128 values) | inferred | R5b | Array layout taken from public documentation |
+| `wallpaperRegisterMediaStatusListener` | done | R5b | |
+| `wallpaperRegisterMediaPropertiesListener` | done | R5b | |
+| `wallpaperRegisterMediaThumbnailListener` | done | R5b | |
+| `wallpaperRegisterMediaPlaybackListener` | done | R5b | |
+| `wallpaperRegisterMediaTimelineListener` | done | R5b | |
+| `wallpaperMediaIntegration` constants | done | R5b | |
+| `wallpaperRequestRandomFileForProperty` | missing | R5b | |
+| `wallpaperRequestTakeScreenshotResponse` | missing | R5b | |
+| `wallpaperOnVideoEnded` | missing | R5b | |
+| `wallpaperGetUtilities` | missing | R5b | |
+| `wallpaperPluginListener.onPluginLoaded` | missing | A5 | LED page API, see section 27 |
+| Full pause (timers, animation frames, CSS animation, media, audio contexts) | missing | R5b | Only `setPaused` and hiding today |
+| Mouse move and click | done | R5b | |
+| Mouse wheel | missing | R5b | |
+| Keyboard input | missing | R5b | |
+| Frame rate cap | done | R5b | |
+| Half resolution | missing | R5b | |
+| Extra Chromium command line (`cefcommandline`) | missing | R5b | |
+| Developer tools window | missing | R5b | |
+| Mute | partial | R5b | unchecked |
+| Per-wallpaper compatibility patches | missing | R5b | |
+
+## 16. 3D and lighting
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Perspective camera | missing | R6a | |
+| Depth buffer with reverse-Z | missing | R6a | |
+| Scene camera paths (`camera.paths`) | missing | R6a | |
+| Camera path layers (`options`, `eye`, `center`, `up`, `zoom`, `fov` tracks) | missing | R6a | |
+| Camera fade at the start and end of each path | missing | R6a | |
+| Transparent layer sorting | missing | R6a | |
+| Distance fog | missing | R6a | |
+| Height fog | missing | R6a | |
+| Model file reader (versions 4, 14, 17, 23) | partial | R6a | Static puppet mesh from versions 21 and 23 only |
+| Model layers with materials | missing | R6a | |
+| Instanced models | missing | R6a | |
+| Legacy four-light uniforms | missing | R6a | |
+| Light type `point` | missing | R6b | |
+| Light type `spot` | missing | R6b | |
+| Light type `tube` | missing | R6b | |
+| Light type `directional` | missing | R6b | |
+| Light keys `color`, `intensity`, `radius`, `exponent` | missing | R6b | |
+| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | missing | R6b | |
+| `lightconfig` counts, sort order and caps | missing | R6b | |
+| Lighting combos derived from the light configuration | missing | R6b | |
+| Spot light cookies | missing | R6b | |
+| Spot shadows | missing | R6b | |
+| Directional cascaded shadows | missing | R6b | |
+| Point light cube shadows | missing | R6b | |
+| Shadow atlas | missing | R6b | |
+| Volumetric lighting | missing | R6b | |
+| Reflection (mip-mapped frame buffer) | missing | R6b | |
+| Ambient and skylight colours | done | R6b | |
+| Performance exit rule on low-end graphics | missing | R6b | Each quality level must hold the frame rate or be capped |
+
+## 17. Puppets
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Puppet mesh (bind pose) | partial | R7 | Drawn without animation |
+| Skeleton section | missing | R7 | No sample validated yet |
+| Animation section | missing | R7 | |
+| Attachment section | missing | R7 | |
+| Morph target section | missing | R7 | |
+| Bone palette upload with `SKINNING` / `BONECOUNT` | missing | R7 | |
+| `animationlayers` on a layer (`id`, `animation`, `rate`, `blend`, `visible`) | partial | R7 | Parsed only |
+| Animation layer blending (additive, blend in, blend out, blend time) | missing | R7 | |
+| Animation layer script object (`play`, `pause`, `stop`, `isPlaying`, `setFrame`, `getFrame`, `frameCount`, `duration`, `addEndedCallback`) | missing | R7 | |
+| `createAnimationLayer`, `destroyAnimationLayer`, `getAnimationLayer`, `getAnimationLayerCount`, `playSingleAnimation` | missing | R7 | |
+| Bone constraints and physics | missing | R7 | |
+| Inverse kinematics solver (10 iterations) | missing | R7 | |
+| Clipping masks | missing | R7 | |
+| Bone script methods (`getBoneIndex`, `getBoneParentIndex`, `getBoneTransform`, `setBoneTransform`, local transform, angles and origin variants) | missing | R7 | |
+| Bone physics script methods (`applyBonePhysicsImpulse`, `resetBonePhysicsSimulation`) | missing | R7 | |
+| Blend-shape script methods (`getBlendShapeIndex`, `getBlendShapeWeight`, `setBlendShapeWeight`) | missing | R7 | |
+| Animation events reaching scripts | missing | R7 | |
+| Bone hit boxes for cursor events | missing | R7 | |
+| Layer `attachment` to a bone | missing | R7 | |
+
+## 18. Engine process, monitors, playback rules
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| One long-lived engine owning every monitor | missing | A1a | One process per wallpaper today |
+| Switching wallpapers without a restart | done | F0b | Control verb `open` |
+| Background surface on Wayland (layer shell) | done | A1a | |
+| Background on the X11 root window | done | A1a | |
+| Run in a window | done | A1a | `--window` |
+| A different wallpaper per monitor | partial | A1a | Renderer supports it; the front end shows one everywhere |
+| Layout: independent | partial | A1a | |
+| Layout: span | partial | A1a | `--screen-span` |
+| Layout: duplicate (clone) | missing | A1a | |
+| Monitor splits | missing | A1a | |
+| Monitor groups | missing | A1a | |
+| Per-monitor flip | partial | A1a | Global flip only |
+| Per-monitor mute | missing | A1a | |
+| Profiles | missing | A1a | |
+| Recent wallpaper list | missing | A1a | |
+| Monitor identity mapped to compositor output names | partial | A1a | Output names used; no stored map |
+| Rule `playbackfocus` | missing | A1a | |
+| Rule `playbackmaximized` | missing | A1a | |
+| Rule `playbackfullscreen` | partial | A1a | Pause only; X11 and Wayland detection |
+| Rule `playbackaudio` | partial | A1a | Mute only |
+| Rule `playbackonbattery` | missing | A1a | |
+| Rule `playbacksleep` | missing | A1a | |
+| Rule outcomes: run, mute, pause, pause all, stop | partial | A1a | Pause and mute only |
+| Rule precedence | missing | A1a | |
+| Application rules | missing | A1a | Only an ignore list for the fullscreen rule |
+| Pause when the session is locked | missing | A1a | |
+| User pause, stop and mute states | done | F0b | `pause`, `play`, `mute`, `close` |
+| Frame limit semantics (default, 0 means unlimited, scenes only) | partial | A1a | Limit exists; semantics differ |
+| Window state polling interval (`windowupdaterate`) | missing | A1a | Event-driven here |
+| Process priority | missing | A1a | |
+| Import of a Windows `config.json` | missing | A1a | Playlists are already read from one |
+| Native configuration reusing the Windows key names | missing | A1a | |
+| Capability report (`--capabilities`) | done | F0b | |
+| Deterministic rendering for tests (stepped time, seeded random) | done | F0b | `--deterministic`; scenes repeat exactly, web and video do not |
+| Conformance corpus, goldens and report | done | F0b | `tools/conformance`; the effect gallery joins in R2b |
+| Render harness and unit tests | partial | F0b | |
+
+## 19. Control interface
+
+Windows accepts commands from a second process (`-control <verb>`). We use a Unix socket
+(`--control-socket`).
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Our verb `ping` | done | F0b | |
+| Our verb `set <property> <value>` | done | F0b | |
+| Our verb `reload` | done | F0b | |
+| Our verb `display` (flip, brightness, contrast, saturation, hue, rate) | done | F0b | |
+| Our verb `audio on/off` | done | F0b | |
+| Our verb `status` (state as JSON) | done | F0b | |
+| Our verb `screenshot <file>` | done | F0b | |
+| Our verb `general <key> <value>` | partial | F0b | `fps` and `volume` apply; the quality keys are stored until their phases |
+| Windows verb `pause` | done | F0b | `pause` |
+| Windows verb `stop` | partial | F0b | `close *` leaves the screens black; freeing resources as Windows does is A1a |
+| Windows verb `play` | done | F0b | `play` |
+| Windows verb `mute` | done | F0b | `mute on` |
+| Windows verb `unmute` | done | F0b | `mute off` |
+| Windows verb `openWallpaper` (file, monitor or location, preset) | partial | F0b | `open <screen> <path>` with property values; preset files are resolved in R1 |
+| `openWallpaper` in a window (title, size, position, borderless) | missing | A2 | |
+| Windows verb `closeWallpaper` | done | F0b | `close <screen>` |
+| Windows verb `applyProperties` | partial | A1a | One property per `set` |
+| Windows verb `openPlaylist` | missing | A1b | |
+| Windows verb `nextWallpaper` | missing | A1b | |
+| Windows verb `openProfile` | missing | A1a | |
+| Windows verb `getWallpaper` | done | F0b | `status` lists the wallpaper on each screen |
+| Windows verb `revealWallpaper` | missing | A2 | |
+| Windows verb `aws` (screensaver is active) | missing | A5 | |
+| Windows verb `hideIcons` | excluded | - | No desktop icons on the target desktop |
+| Windows verb `showIcons` | excluded | - | As above |
+| Hotkey action `pause` | missing | A4 | |
+| Hotkey action `stop` | missing | A4 | |
+| Hotkey action `mute` | missing | A4 | |
+| Hotkey action `nextwallpaper` | missing | A4 | |
+| Hotkey action `screenshot` | missing | A4 | |
+| Hotkey action `togglerecord` (audio capture) | missing | A4 | |
+| Hotkey action `toggleicons` | excluded | - | No desktop icons |
+| Hotkey action `windowbrowser` | missing | A4 | |
+| Hotkey action `windowsettings` | missing | A4 | |
+| Hotkey action `windoweditor` | missing | O3 | |
+| Hotkey action `screensaver` | missing | A5 | |
+| Custom hotkey: load a wallpaper on a monitor | missing | A4 | |
+| Custom hotkey: load a playlist | missing | A4 | |
+| Custom hotkey: load a profile | missing | A4 | |
+| Command-line property override | done | F0b | `--set-property` |
+| Command-line property listing | done | F0b | `--list-properties` |
+
+## 20. Playlists and transitions
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Playlists read from a Windows `config.json` | partial | A1b | `--playlist` |
+| Mode `timer` | partial | A1b | Works in the renderer; timing rules differ |
+| Mode `logon` | missing | A1b | |
+| Mode `daytime` | missing | A1b | |
+| Mode `dayofweek` | missing | A1b | |
+| Mode `never` | missing | A1b | |
+| `order` random / sorted | partial | A1b | |
+| `delay` in minutes | partial | A1b | Default differs |
+| `videosequence` | partial | A1b | Parsed; unchecked |
+| `updateonpause` | partial | A1b | unchecked |
+| `beginfirst` | missing | A1b | |
+| `playintro` | missing | A1b | |
+| Items as paths | done | A1b | |
+| Items as `{file, daytimeend, preset}` | missing | A1b | unchecked |
+| Per-item preset | missing | A1b | |
+| Playlist with fewer than two items is ignored | missing | A1b | unchecked |
+| Playlist state saved between runs | missing | A1b | |
+| Timer keeps counting while the program is closed | missing | A1b | |
+| Timer capped per tick and blocked by a playing video | missing | A1b | |
+| Transition settings `transition`, `transitiontime`, `transitionpool` | missing | A1b | |
+| Random transition from a pool | missing | A1b | |
+| `browsetransition` for manual changes | missing | A1b | |
+| Wait for the new wallpaper to be ready (3 s, 0.5 s for web and application) | missing | A1b | |
+| Transition: none | partial | A1b | Hard switch through restart |
+| Transition: none, no flicker | missing | A1b | |
+| Transition 0: fade | missing | A1b | |
+| Transition 1: mosaic | missing | A1b | |
+| Transition 2: diffuse | missing | A1b | |
+| Transition 3: horizontal slide | missing | A1b | |
+| Transition 4: vertical slide | missing | A1b | |
+| Transition 5: horizontal fade | missing | A1b | |
+| Transition 6: vertical fade | missing | A1b | |
+| Transition 7: clouds | missing | A1b | |
+| Transition 8: burnt paper | missing | A1b | |
+| Transition 9: circular | missing | A1b | |
+| Transition 10: zipper | missing | A1b | |
+| Transition 11: door | missing | A1b | |
+| Transition 12: lines | missing | A1b | |
+| Transition 13: zoom | missing | A1b | |
+| Transition 14: drip | missing | A1b | |
+| Transition 15: pixelate | missing | A1b | |
+| Transition 16: bricks | missing | A1b | |
+| Transition 17: paint | missing | A1b | |
+| Transition 18: fade to black | missing | A1b | |
+| Transition 19: twister | missing | A1b | |
+| Transition 20: black hole | missing | A1b | |
+| Transition 21: CRT | missing | A1b | |
+| Transition 22: radial wipe | missing | A1b | |
+| Transition 23: glass shatter | missing | A1b | Needs its own mesh; will be inferred from a capture |
+| Transition 24: bullets | missing | A1b | |
+| Transition 25: ice | missing | A1b | |
+| Transition 26: boilover | missing | A1b | |
+
+## 21. Configuration keys
+
+Keys of the Windows `config.json`. Our configuration will reuse these names where a key applies.
+Windows-only keys are listed in section 28 instead.
+
+### 21.1 Playback and quality
+
+| Key | Meaning | Status | Phase |
+|---|---|---|---|
+| `playbackfocus` | What to do when another window has focus (default run) | missing | A1a |
+| `playbackmaximized` | What to do when a window is maximised (default pause) | missing | A1a |
+| `playbackfullscreen` | What to do when a window is fullscreen (default pause) | partial | A1a |
+| `playbackaudio` | What to do when another application plays audio (default run) | partial | A1a |
+| `playbackonbattery` | What to do on battery power (default run) | missing | A1a |
+| `playbacksleep` | What to do when the display sleeps (default stop) | missing | A1a |
+| `apprules` | Per-application playback rules | missing | A1a |
+| `fps` | Frame limit for scenes (default 15) | partial | A1a |
+| `msaa` | Anti-aliasing level (default x2) | missing | R6a |
+| `resolution` | Texture resolution: full, half, auto (default full) | missing | R2a |
+| `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | missing | R2b |
+| `shadows` | Shadow quality (default medium) | missing | R6b |
+| `volumetrics` | Volumetric quality (default medium) | missing | R6b |
+| `reflection` | Reflections on or off (default on) | missing | R6b |
+| `preset` | Quality preset chosen in the app: low, medium, high, ultra | missing | A4 |
+| `windowupdaterate` | Window-state poll interval in ms (default 1000) | missing | A1a |
+| `processpriority` | normal or belownormal | missing | A1a |
+
+### 21.2 Audio, video, web
+
+| Key | Meaning | Status | Phase |
+|---|---|---|---|
+| `audioinputdevice` | Capture device (default the playback device) | partial | R5b |
+| `audioinputvolume` | Capture gain in percent (default 50) | partial | R5b |
+| `audioinputthreshold` | Noise threshold (default 0) | partial | R5b |
+| `reloadaudio` | Follow device changes (default on) | missing | R5b |
+| `mediaintegration` | Now-playing data on or off (default on) | missing | A4 |
+| `mediablocklist` | Players to ignore | missing | A4 |
+| `videoloopmode` | Video loop behaviour | missing | R5b |
+| `videoreadmode` | Read video from disk or memory | missing | R5b |
+| `videoaudiooutput` | Video sound on or off | partial | R5b |
+| `videohardwareacceleration` | Hardware video decoding | partial | R5b |
+| `usermonitors.<monitor>.videoaudiooutput` | Sound on or off per monitor | missing | A1a |
+| `cefcommandline` | Extra command line for web wallpapers | missing | R5b |
+
+### 21.3 Wallpaper selection, monitors, playlists
+
+| Key | Meaning | Status | Phase |
+|---|---|---|---|
+| `wallpaperconfig.selectedwallpapers.<monitor>.file` | Wallpaper shown on a monitor | missing | A1a |
+| `wallpaperconfig.selectedwallpapers.<monitor>.playlist` | Playlist running on a monitor | partial | A1b |
+| `wallpaperconfig.layout` | 0 independent, 1 span, 2 duplicate | missing | A1a |
+| `wallpaperconfig.profile.splits` | Monitor splits (direction, position) | missing | A1a |
+| `wallpaperconfig.profile.groups` | Monitor groups (members, layout, source) | missing | A1a |
+| `wallpaperconfig.profile.monitorconfig` | Per-monitor flip | missing | A1a |
+| `wallpaperconfig.profile.source` | Clone source monitor | missing | A1a |
+| `wallpaperconfigscreensaver` | Separate selection for the screensaver | missing | A5 |
+| `wallpaperconfigscreensaver.sameaswallpaper` | Screensaver uses the desktop selection | missing | A5 |
+| `wallpaperconfigrecent` | Recently used wallpapers | missing | A1a |
+| `wallpaperconfigvd<N>` | Selection per virtual desktop | missing | A5 |
+| `virtualdesktops` | Virtual desktop id map | missing | A5 |
+| `wpropertiesvd` | Property values per virtual desktop | missing | A5 |
+| `vdesktopenabled` | Per-virtual-desktop wallpapers on or off | missing | A5 |
+| `monitormap` | Stored monitor identities and positions | missing | A1a |
+| `playlists` | Saved playlists | partial | A1b |
+| `profiles` | Saved profiles | missing | A1a |
+| `wproperties` | User property values per wallpaper and monitor (changed values only) | partial | A2 |
+| `wpresets` | Property presets per wallpaper | partial | A2 |
+| `browsetransition` | Transition for manual wallpaper changes | missing | A1b |
+| `browsetransition.transition` | Transition id, `none` or `random` | missing | A1b |
+| `browsetransition.transitiontime` | Duration in ms (default 1500) | missing | A1b |
+| `browsetransition.transitionpool` | Pool for random transitions | missing | A1b |
+
+### 21.4 Application, hotkeys, plugins
+
+| Key | Meaning | Status | Phase |
+|---|---|---|---|
+| `hotkeys` | List of hotkey bindings | missing | A4 |
+| `hotkeys[].action` | Built-in action or wallpaper / playlist / profile | missing | A4 |
+| `hotkeys[].keys` | Key codes | missing | A4 |
+| `hotkeys[].value` | Wallpaper path, playlist name or profile name | missing | A4 |
+| `hotkeys[].location` | Target monitor | missing | A4 |
+| `plugins` | Per-plugin options (LED) | missing | A5 |
+| `plugindelay` | Seconds to wait before loading plugins | missing | A5 |
+| `autostart` | Start with the session | missing | A5 |
+| `safemode` | Start without wallpapers after a faulty shutdown (default on) | missing | A5 |
+| `anticrash` | Restart after a crash | missing | A5 |
+| `loglevel` | error or verbose (default error) | missing | A5 |
+| `language` | App language | missing | A4 |
+| `steamlanguage` | Language reported by Steam | missing | A4 |
+| `hasshownwelcomedialog` | First-run wizard already shown | missing | A4 |
+| `overridewallpaper` | Replace the system wallpaper image | missing | A5 |
+| `overridelockscreen` | Replace the lock-screen image | missing | A5 |
+| `adjustdwmcolormode` | Follow the wallpaper's scheme colour in the desktop theme | missing | A5 |
+| `minimodeminimizewindows` | Mini mode minimises other windows | missing | A2 |
+
+### 21.5 App browser settings and state files
+
+| Key | Meaning | Status | Phase |
+|---|---|---|---|
+| `viewiconsize` | Grid icon size: small, medium, large | missing | A2 |
+| `resultsperpage` | 50, 100 or 200 | missing | A2 |
+| `folders` | Folder tree for installed wallpapers | missing | A2 |
+| `filterinfo` | Saved filters per list | missing | A2 |
+| `defaultfilterconfig` | Default resolution and genre filters | missing | A3 |
+| `explore` | Discover likes, dislikes, favourites, custom queries | missing | A3 |
+| `authorblocklistnames` | Blocked Workshop authors | missing | A3 |
+| `agegateconfirmed` | Age gate accepted | missing | A3 |
+| `showmonitorselectiononstart` | Show the displays overlay on start | missing | A4 |
+| `lastselectedmonitor` | Last monitor selected in the app | missing | A4 |
+| `paireddevices` | Paired mobile devices | missing | O2 |
+| `applicationwhitelist` | Application wallpapers the user has accepted | missing | O1 |
+| Playlist state files | Current item and queue, plus elapsed time while closed | missing | A1b |
+| Script storage files | `localStorage` contents per scene | missing | R5a |
+| Thumbnail cache | Cached previews for the app | missing | A2 |
+| Daily configuration backups (seven kept) | Fallback when the configuration cannot be read | missing | A5 |
+| Log file | Appended engine log | partial | A5 |
+
+## 22. App: Installed
+
+The front end is in a separate repository. Status reflects that app.
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Installed library grid with previews | done | A2 | |
+| Apply a wallpaper | done | A2 | Same wallpaper on every monitor |
+| Apply a wallpaper to a chosen monitor | missing | A2 | |
+| Title search | partial | A2 | No fuzzy matching |
+| Fuzzy search (edit distance below 3) | missing | A2 | |
+| Search keywords `hdr`, `3d`, `puppet` as tag filters | missing | A2 | |
+| Sort by name | missing | A2 | |
+| Sort by rating | missing | A2 | |
+| Sort by favourite | missing | A2 | |
+| Sort by file size | missing | A2 | |
+| Sort by subscription date | missing | A2 | |
+| Sort by update date | missing | A2 | |
+| Descending toggle | missing | A2 | |
+| Filter by type (scene, web, video, application) | missing | A2 | |
+| Filter by category (wallpaper, preset) | missing | A2 | |
+| Filter by source (official, Workshop, local) | missing | A2 | |
+| Filter by age rating | missing | A2 | |
+| Filter by resolution (25 tags in five groups) | missing | A2 | |
+| Filter by genre | missing | A2 | |
+| Utility tag filters (require / exclude) | missing | A2 | |
+| Favourites-only filter | missing | A2 | |
+| Filters remembered between sessions | missing | A2 | |
+| Favourites | missing | A2 | |
+| Folders (create, remove, move, icon, colour) | missing | A2 | |
+| Folder navigation with back and forward | missing | A2 | |
+| Multi-select (ctrl, shift, rubber band, select all) | missing | A2 | |
+| Context menu | missing | A2 | |
+| Keyboard navigation of the grid | missing | A2 | |
+| Icon sizes small / medium / large | missing | A2 | |
+| Pagination (50 / 100 / 200) | missing | A2 | |
+| Detail pane (title, preview, type, size, tags, rating) | partial | A2 | unchecked |
+| Remove or unsubscribe from the detail pane | partial | A2 | unchecked |
+| Open containing folder | missing | A2 | unchecked |
+| Open wallpaper from a file | missing | A2 | |
+| Open wallpaper from a URL | missing | A2 | |
+| Drop files to add local wallpapers | missing | A2 | |
+| Rename local wallpapers | missing | A2 | |
+| Recent wallpapers | missing | A2 | |
+| Preview in a window (desktop, phone, maximised sizes) | missing | A2 | |
+| Switch between wallpaper and screensaver selection | missing | A5 | |
+| Banner: active application rule | missing | A2 | |
+| Banner: safe mode | missing | A2 | |
+| Mini mode | missing | A2 | |
+| Prompt to subscribe to a preset's base wallpaper | missing | A2 | |
+| Compatibility probe before applying | partial | A2 | Hand-written rules; to be generated from the capability report |
+
+## 23. App: property panel and presets
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Property type `bool` | done | A2 | |
+| Property type `slider` | done | A2 | |
+| Property type `color` | done | A2 | Colour picker |
+| Property type `combo` | done | A2 | |
+| Property type `group` | done | A2 | Collapsible |
+| Property type `text` (label) | partial | A2 | unchecked |
+| Property type `textinput` | partial | A2 | unchecked |
+| Property type `file` | missing | A2 | |
+| Property type `directory` | missing | A2 | |
+| Property type `scenetexture` | missing | A2 | |
+| Property type `usershortcut` | missing | A2 | |
+| Property type `divider` | missing | A2 | |
+| System property `volume` | missing | A2 | |
+| System property `combolutfilters` (colour filter) | missing | A2 | |
+| Slider fields `min`, `max`, `step`, `precision`, `fraction`, `editable` | partial | A2 | unchecked |
+| Combo `options` (`label`, `value`) | done | A2 | |
+| Property `order` | partial | A2 | unchecked |
+| Property `condition` expressions | partial | A2 | unchecked |
+| Labels given as locale keys | missing | A2 | |
+| Live apply of a single change | done | A2 | Through the control socket |
+| Engine option: scheme colour (`schemecolor`) feeding the desktop accent | missing | A2 | |
+| Engine option: alignment mode (`alignment`) | missing | A2 | |
+| Engine option: alignment position (`alignmentposition`, `alignmentx`, `alignmenty`, `alignmentz`) | missing | A2 | |
+| Engine option: flip (`alignmentfliph`) | done | A2 | |
+| Engine option: playback rate (`rate`) | done | A2 | |
+| Engine option: brightness, contrast, saturation, hue | done | A2 | |
+| Engine option: colour filter (`wcc_v`, `wcc_amt`) | missing | A2 | |
+| Engine option: volume | missing | A2 | |
+| Engine option: audio processing on or off | missing | A2 | unchecked |
+| Engine option: LED output on or off (`enableleds`) | missing | A5 | |
+| Values stored per monitor | missing | A2 | |
+| Shared default values per wallpaper type | missing | A2 | |
+| Reset to defaults | partial | A2 | Script storage is not cleared |
+| Presets: list and apply | done | A2 | Applied by the front end |
+| Presets: save | missing | A2 | |
+| Presets: save as defaults (for chosen wallpapers and monitors) | missing | A2 | |
+| Presets: share as a text code | missing | A2 | |
+| Presets: browse Workshop presets for a wallpaper | missing | A2 | |
+| Assign a hotkey to a wallpaper | missing | A4 | |
+
+## 24. App: Workshop and Discover
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Workshop browse | done | A3 | |
+| Subscribe | done | A3 | |
+| Unsubscribe | partial | A3 | unchecked |
+| Text search | partial | A3 | unchecked |
+| Exact-match search | missing | A3 | |
+| Sort: top rated | missing | A3 | unchecked |
+| Sort: trending this year | missing | A3 | unchecked |
+| Sort: trending this month | missing | A3 | unchecked |
+| Sort: trending this week | missing | A3 | unchecked |
+| Sort: trending today | missing | A3 | unchecked |
+| Sort: most recent | missing | A3 | unchecked |
+| Sort: most up-votes | missing | A3 | unchecked |
+| Sort: subscriptions | missing | A3 | unchecked |
+| List: my favourites | missing | A3 | |
+| List: voted up | missing | A3 | |
+| List: friends' favourites | missing | A3 | |
+| List: created by friends | missing | A3 | |
+| List: created by followed authors | missing | A3 | |
+| Tag filters (type, genre, category) | missing | A3 | unchecked |
+| Resolution filters | missing | A3 | |
+| Age rating filters with age gate | missing | A3 | |
+| Approved-only filter | missing | A3 | |
+| Author view with its own sort orders | missing | A3 | |
+| Browse presets of an item | missing | A3 | |
+| Vote up / down | missing | A3 | |
+| Steam favourites | missing | A3 | |
+| Collections | missing | A3 | |
+| Dependency prompt on subscribe | missing | A3 | |
+| Report an item | missing | A3 | |
+| Author blocklist | missing | A3 | |
+| Download status bar | partial | A3 | unchecked |
+| Workshop agreement prompt | missing | A3 | |
+| Open the item's Steam page / copy its link | missing | A3 | |
+| Pagination of Workshop results | partial | A3 | unchecked |
+| Playlist and folder sync through Steam cloud | missing | A3 | |
+| Discover: home page of query rows | missing | A3 | |
+| Discover: genre rows | missing | A3 | |
+| Discover: seasonal collections | missing | A3 | |
+| Discover: best-of-year rows | missing | A3 | |
+| Discover: personalised rows (favourites, voted up, own items, friends, followed) | missing | A3 | |
+| Discover: custom saved queries | missing | A3 | |
+| Discover: like / dislike shaping later rows | missing | A3 | |
+| Discover: rows loaded lazily while scrolling | missing | A3 | |
+
+## 25. App: playlists, displays, settings
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Playlist: add and remove wallpapers | done | A4 | Simple playlists |
+| Playlist: clear | partial | A4 | unchecked |
+| Playlist: reorder by dragging | missing | A4 | unchecked |
+| Playlist: save and load by name | partial | A4 | unchecked |
+| Playlist settings: mode | missing | A4 | |
+| Playlist settings: order | missing | A4 | |
+| Playlist settings: delay in hours and minutes | partial | A4 | unchecked |
+| Playlist settings: transition, pool and duration slider | missing | A4 | |
+| Playlist settings: transition preview | missing | A4 | |
+| Playlist settings: `videosequence`, `updateonpause`, `beginfirst`, `playintro` | missing | A4 | |
+| Playlist: time-of-day timeline with draggable borders | missing | A4 | |
+| Playlist: day-of-week labels (at most seven items) | missing | A4 | |
+| Playlist: preset per item | missing | A4 | |
+| Playlist: placeholder for items missing on disk | missing | A4 | |
+| Displays: monitor overlay and selection | missing | A4 | |
+| Displays: layout choice (independent, span, duplicate) | missing | A4 | |
+| Displays: add, move and remove a split | missing | A4 | |
+| Displays: automatic split for surround setups | missing | A4 | |
+| Displays: stretch group | missing | A4 | |
+| Displays: clone group and clone source | missing | A4 | |
+| Displays: flip per monitor | missing | A4 | |
+| Displays: mute per monitor | missing | A4 | |
+| Displays: copy to / swap with another monitor | missing | A4 | |
+| Displays: remove wallpaper from a monitor | missing | A4 | |
+| Displays: profiles save and load | missing | A4 | |
+| Settings tab in the app | partial | A4 | Basic; unchecked |
+| Settings, Performance: six playback rule selectors | missing | A4 | |
+| Settings, Performance: application rules editor | missing | A4 | |
+| Settings, Performance: quality presets low / medium / high / ultra | missing | A4 | |
+| Settings, Performance: frame rate slider with warnings | missing | A4 | |
+| Settings, Performance: anti-aliasing | missing | A4 | |
+| Settings, Performance: post-processing | missing | A4 | |
+| Settings, Performance: texture resolution | missing | A4 | |
+| Settings, Performance: shadows, volumetrics, reflections | missing | A4 | |
+| Settings, General: start with the session | missing | A4 | |
+| Settings, General: safe mode | missing | A4 | |
+| Settings, General: language | missing | A4 | Our own strings in our own locale file |
+| Settings, General: hotkey editor | missing | A4 | As compositor key bindings |
+| Settings, General: transition for manual changes | missing | A4 | |
+| Settings, General: media integration and player blocklist | missing | A4 | |
+| Settings, General: scheme colour follows the wallpaper | missing | A4 | Maps to the desktop theme accent |
+| Settings, Audio: input device, volume, threshold, follow device changes | missing | A4 | |
+| Settings, Video: audio output, hardware decoding, read mode, loop mode | missing | A4 | |
+| Settings, Advanced: process priority | missing | A4 | |
+| Settings, Advanced: restart after crash | missing | A4 | |
+| Settings, Developers: log level | missing | A4 | |
+| Settings, Developers: web command line and developer tools | missing | A4 | |
+| Settings: reset configuration | missing | A4 | |
+| Settings, Plugins tab: list, enable, options, load delay | missing | A5 | LED only |
+| Settings, About tab: version, changelog, credits | missing | A6 | |
+| First-run wizard (language, quality preset, autostart, finish) | missing | A4 | |
+| Tray menu equivalent (pause, mute, change wallpaper, settings, quit) | missing | A4 | As a bar widget and menu entries |
+
+## 26. System integration
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Start with the session | partial | A5 | Started by the background plugin; no dedicated unit; unchecked |
+| Screensaver through the idle daemon | missing | A5 | |
+| Screensaver with its own wallpaper selection | missing | A5 | |
+| Screensaver "same as wallpaper" option | missing | A5 | |
+| Lock-screen image equivalent | missing | A5 | |
+| System wallpaper image as fallback when the engine is off | partial | A5 | Theme stills remain the fallback |
+| Scheme colour applied to the desktop theme accent | missing | A5 | |
+| Safe mode after a faulty shutdown | missing | A5 | |
+| Restart after a crash | missing | A5 | |
+| Log levels and log file | partial | A5 | unchecked |
+| Daily configuration backups | missing | A5 | |
+| Compositor workspaces as virtual desktops | missing | A5 | Optional |
+| Pause on battery power detection | missing | A1a | |
+| Display sleep detection | missing | A1a | |
+| Packaging for other users | missing | A6 | |
+| User documentation | missing | A6 | |
+
+## 27. LED
+
+Windows drives two vendor SDKs through a plugin. We plan one output through OpenRGB.
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| 80 by 10 RGB frame from a scene (`ledsource` layers) | missing | A5 | |
+| 80 by 10 RGB frame from a video wallpaper | missing | A5 | |
+| Colours pushed by a web wallpaper | missing | A5 | |
+| Output to devices through the OpenRGB SDK server | missing | A5 | |
+| Per-LED sampling by LED position | missing | A5 | |
+| Single-colour and five-strip averaging for simple devices | missing | A5 | Will be inferred |
+| Option `brightnessfactor` (0 to 100) | missing | A5 | |
+| Option `ledbrightness` (normalise to full brightness) | missing | A5 | |
+| Option `reducefps` (15 updates per second) | missing | A5 | |
+| Option `enablescene` | missing | A5 | |
+| Option `enablevideo` | missing | A5 | |
+| Option `enableweb` | missing | A5 | |
+| Option `sourcemonitor` | missing | A5 | |
+| Options `enablecue`, `enablechroma`, `chromalinkmulticolor` | excluded | - | Vendor SDK switches; OpenRGB device selection replaces them |
+| Per-wallpaper property `enableleds` | missing | A5 | |
+| Web API `cue.getProtocolDetails` | missing | A5 | |
+| Web API `cue.getDeviceCount` | missing | A5 | |
+| Web API `cue.getDeviceInfo` | missing | A5 | |
+| Web API `cue.getLedPositionsByDeviceIndex` | missing | A5 | |
+| Web API `cue.setLedsColorsAsync` | missing | A5 | |
+| Web API `cue.setAllLedsColorsAsync` | missing | A5 | |
+| Web API `cue.setLedColorsByImageData` | missing | A5 | |
+| Web API `led.setAllDevicesByImageData` | missing | A5 | |
+| Web callback `wallpaperPluginListener.onPluginLoaded` | missing | A5 | |
+| Plugin loading interface for third-party output modules | excluded | - | One built-in output; no binary plugin interface |
+
+## 28. Excluded (Windows-only)
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| `autostartscheduler` | excluded | - | Windows task or service at high priority; a session unit covers autostart |
+| `unpauseaero` | excluded | - | Reacts to the Windows desktop peek feature |
+| `slideshowkiller` | excluded | - | Stops the Windows wallpaper slideshow |
+| `iconopacity` | excluded | - | Fades Windows desktop icons; the target desktop has none |
+| `videomfstutterhack` | excluded | - | Workaround for the Windows media framework; mpv is used |
+| `extremesleephack` | excluded | - | Quits on session lock to work around Windows sleep problems |
+| `highprecisiontimer` | excluded | - | Windows timer resolution switch |
+| `videoframework` | excluded | - | Chooses between Windows video back ends; mpv is the only back end |
+| `webmframework` | excluded | - | Routes WebM through the web host on Windows; mpv plays WebM |
+| UI skins (`uiskin`, `uiskinseasonal`) | excluded | - | The app follows the Omarchy theme instead |
+| App rendering switches (`uicmd`, `uihardwareacceleration`, `uiquality`, `uieffects`) | excluded | - | Belong to the Windows app's embedded browser |
+| `graphicsapi` | excluded | - | Chooses the Windows graphics API; OpenGL only here |
+| `monitordetection` and the managed-monitors editor | excluded | - | Windows display enumeration modes; the compositor reports outputs |
+| `autostartx64` | excluded | - | Chooses the 32-bit or 64-bit Windows binary |
+| Real HDR display output (`postprocessing: displayhdr`) | excluded | - | HDR scenes are tone-mapped to SDR |
+| `pausevram` | excluded | - | Needs a per-process video memory counter; excluded unless a usable one exists |
+| Admin-only Workshop items and moderation tools | excluded | - | Restricted to the vendor's staff accounts |
+| Proprietary Discover web endpoints (home rows, highlights, message of the day, backup query) | excluded | - | Vendor service; used only if reachable without credentials |
+| Desktop icon hide / show (control verbs and hotkey) | excluded | - | No desktop icons on the target desktop |
+| WebView2 host for `edge://` addresses | excluded | - | Chromium host handles all web wallpapers |
+| Compiled shader cache on disk | excluded | - | Specific to the Windows shader compiler; shaders compile at load |
+| Windows service that starts the engine at logon | excluded | - | A session unit does this |
+| Desktop composition repair prompts | excluded | - | Windows desktop compositor only |
+| Remote desktop session handling | excluded | - | Windows session feature |
+| Conflicting-software diagnostics tool | excluded | - | Scans for Windows programs |
+| Crash dump upload through Steam | excluded | - | Windows crash reporting path |
+| Trial-version prompts and store page links | excluded | - | No trial version |
+| 32-bit build | excluded | - | 64-bit only |
+| Hidden skin unlock (`konami`) | excluded | - | Tied to the Windows UI skins |
+| Windows Insider build warnings | excluded | - | Windows only |
+
+## 29. Optional stages
+
+Not scheduled. Listed so that nothing is lost.
+
+| Feature | Status | Phase | Notes |
+|---|---|---|---|
+| Application wallpapers: start the program (through a compatibility layer) | missing | O1 | |
+| Application wallpapers: adopt the program's windows into the wallpaper surface | missing | O1 | |
+| Application wallpapers: pause by suspending the process | missing | O1 | |
+| Application wallpapers: mouse forwarding | missing | O1 | |
+| Application wallpapers: refused in screensaver mode | missing | O1 | |
+| Application wallpapers: warning for untrusted authors | missing | O1 | |
+| Mobile: device discovery on the local network | missing | O2 | |
+| Mobile: PIN pairing | missing | O2 | |
+| Mobile: encrypted session | missing | O2 | |
+| Mobile: send wallpapers to a device with progress | missing | O2 | |
+| Mobile: package export | missing | O2 | |
+| Mobile: paired device manager | missing | O2 | |
+| Mobile: mobile-compatible filter | missing | O2 | |
+| Editor: scene editor | missing | O3 | |
+| Editor: texture compilation | missing | O3 | |
+| Editor: model compilation | missing | O3 | |
+| Editor: package building | missing | O3 | |
+| Editor: Workshop publishing, including presets | missing | O3 | |
+| Editor: project templates (`templateoptions`) | missing | O3 | |
+| Editor: user property editor | missing | O3 | |
+| Editor: script and shader editor | missing | O3 | |
+| Editor: curve editor for animations | missing | O3 | |
+| Editor: puppet tools (mesh, bones, constraints, blend shapes) | missing | O3 | |
+| Editor: depth map generation | missing | O3 | |
+
+---
+
+## Summary
+
+Rows per status in each section, counted from the tables above by `tools/parity-summary.py`.
+Grouped rows (for example the builtin uniform groups) count as one row each.
+
+| Section | missing | partial | done | verified | inferred | excluded | Total |
+|---|---|---|---|---|---|---|---|
+| 1. Wallpaper types and loading | 9 | 7 | 7 | 0 | 0 | 0 | 23 |
+| 2. Scene and camera | 51 | 14 | 8 | 0 | 0 | 0 | 73 |
+| 3. Layers | 19 | 23 | 20 | 0 | 0 | 1 | 63 |
+| 4. Animation and bindings | 10 | 5 | 9 | 0 | 0 | 0 | 24 |
+| 5. Shaders and uniforms | 29 | 13 | 17 | 0 | 0 | 0 | 59 |
+| 6. Textures | 9 | 10 | 19 | 0 | 0 | 0 | 38 |
+| 7. Effects executor and materials | 17 | 7 | 19 | 0 | 0 | 0 | 43 |
+| 8. Shipped effects | 0 | 46 | 0 | 0 | 0 | 0 | 46 |
+| 9. Post-processing | 5 | 2 | 1 | 0 | 4 | 0 | 12 |
+| 10. Text | 15 | 9 | 8 | 0 | 0 | 0 | 32 |
+| 11. Particles | 34 | 13 | 31 | 0 | 0 | 0 | 78 |
+| 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
+| 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
+| 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
+| 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
+| 16. 3D and lighting | 27 | 1 | 1 | 0 | 0 | 0 | 29 |
+| 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
+| 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
+| 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
+| 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
+| 21. Configuration keys | 74 | 13 | 0 | 0 | 0 | 0 | 87 |
+| 22. App: Installed | 39 | 4 | 2 | 0 | 0 | 0 | 45 |
+| 23. App: property panel and presets | 22 | 6 | 11 | 0 | 0 | 0 | 39 |
+| 24. App: Workshop and Discover | 37 | 4 | 2 | 0 | 0 | 0 | 43 |
+| 25. App: playlists, displays, settings | 47 | 4 | 1 | 0 | 0 | 0 | 52 |
+| 26. System integration | 13 | 3 | 0 | 0 | 0 | 0 | 16 |
+| 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
+| 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
+| 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
+| **Total** | **694** | **234** | **235** | **0** | **5** | **37** | **1205** |

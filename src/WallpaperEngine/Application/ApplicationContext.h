@@ -106,6 +106,8 @@ public:
 	    std::vector<SpanGroup> spanGroups;
 	    /** Unix socket to accept live commands on (empty: none) */
 	    std::filesystem::path controlSocket;
+	    /** General settings received over the control socket that nothing consumes yet (key -> value) */
+	    std::map<std::string, std::string> stored;
 	} general;
 
 	/**
@@ -286,8 +288,10 @@ private:
      * @param bgIdOrPath
      * @return
      */
+public:
     static std::filesystem::path translateBackground (const std::string& bgIdOrPath);
 
+private:
     void loadPlaylistsFromConfig ();
     std::filesystem::path resolvePlaylistItemPath (const std::string& raw) const;
     std::filesystem::path configFilePath () const;

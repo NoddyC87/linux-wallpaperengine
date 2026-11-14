@@ -16,9 +16,11 @@ extern "C" {
 #undef namespace
 #undef static
 
+#include "WallpaperEngine/Application/Determinism.h"
 #include <algorithm>
 #include <string.h>
 #include <unistd.h>
+#include <utility>
 
 using namespace WallpaperEngine::Render::Drivers;
 
@@ -203,18 +205,25 @@ void WaylandOpenGLDriver::initEGL () {
 	sLog.exception ("eglBindAPI failed!");
     }
 
-    const EGLint CONTEXT_ATTRIBUTES[] = {
-	EGL_CONTEXT_MAJOR_VERSION_KHR,
-	3,
-	EGL_CONTEXT_MINOR_VERSION_KHR,
-	3,
-	EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR,
-	EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR,
-	EGL_NONE,
-    };
-
-    m_eglContext.context
-	= eglCreateContext (m_eglContext.display, m_eglContext.config, EGL_NO_CONTEXT, CONTEXT_ATTRIBUTES);
+    // newest first: 4.5 brings BC7, clip control and the rest of what 3D scenes need; 3.3 still
+    // runs every 2D scene
+    m_eglContext.context = EGL_NO_CONTEXT;
+    for (const auto& [major, minor] : { std::pair { 4, 6 }, std::pair { 4, 5 }, std::pair { 3, 3 } }) {
+	const EGLint contextAttributes[] = {
+	    EGL_CONTEXT_MAJOR_VERSION_KHR,
+	    major,
+	    EGL_CONTEXT_MINOR_VERSION_KHR,
+	    minor,
+	    EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR,
+	    EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR,
+	    EGL_NONE,
+	};
+	m_eglContext.context
+	    = eglCreateContext (m_eglContext.display, m_eglContext.config, EGL_NO_CONTEXT, contextAttributes);
+	if (m_eglContext.context != EGL_NO_CONTEXT) {
+	    break;
+	}
+    }
 
     if (m_eglContext.context == EGL_NO_CONTEXT) {
 	this->finishEGL ();
@@ -410,7 +419,9 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
 
     // TODO: WRITE A NON-BLOCKING VERSION OF THIS ONCE PARTICLE SIMULATION STARTS WORKING
     // TODO: OTHERWISE wl_display_dispatch WILL BLOCK IF NO SURFACES ARE BEING DRAWN
-    static float startTime, endTime, minimumTime = 1.0f / this->m_context.settings.render.maximumFPS;
+    // read every frame: the frame rate can change while running (control socket "general fps")
+    float startTime, endTime;
+    const float minimumTime = 1.0f / static_cast<float> (std::max (1, this->m_context.settings.render.maximumFPS));
     // get the start time of the frame
     startTime = this->getRenderTime ();
 

@@ -39,6 +39,10 @@ namespace Render {
 
 	void render (Drivers::Output::OutputViewport* viewport);
 	void setWallpaper (const std::string& display, std::shared_ptr<CWallpaper> wallpaper);
+	/** Leaves the display without a wallpaper (it is cleared to black) */
+	void removeWallpaper (const std::string& display);
+	/** Call before building a different wallpaper: texture names repeat between wallpapers */
+	void purgeTextureCache () const;
 	void setPause (bool newState) const;
 	[[nodiscard]] Input::InputContext& getInputContext () const;
 	[[nodiscard]] const WallpaperApplication& getApp () const;

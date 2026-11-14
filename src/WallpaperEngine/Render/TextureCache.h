@@ -41,6 +41,9 @@ public:
      */
     void store (const std::string& name, std::shared_ptr<const TextureProvider> texture);
 
+    /** Forgets every wallpaper texture (the media thumbnails stay) */
+    void purge ();
+
 private:
     /** The previous album thumbnail texture */
     std::shared_ptr<const AlbumTexture> m_previousThumbnail = nullptr;
