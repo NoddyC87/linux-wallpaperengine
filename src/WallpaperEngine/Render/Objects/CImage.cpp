@@ -829,7 +829,9 @@ void CImage::setupPasses () {
 }
 
 bool CImage::shouldRenderFinalPass (bool isLastPass) const {
-    if (!isLastPass || !this->getImage ().visible->value->getBool ()) {
+    // Decided once, when the passes are built: whether the layer is visible must not count here,
+    // or a layer that starts hidden could never be shown (render () skips hidden layers anyway).
+    if (!isLastPass) {
 	return false;
     }
 

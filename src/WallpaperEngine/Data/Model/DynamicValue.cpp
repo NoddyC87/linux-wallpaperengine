@@ -332,9 +332,7 @@ void DynamicValue::applyAnimation (float seconds) {
     const float dt = std::max (0.0f, seconds - this->m_animationClock) * this->m_playback.rate;
     this->m_animationClock = seconds;
     this->m_animation->advance (this->m_playback, dt, [this] (const std::string& name) {
-	if (AnimationRegistry::onEvent) {
-	    AnimationRegistry::onEvent (*this, name);
-	}
+	AnimationRegistry::fire (*this, name);
     });
     const glm::vec4 v = this->m_animation->valueAt (this->m_playback.position);
 

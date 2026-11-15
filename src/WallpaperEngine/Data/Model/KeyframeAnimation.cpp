@@ -1,5 +1,8 @@
 #include "KeyframeAnimation.h"
 
+#include <map>
+#include <ranges>
+
 #include <algorithm>
 #include <cmath>
 
@@ -192,6 +195,30 @@ glm::vec4 KeyframeAnimation::evaluate (float seconds) const {
 }
 
 std::function<void (DynamicValue&, const std::string&)> AnimationRegistry::onEvent = {};
+
+namespace {
+using EventListener = std::function<void (DynamicValue&, const std::string&)>;
+std::map<int, EventListener>& eventListeners () {
+    static std::map<int, EventListener> listeners;
+    return listeners;
+}
+} // namespace
+
+std::function<void ()> AnimationRegistry::listen (EventListener listener) {
+    static int next = 1;
+    const int id = next++;
+    eventListeners ().emplace (id, std::move (listener));
+    return [id] { eventListeners ().erase (id); };
+}
+
+void AnimationRegistry::fire (DynamicValue& value, const std::string& name) {
+    if (onEvent) {
+	onEvent (value, name);
+    }
+    for (const auto& listener : eventListeners () | std::views::values) {
+	listener (value, name);
+    }
+}
 
 std::unordered_set<DynamicValue*>& AnimationRegistry::values () {
     static std::unordered_set<DynamicValue*> registry;

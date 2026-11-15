@@ -59,3 +59,21 @@ The corpus ids are listed by `tools/conformance/conformance.py list`.
 A still is compared with the renderer's frame at the same scene time. Windows cannot freeze the
 clock, so anything animated will differ a little; the report shows both images side by side with
 the similarity score, and a person decides whether the remaining difference matters.
+
+## Checks that are not pictures
+
+Some questions are about order, not looks. The micro-scene `tools/conformance/micro/script-events`
+is an ordinary scene project: copy its folder into Wallpaper Engine's `projects/myprojects`, open
+it, and note what its text shows.
+
+- The last lines ("order: ...") list the order in which scripts were loaded and called: load,
+  `init`, `applyUserProperties`, `applyGeneralSettings`, first `update`.
+- Move the pointer over the grey rectangle (it turns green), press and release on it (it grows
+  while held, "clicks" counts one), drag the orange square, click the red square where it covers
+  the blue one (only "cover" counts) and the blue one beside it. "scene script" shows whether the
+  script attached to a scene setting hears those clicks too.
+- "settings: language is a ..." and the user properties line show what scripts are told at start.
+
+A photo of the screen is enough; write the lines down if they differ from what this renderer
+shows for the same scene.
+

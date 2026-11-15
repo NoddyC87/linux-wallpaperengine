@@ -527,8 +527,15 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 void CScene::updateMouse (const glm::ivec4& viewport) {
     // update virtual mouse position first
     glm::dvec2 position = this->getContext ().getInputContext ().getMouseInput ().position ();
+    this->m_pointerDown = this->getContext ().getInputContext ().getMouseInput ().leftClick ()
+	== WallpaperEngine::Input::MouseClickStatus::Clicked;
     if (const auto& determinism = WallpaperEngine::Application::Determinism::get (); determinism.pointerX >= 0.0) {
 	position = { viewport.x + determinism.pointerX * viewport.z, viewport.y + determinism.pointerY * viewport.w };
+    }
+    if (double x = 0.0, y = 0.0;
+	WallpaperEngine::Application::Determinism::get ().pointerAt (g_Time, x, y, this->m_pointerDown)) {
+	// a test render's scripted pointer
+	position = { viewport.x + x * viewport.z, viewport.y + y * viewport.w };
     }
 
     // rollover the position to the last

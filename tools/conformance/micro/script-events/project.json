@@ -1,0 +1,29 @@
+{
+	"file": "scene.json",
+	"general": {
+		"properties": {
+			"amount": {
+				"order": 1,
+				"text": "Amount",
+				"type": "slider",
+				"min": 0,
+				"max": 10,
+				"value": 4
+			},
+			"enabled": {
+				"order": 2,
+				"text": "Enabled",
+				"type": "bool",
+				"value": true
+			},
+			"tint": {
+				"order": 3,
+				"text": "Tint",
+				"type": "color",
+				"value": "1 0.5 0"
+			}
+		}
+	},
+	"title": "Micro: script events",
+	"type": "scene"
+}

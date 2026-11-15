@@ -201,8 +201,8 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `dependencies` | done | R1 | Plain ids and `{id, index, type}` objects |
 | `parallaxDepth` | done | R1 | |
 | `sortorder` | inferred | R1 | Used with `customsortorder`; ascending order assumed, needs a capture |
-| `solid` | partial | R5a | Parsed; consumed by cursor events in R5a |
-| `disablepropagation` | partial | R5a | Parsed; consumed by cursor events in R5a |
+| `solid` | inferred | R5a | Decides which layers take cursor events; on unless the scene says otherwise (the shipped scenes with cursor scripts never write it) |
+| `disablepropagation` | done | R5a | A layer under the pointer with this set keeps the layers below from cursor events |
 | `locktransforms` | excluded | - | Editor-only; the Windows renderer never reads it |
 | World matrix: scale, rotate (Z then Y then X), translate, then parent | done | R1 | Images, text, particles and groups share one path |
 
@@ -275,7 +275,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Animation option `random` | missing | R1 | Parsed; its effect is not known yet (needs a capture) |
 | Animation option `startpaused` | done | R1 |  |
 | Animation option `relative` | done | R1 | Keys are offsets from a static vector value |
-| Animation `events` | partial | R5a | Fired as playback passes them; scripts receive them in R5a |
+| Animation `events` | done | R5a | Fired as playback passes them; scripts get `animationEvent` |
 | Animation names (lookup by name) | done | R5a | `getAnimation` in scripts |
 | Keyframe `frame` / `value` | done | R1 | |
 | Keyframe handles `front` / `back` (`enabled`, `x`, `y`) | done | R1 | Cubic Bezier solved per whole frame as on Windows; values between whole frames are interpolated (inferred) |
@@ -712,7 +712,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `WEColor` module | done | R5a | The shipped module |
 | `WEVector` module | done | R5a | The shipped module |
 | `MediaPlaybackEvent` constants | done | R5a | |
-| Script tick order relative to the scene update | partial | R5a | Needs a logging run on Windows |
+| Script tick order relative to the scene update | partial | R5a | Ours: pointer and property events, timers, then every `update` in layer order, before the frame is drawn; scripts load in layer order, the scene's own first; `init` for all, then `applyUserProperties`. The micro-scene `script-events` prints its order: run it on Windows to compare |
 
 ### 12.2 `engine`, `input`, `localStorage`
 
@@ -773,7 +773,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Layer: `setParent` (with and without keeping the place) | done | R5a | Puppet attachment points come with R7 |
 | Layer: `getTransformMatrix`, `rotateObjectSpace` | done | R5a | |
 | Layer: `lookAt`, `lookAtYaw` | inferred | R5a | Which axis faces the target is unchecked |
-| Layer: `solid`; image layer: `perspective` | partial | R5a | Stored; cursor events (next sub-stage) and perspective drawing (R6a) use them |
+| Layer: `solid`; image layer: `perspective` | partial | R5a | `solid` decides cursor events; `perspective` is stored until R6a |
 | Layer: attachment methods (`getAttachmentIndex`, `getAttachmentMatrix`, `getAttachmentOrigin`, `getAttachmentAngles`) | missing | R7 | |
 | Image and text layers: `getEffect`, `getEffectCount` | done | R5a | |
 | Effect: `getMaterial`, `getMaterialCount`, `setMaterialProperty` | done | R5a | |
@@ -793,7 +793,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Texture animation: `rate`, `frameCount`, `duration`, `pause`, `isPlaying`, `setFrame`, `getFrame` | done | R5a | Also `play`, `stop`, `join`; a layer follows the shared clock until a script takes its animation over |
 | Image layer: `getVideoTexture` | missing | R5b | |
 | Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | missing | R5b | |
-| Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | missing | R5b | |
+| Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | partial | R5b | A first version: `play` starts the sounds from the beginning, `stop` and `pause` end them, `startsilent` is honoured; `volume` and the rest come with R5b |
 | Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | done | R5a | `instance`: alpha, size, count, speed, lifetime, rate, colorn, controlpoint0-7; control point angles are not there |
 | Camera paths layer: `fov`, `zoom`, `queuemode` | missing | R6a | |
 | Model layer: animation layer methods, `rootmotion` | missing | R6a | |
@@ -808,17 +808,21 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `init` | done | R5a | |
 | `update` | done | R5a | |
 | `destroy` | done | R5a | |
-| `resizeScreen` | missing | R5a | |
-| `applyUserProperties` | missing | R5a | |
-| `applyGeneralSettings` | missing | R5a | |
-| `animationEvent` | missing | R5a | |
-| `cursorHitTest` | missing | R5a | |
-| `cursorEnter` | missing | R5a | |
-| `cursorLeave` | missing | R5a | |
-| `cursorMove` | missing | R5a | |
-| `cursorClick` | missing | R5a | |
-| `cursorDown` | missing | R5a | |
-| `cursorUp` | missing | R5a | |
+| `resizeScreen` | done | R5a | Not called when the scene starts |
+| `applyUserProperties` | done | R5a | Once after `init` with every property, then with the ones that changed |
+| `applyGeneralSettings` | partial | R5a | Once after `init` with `language`; the value's form on Windows is unchecked, and nothing changes it later |
+| `animationEvent` | done | R5a | For keyframe animations; puppet animations come with R7 |
+| `cursorHitTest` | missing | R5a | Not in the 2.8 script API declaration; never sent by the engine |
+| `cursorEnter` | done | R5a |  |
+| `cursorLeave` | done | R5a |  |
+| `cursorMove` | inferred | R5a | A layer the button went down on keeps getting moves while the button is held: unchecked |
+| `cursorClick` | done | R5a | Pressed and released on the same layer |
+| `cursorDown` | done | R5a |  |
+| `cursorUp` | done | R5a | Also for the layer the button went down on |
+| Cursor events: hit testing on `solid` layers, topmost first, `disablepropagation` hides the layers below | done | R5a | Image and text layers, by their rectangle; `solid` is on unless the scene says otherwise (inferred from the shipped scenes) |
+| Cursor events reach the layer's scripts and the scripts of the scene itself | inferred | R5a | From the engine's sender; unchecked on Windows |
+| `CursorEvent`: `worldPosition`, `localPosition` | done | R5a | `hitBox` (puppets) comes with R7 |
+| Media events (`mediaPropertiesChanged`, `mediaPlaybackChanged`, `mediaTimelineChanged`, `mediaThumbnailChanged`) | partial | R5a | Sent from MPRIS; the cover colours are fixed values; `mediaStatusChanged` is never sent |
 | `mediaStatusChanged` | missing | R5a | |
 | `mediaPlaybackChanged` | done | R5a | |
 | `mediaPropertiesChanged` | done | R5a | |
@@ -1569,8 +1573,8 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 27 | 15 | 24 | 0 | 7 | 0 | 73 |
-| 3. Layers | 12 | 15 | 33 | 0 | 1 | 2 | 63 |
-| 4. Animation and bindings | 1 | 3 | 19 | 0 | 1 | 0 | 24 |
+| 3. Layers | 12 | 13 | 34 | 0 | 2 | 2 | 63 |
+| 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
@@ -1578,7 +1582,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 25 | 13 | 79 | 0 | 3 | 1 | 121 |
+| 12. SceneScript | 14 | 16 | 89 | 0 | 5 | 1 | 125 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
 | 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
@@ -1596,4 +1600,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **533** | **165** | **423** | **0** | **78** | **39** | **1238** |
+| **Total** | **522** | **165** | **435** | **0** | **81** | **39** | **1242** |

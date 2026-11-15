@@ -1,5 +1,8 @@
 #include "SceneBindings.h"
 
+#include "ScriptLocale.h"
+#include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+
 #include <cstdlib>
 #include <functional>
 
@@ -66,14 +69,23 @@ std::optional<std::filesystem::path> storageFileFor (const Project& project, con
 SceneBindings::SceneBindings (CScene& scene) : m_scene (scene) {
     this->m_engine = std::make_unique<ScriptEngine> (this->makeHost ());
 
-    for (const auto& property : scene.getScene ().project.properties | std::views::values) {
+    for (const auto& [name, property] : scene.getScene ().project.properties) {
 	if (property == nullptr) {
 	    continue;
 	}
-	this->m_stopListening.push_back (property->listen ([this] (const DynamicValue&, DynamicValue::UpdateSource) {
+	this->m_stopListening.push_back (property->listen ([this,
+							    name] (const DynamicValue&, DynamicValue::UpdateSource) {
 	    this->m_userPropertiesChanged = true;
+	    this->m_changedProperties.insert (name);
 	}));
     }
+
+    // animations report the events they pass while they are stepped: scripts hear at their turn
+    this->m_stopListening.push_back (AnimationRegistry::listen ([this] (DynamicValue& value, const std::string& name) {
+	if (this->m_bound) {
+	    this->m_animationEvents.emplace_back (&value, name);
+	}
+    }));
 
     // media players report from their own thread: the events wait for the next frame
     auto& media = scene.getContext ().getMediaSource ();
@@ -173,8 +185,7 @@ ScriptHost SceneBindings::makeHost () {
 	    return glm::vec2 (pointer.x, 1.0f - pointer.y) * scene.getScreenSize ();
 	}
 	if (name == "cursorLeftDown") {
-	    return scene.getContext ().getInputContext ().getMouseInput ().leftClick ()
-		== WallpaperEngine::Input::MouseClickStatus::Clicked;
+	    return scene.isPointerDown ();
 	}
 	return std::monostate ();
     };
@@ -199,7 +210,15 @@ ScriptHost SceneBindings::makeHost () {
 	    return std::nullopt;
 	}
 	this->m_userPropertiesChanged = false;
-	return this->userPropertiesJson ();
+	return this->userPropertiesJson (nullptr);
+    };
+
+    host.allUserProperties = [this] () { return this->userPropertiesJson (nullptr); };
+    host.generalSettings = [] () {
+	// the language of the application, as a lower-case tag ("en-us")
+	std::string language = userLocale ();
+	std::ranges::transform (language, language.begin (), [] (const unsigned char c) { return std::tolower (c); });
+	return nlohmann::json ({ { "language", language } }).dump ();
     };
 
     host.asset = [] (const std::string& file, bool) { return file; };
@@ -211,10 +230,10 @@ ScriptHost SceneBindings::makeHost () {
     return host;
 }
 
-std::string SceneBindings::userPropertiesJson () const {
+std::string SceneBindings::userPropertiesJson (const std::set<std::string>* only) const {
     nlohmann::json out = nlohmann::json::object ();
     for (const auto& [name, property] : this->m_scene.getScene ().project.properties) {
-	if (property == nullptr) {
+	if (property == nullptr || (only != nullptr && !only->contains (name))) {
 	    continue;
 	}
 	nlohmann::json entry = nlohmann::json::object ();
@@ -604,6 +623,129 @@ int SceneBindings::animationTarget (DynamicValue& value, const int layer) {
     return handle;
 }
 
+namespace {
+/**
+ * Where a point of the scene is on a layer: true when it is inside the layer's rectangle.
+ * `local` is the point in the layer's own space (its middle is 0, 0).
+ */
+bool hitLayer (const CScene& scene, const Object& object, const glm::vec2& point, glm::vec3& local) {
+    glm::vec2 size (0.0f);
+    if (object.is<Image> ()) {
+	size = object.as<Image> ()->size;
+    } else if (object.is<Text> ()) {
+	size = object.as<Text> ()->size;
+    } else {
+	return false;
+    }
+    const glm::mat4 world = scene.getWorldMatrix (object);
+    if (std::abs (glm::determinant (world)) < 1e-12f) {
+	return false;
+    }
+    // the layer is drawn moved by the camera parallax
+    const glm::vec2 shown = point - scene.getParallaxOffset (object);
+    local = glm::vec3 (glm::inverse (world) * glm::vec4 (shown, 0.0f, 1.0f));
+    return std::abs (local.x) <= size.x * 0.5f && std::abs (local.y) <= size.y * 0.5f;
+}
+} // namespace
+
+void SceneBindings::cursorEvents () {
+    using Event = ScriptEngine::Event;
+    ScriptEngine& engine = *this->m_engine;
+    const bool listening = engine.handles (Event::CursorEnter) || engine.handles (Event::CursorLeave)
+	|| engine.handles (Event::CursorMove) || engine.handles (Event::CursorClick)
+	|| engine.handles (Event::CursorDown) || engine.handles (Event::CursorUp);
+    if (!listening) {
+	return;
+    }
+
+    const glm::vec2 point
+	= this->m_scene.getPointerScene () * glm::vec2 (this->m_scene.getWidth (), this->m_scene.getHeight ());
+    const bool down = this->m_scene.isPointerDown ();
+    const bool moved = !this->m_cursorSeen || point != this->m_cursorLast;
+    const bool pressed = down && !this->m_cursorDown;
+    const bool released = !down && this->m_cursorDown;
+    this->m_cursorSeen = true;
+    this->m_cursorLast = point;
+    this->m_cursorDown = down;
+
+    // the layers under the pointer, the one drawn last first; ids, as scripts add and remove layers
+    std::vector<int> order;
+    for (const auto* drawn : this->m_scene.getObjectsByRenderOrder () | std::views::reverse) {
+	order.push_back (drawn->getObject ().id);
+    }
+    const auto send = [&] (const Event event, const int id, const glm::vec3& local) {
+	const int handle = this->handleOf (id);
+	if (handle == 0) {
+	    return;
+	}
+	// to the layer's own scripts and to the scripts of the scene itself
+	engine.dispatch (
+	    event, { makeRecord ({ { "worldPosition", glm::vec3 (point, 0.0f) }, { "localPosition", local } }) },
+	    handle, true
+	);
+    };
+
+    std::set<int> reached;
+    for (const int id : order) {
+	const auto* drawn = this->m_scene.getObject (id);
+	if (drawn == nullptr || !drawn->getObject ().solid || !drawn->isEffectivelyVisible ()) {
+	    continue;
+	}
+	const Object& object = drawn->getObject ();
+	const bool stops = object.disablePropagation;
+	glm::vec3 local (0.0f);
+	const bool hit = hitLayer (this->m_scene, object, point, local);
+	const bool held = this->m_cursorPressed.contains (id);
+	reached.insert (id);
+
+	if (hit) {
+	    if (this->m_cursorHover.insert (id).second) {
+		send (Event::CursorEnter, id, local);
+	    }
+	    if (moved) {
+		send (Event::CursorMove, id, local);
+	    }
+	    if (pressed) {
+		this->m_cursorPressed.insert (id);
+		send (Event::CursorDown, id, local);
+	    }
+	    if (released) {
+		send (Event::CursorUp, id, local);
+		if (held) {
+		    send (Event::CursorClick, id, local);
+		}
+	    }
+	} else {
+	    if (this->m_cursorHover.erase (id) > 0) {
+		send (Event::CursorLeave, id, local);
+	    }
+	    // a layer the button went down on keeps hearing until the button is up again
+	    if (held && moved) {
+		send (Event::CursorMove, id, local);
+	    }
+	    if (held && released) {
+		send (Event::CursorUp, id, local);
+	    }
+	}
+	if (hit && stops) {
+	    // layers underneath do not see the pointer
+	    break;
+	}
+    }
+    // what is covered now, hidden or gone has been left
+    for (auto it = this->m_cursorHover.begin (); it != this->m_cursorHover.end ();) {
+	if (!reached.contains (*it)) {
+	    send (Event::CursorLeave, *it, glm::vec3 (0.0f));
+	    it = this->m_cursorHover.erase (it);
+	} else {
+	    ++it;
+	}
+    }
+    if (released) {
+	this->m_cursorPressed.clear ();
+    }
+}
+
 void SceneBindings::tick () {
     std::deque<std::pair<ScriptEngine::Event, ScriptValue>> pending;
     {
@@ -613,6 +755,50 @@ void SceneBindings::tick () {
     for (const auto& [event, argument] : pending) {
 	this->m_engine->dispatch (event, { argument });
     }
+
+    // user properties changed since the last frame, all in one call
+    if (!this->m_changedProperties.empty ()) {
+	const std::set<std::string> changed = std::exchange (this->m_changedProperties, {});
+	this->m_engine->dispatchUserProperties (this->userPropertiesJson (&changed));
+    }
+
+    // the screen changed size (not told when the scene starts)
+    if (const glm::vec2 size = this->m_scene.getScreenSize (); size != this->m_screenSize) {
+	if (this->m_screenSize.x > 0.0f) {
+	    this->m_engine->dispatch (ScriptEngine::Event::ResizeScreen, { size });
+	}
+	this->m_screenSize = size;
+    }
+
+    // events the animations passed: to the scripts of the layer the animated value belongs to
+    for (const auto& [value, name] : std::exchange (this->m_animationEvents, {})) {
+	if (!this->m_engine->handles (ScriptEngine::Event::AnimationEvent)) {
+	    break;
+	}
+	int owner = -1;
+	for (const auto& target : this->m_engine->targets () | std::views::values) {
+	    for (const auto& property : target->properties | std::views::values) {
+		if (property.value == value) {
+		    owner = target->layer;
+		}
+	    }
+	}
+	if (owner < 0 || !value->hasAnimation ()) {
+	    continue;
+	}
+	double frame = 0.0;
+	for (const auto& event : value->getAnimation ()->events) {
+	    if (event.name == name) {
+		frame = std::round (event.time * value->getAnimation ()->fps);
+		break;
+	    }
+	}
+	this->m_engine->dispatch (
+	    ScriptEngine::Event::AnimationEvent, { makeRecord ({ { "name", name }, { "frame", frame } }) }, owner
+	);
+    }
+
+    this->cursorEvents ();
     this->m_engine->tick ();
     // what scripts removed goes once every script has run
     this->destroyPending ();

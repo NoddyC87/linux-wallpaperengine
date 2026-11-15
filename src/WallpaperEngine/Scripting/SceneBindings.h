@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "ScriptEngine.h"
@@ -52,7 +53,10 @@ private:
     /** The layer a script means by a name, an index or a layer object; null when there is none */
     [[nodiscard]] const Data::Model::Object* resolveLayer (const ScriptValue& value) const;
     [[nodiscard]] ScriptValue reference (const Data::Model::Object* object) const;
-    [[nodiscard]] std::string userPropertiesJson () const;
+    /** The user properties as scripts get them; only the named ones when `only` is given */
+    [[nodiscard]] std::string userPropertiesJson (const std::set<std::string>* only) const;
+    /** Tells scripts what the pointer did since the last frame */
+    void cursorEvents ();
 
     /** `getAnimation` for an object: by name in it (0: in the whole scene), or the running script's */
     void addAnimationMethod (ScriptTarget& target, int handle);
@@ -85,6 +89,15 @@ private:
     glm::vec3 m_cameraStart = { 0.0f, 0.0f, 0.0f };
     bool m_bound = false;
     bool m_userPropertiesChanged = true;
+    std::set<std::string> m_changedProperties;
+    std::vector<std::pair<Data::Model::DynamicValue*, std::string>> m_animationEvents;
+    glm::vec2 m_screenSize = { 0.0f, 0.0f };
+    /** The pointer as scripts last heard of it, the layers it is over and the ones it was pressed on (scene ids) */
+    bool m_cursorSeen = false;
+    bool m_cursorDown = false;
+    glm::vec2 m_cursorLast = { 0.0f, 0.0f };
+    std::set<int> m_cursorHover;
+    std::set<int> m_cursorPressed;
     std::vector<std::function<void ()>> m_stopListening;
     /** Events from other threads (media players), delivered with the next frame */
     std::mutex m_pendingLock;

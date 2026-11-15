@@ -36,7 +36,7 @@ struct ObjectData {
     /** Position in the draw order when the scene uses "customsortorder" */
     int sortOrder = 0;
     /** The layer takes cursor events */
-    bool solid = false;
+    bool solid = true;
     /** Cursor events stop at this layer */
     bool disablePropagation = false;
     /** Drawn in reflections (3D scenes) */
@@ -171,6 +171,8 @@ struct SoundData {
     // TODO: WRITE AN ENUM FOR THIS
     std::optional<std::string> playbackmode;
     std::vector<std::string> sounds;
+    /** Plays only when a script starts it */
+    bool startSilent = false;
 };
 
 class Sound : public Object, public SoundData {

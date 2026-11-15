@@ -7,12 +7,14 @@
 using namespace WallpaperEngine::Render::Objects;
 
 CSound::CSound (Wallpapers::CScene& scene, const Sound& sound) : CObject (scene, sound), m_sound (sound) {
-    if (this->getContext ().getApp ().getContext ().settings.audio.enabled) {
+    if (this->getContext ().getApp ().getContext ().settings.audio.enabled && !sound.startSilent) {
 	this->load ();
     }
 }
 
-CSound::~CSound () {
+CSound::~CSound () { this->stop (); }
+
+void CSound::stop () {
     // free all the sound buffers and streams
     for (const auto& stream : this->m_audioStreams) {
 	this->getScene ().getAudioContext ().removeStream (stream.first);
@@ -20,6 +22,17 @@ CSound::~CSound () {
     }
 
     this->m_audioStreams.clear ();
+}
+
+void CSound::play () {
+    this->stop ();
+    if (this->getContext ().getApp ().getContext ().settings.audio.enabled) {
+	try {
+	    this->load ();
+	} catch (const std::exception& error) {
+	    sLog.error ("Cannot play the sound layer ", this->m_sound.name, ": ", error.what ());
+	}
+    }
 }
 
 void CSound::load () {

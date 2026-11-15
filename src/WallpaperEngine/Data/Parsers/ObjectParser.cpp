@@ -67,7 +67,8 @@ ObjectData ObjectParser::parseBaseData (const JSON& it, const Project& project) 
 	.groupVisible = it.user ("visible", project.properties, true),
     };
     basedata.sortOrder = it.optional ("sortorder", 0);
-    basedata.solid = it.optional ("solid", false);
+    // on unless the scene says otherwise: the shipped scenes with cursor scripts never write it
+    basedata.solid = it.optional ("solid", true);
     basedata.disablePropagation = it.optional ("disablepropagation", false);
     basedata.reflected = it.optional ("reflected", true);
     basedata.castShadow = it.optional ("castshadow", false);
@@ -179,6 +180,7 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, ObjectData base) {
 	SoundData {
 	    .playbackmode = it.optional<std::string> ("playbackmode"),
 	    .sounds = sounds,
+	    .startSilent = it.optional ("startsilent", false),
 	}
     );
 }

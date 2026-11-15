@@ -106,6 +106,9 @@ public:
 
     /** Called for every animation event passed (the script phase listens here) */
     static std::function<void (DynamicValue& value, const std::string& name)> onEvent;
+    /** Also told about every animation event (each scene's scripts listen); returns the way to stop */
+    static std::function<void ()> listen (std::function<void (DynamicValue& value, const std::string& name)> listener);
+    static void fire (DynamicValue& value, const std::string& name);
 
 private:
     static std::unordered_set<DynamicValue*>& values ();

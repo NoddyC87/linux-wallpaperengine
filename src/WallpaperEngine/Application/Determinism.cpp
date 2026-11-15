@@ -1,5 +1,7 @@
 #include "Determinism.h"
 
+#include <algorithm>
+
 extern float g_Time;
 
 using namespace WallpaperEngine::Application;
@@ -31,4 +33,25 @@ std::chrono::steady_clock::time_point Determinism::now () {
 
 double Determinism::scriptEpochMs () {
     return Determinism::get ().clockStart * 1000.0 + static_cast<double> (g_Time) * 1000.0;
+}
+
+bool Determinism::pointerAt (const double seconds, double& x, double& y, bool& down) const {
+    if (this->pointerPath.empty ()) {
+	return false;
+    }
+    const PointerKey* before = &this->pointerPath.front ();
+    const PointerKey* after = before;
+    for (const auto& key : this->pointerPath) {
+	after = &key;
+	if (key.time > seconds) {
+	    break;
+	}
+	before = &key;
+    }
+    const double span = after->time - before->time;
+    const double along = span > 0.0 && seconds > before->time ? std::min (1.0, (seconds - before->time) / span) : 0.0;
+    x = before->x + (after->x - before->x) * along;
+    y = before->y + (after->y - before->y) * along;
+    down = before->down;
+    return true;
 }

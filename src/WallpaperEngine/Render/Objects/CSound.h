@@ -19,6 +19,11 @@ public:
 
     void render () override;
 
+    /** What scripts do with the layer: `play` starts its sounds from the beginning, `stop` ends them */
+    void play ();
+    void stop ();
+    [[nodiscard]] bool isPlaying () const { return !this->m_audioStreams.empty (); }
+
 protected:
     void load ();
 

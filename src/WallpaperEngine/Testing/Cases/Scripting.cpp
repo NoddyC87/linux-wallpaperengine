@@ -422,3 +422,73 @@ TEST_CASE ("Scene scripts: objects with members not known ahead, matrices, objec
     CHECK (alpha.getFloat () == Approx (0.25f));
     CHECK (engine.takeMessages ().empty ());
 }
+
+TEST_CASE ("Scene scripts: user properties and settings are told at start and on change") {
+    const auto assets = assetsFolder ();
+    if (!assets.has_value ()) {
+	SKIP ("Wallpaper Engine's assets are not installed");
+    }
+    // the fixture's host with the two start-up sources added
+    double runtime = 0.0;
+    ScriptHost host;
+    host.read = [assets] (const std::string& path) -> std::optional<std::string> {
+	std::ifstream stream (*assets / path);
+	if (!stream) {
+	    return std::nullopt;
+	}
+	std::ostringstream text;
+	text << stream.rdbuf ();
+	return text.str ();
+    };
+    host.environment = [&runtime] (const std::string& name) -> ScriptValue {
+	return name == "runtime" ? ScriptValue (runtime) : ScriptValue (std::monostate ());
+    };
+    host.allUserProperties = [] () {
+	return std::string (R"({"speed":{"type":"slider","value":2},"tint":{"type":"color","value":"1 0.5 0"}})");
+    };
+    host.generalSettings = [] () { return std::string (R"({"language":"en-us"})"); };
+    ScriptEngine engine (std::move (host));
+    engine.keepMessages (true);
+    engine.addTarget (std::make_unique<ScriptTarget> ("scene"));
+
+    DynamicValue alpha (1.0f);
+    alpha.setScriptSource (R"JS(
+shared.calls = [];
+export function init(value) { shared.calls.push('init'); return value; }
+export function applyUserProperties(changed) {
+	shared.calls.push('properties ' + Object.keys(changed).sort().join('+') + ' '
+		+ (changed.tint instanceof Vec3) + ' ' + changed.speed);
+}
+export function applyGeneralSettings(changed) { shared.calls.push('settings ' + changed.language); }
+export function cursorClick(event) { shared.calls.push('click ' + event.worldPosition.x); }
+)JS");
+    DynamicValue other (1.0f);
+    other.setScriptSource ("export function cursorClick(event) { shared.calls.push('other click'); }");
+    DynamicValue sceneValue (1.0f);
+    sceneValue.setScriptSource ("export function cursorClick(event) { shared.calls.push('scene click'); }");
+
+    auto first = std::make_unique<ScriptTarget> ("layer");
+    first->label = "first";
+    first->value ("alpha", alpha);
+    const int handle = engine.addTarget (std::move (first));
+    auto second = std::make_unique<ScriptTarget> ("layer");
+    second->label = "second";
+    second->value ("alpha", other);
+    engine.addTarget (std::move (second));
+    engine.getTarget (ScriptEngine::SceneHandle)->value ("setting", sceneValue);
+    engine.start ();
+
+    const auto calls = [&] () { return toText (engine.evaluate ("shared.calls.splice(0).join(' | ')")); };
+    CHECK (calls () == "init | properties speed+tint true 2 | settings en-us");
+
+    engine.dispatchUserProperties (R"({"speed":{"type":"slider","value":7}})");
+    CHECK (calls () == "properties speed false 7");
+
+    // a layer's event reaches its own scripts and, when asked, the scene's; not another layer's
+    const std::vector<ScriptValue> event = { makeRecord ({ { "worldPosition", glm::vec3 (3.0f, 0.0f, 0.0f) } }) };
+    engine.dispatch (ScriptEngine::Event::CursorClick, event, handle, true);
+    CHECK (calls () == "scene click | click 3");
+    engine.dispatch (ScriptEngine::Event::CursorClick, event, handle);
+    CHECK (calls () == "click 3");
+    CHECK (engine.takeMessages ().empty ());
+}

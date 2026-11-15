@@ -178,7 +178,8 @@ ScriptEngine::~ScriptEngine () {
 	JS_FreeValue (context, wrapper);
     }
     this->m_wrappers.clear ();
-    for (const JSValue value : { this->m_build, this->m_tick, this->m_applyProperties, this->m_stringify }) {
+    for (const JSValue value :
+	 { this->m_build, this->m_tick, this->m_applyProperties, this->m_convertUserProperties, this->m_stringify }) {
 	JS_FreeValue (context, value);
     }
     for (const JSValue value : this->m_vectors) {
@@ -746,6 +747,7 @@ bool ScriptEngine::boot () {
     this->m_build = JS_GetPropertyStr (context, host, "build");
     this->m_tick = JS_GetPropertyStr (context, host, "tick");
     this->m_applyProperties = JS_GetPropertyStr (context, host, "applyProperties");
+    this->m_convertUserProperties = JS_GetPropertyStr (context, host, "convertUserProperties");
     JS_FreeValue (context, host);
 
     if (const auto& determinism = WallpaperEngine::Application::Determinism::get (); determinism.enabled) {
@@ -794,6 +796,7 @@ int ScriptEngine::addTarget (std::unique_ptr<ScriptTarget> target) {
 	    if (const auto it = this->m_scripts.find (id); it != this->m_scripts.end ()) {
 		this->initialise (it->second);
 	    }
+	    this->announce (id);
 	}
     }
     return handle;
@@ -866,6 +869,9 @@ void ScriptEngine::start () {
 	if (const auto it = this->m_scripts.find (id); it != this->m_scripts.end ()) {
 	    this->initialise (it->second);
 	}
+    }
+    for (const int id : ids) {
+	this->announce (id);
     }
     this->runJobs ();
     this->sweep ();
@@ -1194,7 +1200,9 @@ void ScriptEngine::tick () {
     this->m_current = 0;
 }
 
-void ScriptEngine::dispatch (const Event event, const std::vector<ScriptValue>& arguments, const int only) {
+void ScriptEngine::dispatch (
+    const Event event, const std::vector<ScriptValue>& arguments, const int only, const bool unowned
+) {
     if (!this->m_started || this->m_broken || !this->m_booted) {
 	return;
     }
@@ -1202,7 +1210,7 @@ void ScriptEngine::dispatch (const Event event, const std::vector<ScriptValue>& 
     std::vector<int> ids;
     for (const auto& [id, script] : this->m_scripts) {
 	if (!script.dead && !JS_IsUndefined (script.handlers[static_cast<size_t> (event)])
-	    && (only == 0 || script.layer == only || script.object == only)) {
+	    && (only == 0 || script.layer == only || script.object == only || (unowned && script.layer == 0))) {
 	    ids.push_back (id);
 	}
     }
@@ -1261,4 +1269,67 @@ DynamicValue* ScriptEngine::currentValue () const {
 int ScriptEngine::currentObject () const {
     const auto it = this->m_scripts.find (this->m_current);
     return it == this->m_scripts.end () ? 0 : it->second.object;
+}
+
+JSValue ScriptEngine::userPropertiesObject (const std::string& json) {
+    JSContext* context = this->m_context;
+    if (!JS_IsFunction (context, this->m_convertUserProperties)) {
+	return JS_UNDEFINED;
+    }
+    JSValue text = stringValue (context, json);
+    const JSValue object = JS_Call (context, this->m_convertUserProperties, JS_UNDEFINED, 1, &text);
+    JS_FreeValue (context, text);
+    if (JS_IsException (object)) {
+	this->fail (nullptr, "user properties");
+	return JS_UNDEFINED;
+    }
+    return object;
+}
+
+void ScriptEngine::announce (const int id) {
+    JSContext* context = this->m_context;
+    const auto has = [&] (const Event event) {
+	const auto it = this->m_scripts.find (id);
+	return it != this->m_scripts.end () && !it->second.dead
+	    && !JS_IsUndefined (it->second.handlers[static_cast<size_t> (event)]);
+    };
+    // every user property and setting counts as changed when a script starts
+    if (has (Event::ApplyUserProperties) && this->m_host.allUserProperties) {
+	JSValue properties = this->userPropertiesObject (this->m_host.allUserProperties ());
+	if (!JS_IsUndefined (properties)) {
+	    JS_FreeValue (context, this->call (this->m_scripts.at (id), Event::ApplyUserProperties, 1, &properties));
+	}
+	JS_FreeValue (context, properties);
+    }
+    if (has (Event::ApplyGeneralSettings) && this->m_host.generalSettings) {
+	const nlohmann::json settings = nlohmann::json::parse (this->m_host.generalSettings (), nullptr, false);
+	if (settings.is_object ()) {
+	    JSValue argument = this->toJs (settings);
+	    JS_FreeValue (context, this->call (this->m_scripts.at (id), Event::ApplyGeneralSettings, 1, &argument));
+	    JS_FreeValue (context, argument);
+	}
+    }
+}
+
+void ScriptEngine::dispatchUserProperties (const std::string& json) {
+    if (!this->m_started || this->m_broken || !this->m_booted || !this->handles (Event::ApplyUserProperties)) {
+	return;
+    }
+    JSContext* context = this->m_context;
+    JSValue properties = this->userPropertiesObject (json);
+    if (JS_IsUndefined (properties)) {
+	return;
+    }
+    std::vector<int> ids;
+    for (const int id : this->m_scripts | std::views::keys) {
+	ids.push_back (id);
+    }
+    for (const int id : ids) {
+	if (const auto it = this->m_scripts.find (id); it != this->m_scripts.end ()) {
+	    JS_FreeValue (context, this->call (it->second, Event::ApplyUserProperties, 1, &properties));
+	}
+    }
+    JS_FreeValue (context, properties);
+    this->runJobs ();
+    this->sweep ();
 }

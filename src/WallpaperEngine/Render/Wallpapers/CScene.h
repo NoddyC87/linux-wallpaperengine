@@ -28,6 +28,8 @@ public:
     [[nodiscard]] Scripting::SceneBindings& getScriptBindings () const { return *this->m_scripts; }
     /** The pointer as a 0-1 fraction of the scene, y up */
     [[nodiscard]] glm::vec2 getPointerScene () const { return this->m_pointerScene; }
+    /** Whether the left button is held */
+    [[nodiscard]] bool isPointerDown () const { return this->m_pointerDown; }
     /** Pixels of the screen (or window) the scene is shown on; the whole output before the first frame */
     [[nodiscard]] glm::vec2 getScreenSize () const;
     /** The name of that screen; empty before the first frame */
@@ -117,6 +119,7 @@ private:
 
     std::unique_ptr<Scripting::SceneBindings> m_scripts;
     glm::vec2 m_screenSize = { 0.0f, 0.0f };
+    bool m_pointerDown = false;
     std::string m_screenName;
     std::unique_ptr<Camera> m_camera;
     ObjectUniquePtr m_bloomObjectData;

@@ -15,6 +15,7 @@
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
+#include "WallpaperEngine/Render/Objects/CSound.h"
 #include "WallpaperEngine/Render/Objects/CText.h"
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
 #include "WallpaperEngine/Render/Shaders/Shader.h"
@@ -487,6 +488,34 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	});
 	target.property ("instance", [this, handle, id] () -> ScriptValue {
 	    return ScriptObjectRef { this->particleInstanceTarget (handle, id) };
+	});
+    } else if (object.is<Sound> ()) {
+	bindValue (target, "scale", object.groupScale);
+	bindValue (target, "angles", object.groupAngles, As::Degrees);
+	bindValue (target, "visible", object.groupVisible, As::Flag);
+	// a first version: a sound starts from its beginning and stops; pausing stops it too
+	const auto sound = [&scene, id] () -> Render::Objects::CSound* {
+	    auto* drawn = const_cast<Render::CObject*> (scene.getObject (id));
+	    return drawn != nullptr && drawn->is<Render::Objects::CSound> () ? drawn->as<Render::Objects::CSound> ()
+									     : nullptr;
+	};
+	target.method ("play", [sound] (const Arguments&) -> ScriptValue {
+	    if (auto* layer = sound ()) {
+		layer->play ();
+	    }
+	    return nothing ();
+	});
+	for (const char* name : { "stop", "pause" }) {
+	    target.method (name, [sound] (const Arguments&) -> ScriptValue {
+		if (auto* layer = sound ()) {
+		    layer->stop ();
+		}
+		return nothing ();
+	    });
+	}
+	target.method ("isPlaying", [sound] (const Arguments&) -> ScriptValue {
+	    const auto* layer = sound ();
+	    return layer != nullptr && layer->isPlaying ();
 	});
     } else {
 	bindValue (target, "scale", object.groupScale);

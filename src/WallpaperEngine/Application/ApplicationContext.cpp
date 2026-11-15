@@ -712,6 +712,28 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    Determinism::get ().pointerY = std::stod (value.substr (comma + 1));
 	});
 
+    debuggingGroup.add_argument ("--pointer-path")
+	.help (
+	    "A pointer that moves and clicks during a test render: \"time:x,y[,down] ...\" with the time in scene "
+	    "seconds and x,y as for --pointer; the position glides between entries"
+	)
+	.action ([] (const std::string& value) -> void {
+	    std::istringstream entries (value);
+	    std::string entry;
+	    while (entries >> entry) {
+		Determinism::PointerKey key;
+		char colon = 0, comma = 0;
+		std::istringstream fields (entry);
+		if (!(fields >> key.time >> colon >> key.x >> comma >> key.y) || colon != ':' || comma != ',') {
+		    sLog.exception ("--pointer-path expects entries like 0.5:0.25,0.75,down");
+		}
+		std::string rest;
+		fields >> rest;
+		key.down = rest == ",down";
+		Determinism::get ().pointerPath.push_back (key);
+	    }
+	});
+
     debuggingGroup.add_argument ("--seed")
 	.help ("Random seed with --deterministic (default 1)")
 	.action ([] (const std::string& value) -> void {

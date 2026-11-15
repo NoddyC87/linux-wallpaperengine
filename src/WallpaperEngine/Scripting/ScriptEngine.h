@@ -34,6 +34,10 @@ struct ScriptHost {
     std::function<void (int resolution, float* left, float* right, float* average)> audio;
     /** The wallpaper's user properties as JSON, when they changed since the last call */
     std::function<std::optional<std::string> ()> userProperties;
+    /** All user properties as JSON, for the call every script gets when it starts */
+    std::function<std::string ()> allUserProperties;
+    /** The application settings scripts are told about, as a JSON object (`language`) */
+    std::function<std::string ()> generalSettings;
     /** A file a script wants to create layers from; returns the name scripts refer to it by */
     std::function<std::string (const std::string& file, bool precache)> asset;
     std::function<bool (const std::string& property)> shortcut;
@@ -107,8 +111,11 @@ public:
     /**
      * Calls an event function of every script that has it.
      * @param only when not 0, only scripts of this layer
+     * @param unowned with `only`: also scripts that belong to no layer (the scene's own)
      */
-    void dispatch (Event event, const std::vector<ScriptValue>& arguments = {}, int only = 0);
+    void dispatch (Event event, const std::vector<ScriptValue>& arguments = {}, int only = 0, bool unowned = false);
+    /** `applyUserProperties` for every script, with these properties (JSON as `allUserProperties` gives) */
+    void dispatchUserProperties (const std::string& json);
     /** Whether any script (of this layer, when given) exports the function */
     [[nodiscard]] bool handles (Event event, int layer = 0) const;
 
@@ -155,6 +162,9 @@ private:
     void startScripts (int handle);
     void createScript (int handle, const std::string& name, const ScriptTarget::Property& property);
     void initialise (Script& script);
+    /** The calls a script gets once when it starts, after `init` */
+    void announce (int id);
+    [[nodiscard]] JSValue userPropertiesObject (const std::string& json);
     void destroyScript (Script& script);
     void release (Script& script);
     /** Drops ended scripts when no call is running */
@@ -186,6 +196,7 @@ private:
     JSValue m_build = JS_UNDEFINED;
     JSValue m_tick = JS_UNDEFINED;
     JSValue m_applyProperties = JS_UNDEFINED;
+    JSValue m_convertUserProperties = JS_UNDEFINED;
     JSValue m_stringify = JS_UNDEFINED;
     /** The prototypes of Vec2, Vec3 and Vec4 */
     std::array<JSValue, 3> m_vectors = { JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED };

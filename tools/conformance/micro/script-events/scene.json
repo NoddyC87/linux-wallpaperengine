@@ -1,0 +1,184 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"camerashakespeed": {
+			"script": "'use strict';\nfunction note(what) { (shared.log = shared.log || []).push(what); }\n\n// a script of the scene itself hears about every layer that takes the pointer\nlet clicks = 0, downs = 0;\nnote('load scene');\nexport function init(value) { note('init scene'); return value; }\nexport function applyUserProperties(changed) {\n\tnote('properties scene');\n\tshared.properties = Object.keys(changed).sort().map((key) => key + '=' + changed[key]).join(', ');\n}\nexport function applyGeneralSettings(changed) { shared.settings = typeof changed.language; }\nexport function cursorClick(event) { clicks++; }\nexport function cursorDown(event) { downs++; }\nlet first = true;\nexport function update(value) {\n\tif (first) { first = false; note('update scene'); }\n\tshared.scene = 'clicks ' + clicks + ' downs ' + downs;\n\treturn value;\n}\n",
+			"value": 3
+		},
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "button",
+			"image": "models/util/solidlayer.json",
+			"origin": "300 800 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "200 120",
+			"color": {
+				"script": "'use strict';\nfunction note(what) { (shared.log = shared.log || []).push(what); }\n\nlet clicks = 0, moves = 0, state = 'out';\nnote('load button');\nexport function init(value) { note('init button'); return value; }\nexport function applyUserProperties(changed) { note('properties button ' + Object.keys(changed).sort().join('+')); }\nexport function applyGeneralSettings(changed) { note('settings button ' + Object.keys(changed).join('+')); }\nexport function cursorEnter(event) { state = 'over'; }\nexport function cursorLeave(event) { state = 'out'; }\nexport function cursorDown(event) { thisLayer.scale = new Vec3(1.2, 1.2, 1); }\nexport function cursorUp(event) { thisLayer.scale = new Vec3(1, 1, 1); }\nexport function cursorMove(event) { moves++; shared.local = event.localPosition.round() + ' / ' + event.worldPosition.round(); }\nexport function cursorClick(event) { clicks++; }\nlet first = true;\nexport function update(value) {\n\tif (first) { first = false; note('update button'); }\n\tshared.button = state + ', clicks ' + clicks + ', moved ' + (moves > 0) + ', last ' + shared.local;\n\treturn state === 'over' ? new Vec3(0.2, 0.8, 0.3) : new Vec3(0.4, 0.4, 0.45);\n}\n",
+				"value": "0.4 0.4 0.45"
+			},
+			"alpha": 1.0,
+			"visible": true,
+			"solid": true
+		},
+		{
+			"id": 2,
+			"name": "handle",
+			"image": "models/util/solidlayer.json",
+			"origin": "700 800 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "80 80",
+			"color": {
+				"script": "'use strict';\nfunction note(what) { (shared.log = shared.log || []).push(what); }\n\n// dragged: it follows the pointer while the button is held, also when the pointer gets ahead of it\nlet held = false, grab;\nnote('load handle');\nexport function init(value) { note('init handle'); return value; }\nexport function cursorDown(event) { held = true; grab = thisLayer.origin.subtract(event.worldPosition); }\nexport function cursorUp(event) { held = false; }\nexport function cursorMove(event) {\n\tif (held) {\n\t\tthisLayer.origin = event.worldPosition.add(grab);\n\t}\n}\nlet first = true;\nexport function update(value) {\n\tif (first) { first = false; note('update handle'); }\n\treturn held ? new Vec3(1, 0.8, 0.2) : new Vec3(0.8, 0.5, 0.2);\n}\n",
+				"value": "0.8 0.5 0.2"
+			},
+			"alpha": 1.0,
+			"visible": true,
+			"solid": true
+		},
+		{
+			"id": 3,
+			"name": "below",
+			"image": "models/util/solidlayer.json",
+			"origin": "1400 800 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 200",
+			"color": "0.3 0.4 0.7",
+			"alpha": {
+				"script": "'use strict';\nlet clicks = 0, entered = 0;\nexport function cursorClick(event) { clicks++; }\nexport function cursorEnter(event) { entered++; }\nexport function update(value) {\n\tshared['below'] = 'clicks ' + clicks + ' entered ' + entered;\n\treturn value;\n}\n",
+				"value": 1.0
+			},
+			"visible": true,
+			"solid": true
+		},
+		{
+			"id": 4,
+			"name": "cover",
+			"image": "models/util/solidlayer.json",
+			"origin": "1500 800 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "200 200",
+			"color": "0.7 0.3 0.3",
+			"alpha": {
+				"script": "'use strict';\nlet clicks = 0, entered = 0;\nexport function cursorClick(event) { clicks++; }\nexport function cursorEnter(event) { entered++; }\nexport function update(value) {\n\tshared['cover'] = 'clicks ' + clicks + ' entered ' + entered;\n\treturn value;\n}\n",
+				"value": 0.8
+			},
+			"visible": true,
+			"solid": true,
+			"disablepropagation": true
+		},
+		{
+			"id": 5,
+			"name": "plain",
+			"image": "models/util/solidlayer.json",
+			"origin": "1000 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "120 120",
+			"color": "0.5 0.5 0.2",
+			"alpha": {
+				"script": "'use strict';\nlet clicks = 0, entered = 0;\nexport function cursorClick(event) { clicks++; }\nexport function cursorEnter(event) { entered++; }\nexport function update(value) {\n\tshared['plain'] = 'clicks ' + clicks + ' entered ' + entered;\n\treturn value;\n}\n",
+				"value": 1.0
+			},
+			"visible": true,
+			"solid": false
+		},
+		{
+			"id": 6,
+			"name": "runner",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false,
+						"name": "track",
+						"events": [
+							{
+								"frame": 15,
+								"name": "quarter"
+							},
+							{
+								"frame": 45,
+								"name": "three quarters"
+							}
+						]
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 300
+						},
+						{
+							"frame": 60,
+							"value": 1600
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 520
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "300 520 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "40 40",
+			"color": "0.3 0.9 0.9",
+			"alpha": {
+				"script": "'use strict';\nlet heard = [];\nexport function animationEvent(event) { heard.push(event.name + '@' + event.frame); }\nexport function update(value) {\n\tshared.animation = heard.join(' ');\n\treturn value;\n}\n",
+				"value": 1.0
+			},
+			"visible": true,
+			"solid": false
+		},
+		{
+			"id": 7,
+			"name": "report",
+			"text": {
+				"script": "'use strict';\nexport function update(value) {\n\treturn 'button: ' + shared.button + '\\nbelow: ' + shared.below + '   cover: ' + shared.cover\n\t\t+ '   not solid: ' + shared.plain + '\\nscene script: ' + shared.scene\n\t\t+ '\\nuser properties at start: ' + shared.properties + '   settings: language is a ' + shared.settings\n\t\t+ '\\nanimation events: ' + shared.animation\n\t\t+ '\\norder: ' + (shared.log || []).map((what, index) => (index > 0 && index % 6 === 0 ? '\\n   ' : '') + what).join(' > ');\n}\n",
+				"value": "report"
+			},
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 6,
+			"origin": "40 250 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center",
+			"solid": false
+		}
+	]
+}
