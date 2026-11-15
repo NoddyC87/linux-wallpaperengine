@@ -364,3 +364,61 @@ TEST_CASE ("Scene scripts: dates and numbers are written the way a locale does")
     CHECK (text ("new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(3.14159)") == "3.1");
     CHECK (engine.takeMessages ().empty ());
 }
+
+TEST_CASE ("Scene scripts: objects with members not known ahead, matrices, objects made while running") {
+    const auto assets = assetsFolder ();
+    if (!assets.has_value ()) {
+	SKIP ("Wallpaper Engine's assets are not installed");
+    }
+    Fixture fixture (*assets);
+    auto& engine = *fixture.engine;
+
+    // a material: whatever values its shader takes
+    std::map<std::string, ScriptValue> values = { { "glow", 0.5 } };
+    auto material = std::make_unique<ScriptTarget> ("material");
+    material->property ("fixed", [] () -> ScriptValue { return std::string ("listed"); });
+    material->dynamicGet = [&values] (const std::string& name) -> ScriptValue {
+	const auto it = values.find (name);
+	return it != values.end () ? it->second : ScriptValue (std::monostate ());
+    };
+    material->dynamicSet = [&values] (const std::string& name, const ScriptValue& value) { values[name] = value; };
+    material->method ("matrix", [] (const std::vector<ScriptValue>& arguments) -> ScriptValue {
+	// what comes in goes back moved by 1, 2, 3
+	glm::mat4 given = std::get<glm::mat4> (arguments.at (0));
+	given[3] += glm::vec4 (1.0f, 2.0f, 3.0f, 0.0f);
+	return given;
+    });
+    const int handle = engine.addTarget (std::move (material));
+    const std::string object = "thisScene.getLayer(" + std::to_string (handle) + ")";
+
+    DynamicValue alpha (1.0f);
+    engine.start ();
+    CHECK (
+	toText (engine.evaluate (object + ".fixed + ' ' + " + object + ".glow + ' ' + " + object + ".other"))
+	== "listed 0.5 undefined"
+    );
+    CHECK (toText (engine.evaluate ("('glow' in " + object + ") + ' ' + ('other' in " + object + ")")) == "true false");
+    engine.evaluate (object + ".tint = new Vec3(1, 2, 3); " + object + ".glow = 2;");
+    CHECK (std::get<glm::vec3> (values.at ("tint")).z == Approx (3.0f));
+    CHECK (std::get<double> (values.at ("glow")) == Approx (2.0));
+    // Mat4 goes in and comes back as Mat4
+    CHECK (
+	toText (engine.evaluate (
+	    "var moved = " + object
+	    + ".matrix(new Mat4().translate(new Vec3(10, 20, 30)));"
+	      "(moved instanceof Mat4) + ' ' + moved.translation()"
+	))
+	== "true 11 22 33"
+    );
+
+    // an object added while scripts run starts its scripts at once
+    alpha.setScriptSource ("export function init(value) { shared.late = 'started'; return 0.25; }");
+    auto late = std::make_unique<ScriptTarget> ("layer");
+    late->label = "late";
+    late->value ("alpha", alpha);
+    CHECK (engine.peekHandle () == handle + 1);
+    engine.addTarget (std::move (late));
+    CHECK (toText (engine.evaluate ("shared.late")) == "started");
+    CHECK (alpha.getFloat () == Approx (0.25f));
+    CHECK (engine.takeMessages ().empty ());
+}

@@ -254,10 +254,15 @@ int SceneBindings::handleOf (const int objectId) const {
     return it == this->m_handles.end () ? 0 : it->second;
 }
 
+ScriptValue SceneBindings::reference (const Object* object) const {
+    const int handle = object != nullptr ? this->handleOf (object->id) : 0;
+    return handle != 0 ? ScriptValue (ScriptObjectRef { handle }) : ScriptValue (std::monostate ());
+}
+
 const Object* SceneBindings::resolveLayer (const ScriptValue& value) const {
     const auto& objects = this->m_scene.getScene ().objects;
-    if (const auto* reference = std::get_if<ScriptObjectRef> (&value)) {
-	const auto it = this->m_objects.find (reference->handle);
+    if (const auto* given = std::get_if<ScriptObjectRef> (&value)) {
+	const auto it = this->m_objects.find (given->handle);
 	if (it == this->m_objects.end ()) {
 	    return nullptr;
 	}
@@ -286,15 +291,81 @@ void SceneBindings::bind () {
 	return;
     }
     this->m_bound = true;
+    this->m_cameraStart = this->m_scene.getScene ().camera.configuration.eye;
 
     this->bindScene ();
-    for (const auto& object : this->m_scene.getScene ().objects) {
-	if (this->m_scene.getObject (object->id) == nullptr) {
-	    continue;
+    // by index: scripts add layers while the others are still being described
+    const auto& objects = this->m_scene.getScene ().objects;
+    const size_t count = objects.size ();
+    for (size_t i = 0; i < count && i < objects.size (); i++) {
+	if (this->m_scene.getObject (objects[i]->id) != nullptr) {
+	    this->bindLayer (*objects[i]);
 	}
-	this->bindLayer (*object);
     }
     this->m_engine->start ();
+    this->destroyPending ();
+}
+
+ScriptValue SceneBindings::createLayer (const std::vector<ScriptValue>& arguments) {
+    if (arguments.empty ()) {
+	return std::monostate ();
+    }
+    // a file of the wallpaper (a model is an image layer, a particle file a particle system), or
+    // a layer written out the way scene files do
+    const auto fromFile = [] (const std::string& file) {
+	nlohmann::json description = nlohmann::json::object ();
+	description[file.starts_with ("particles/") ? "particle" : "image"] = file;
+	return description;
+    };
+    nlohmann::json description;
+    if (const auto* file = std::get_if<std::string> (&arguments[0])) {
+	description = fromFile (*file);
+    } else if (const auto* given = std::get_if<nlohmann::json> (&arguments[0])) {
+	if (given->is_string ()) {
+	    description = fromFile (given->get<std::string> ());
+	} else if (given->is_object ()) {
+	    description = *given;
+	}
+    }
+    if (!description.is_object ()) {
+	return std::monostate ();
+    }
+    if (!description.contains ("name")) {
+	description["name"] = "";
+    }
+
+    const Object* created = this->m_scene.addLayer (description.dump ());
+    if (created == nullptr) {
+	return std::monostate ();
+    }
+    return ScriptObjectRef { this->bindLayer (*created) };
+}
+
+ScriptValue SceneBindings::destroyLayer (const std::vector<ScriptValue>& arguments) {
+    const Object* layer = arguments.empty () ? nullptr : this->resolveLayer (arguments[0]);
+    if (layer == nullptr) {
+	return false;
+    }
+    if (std::ranges::find (this->m_pendingDestroy, layer->id) == this->m_pendingDestroy.end ()) {
+	this->m_pendingDestroy.push_back (layer->id);
+    }
+    return true;
+}
+
+void SceneBindings::destroyPending () {
+    // removing a layer runs its scripts' `destroy`, which may remove more
+    while (!this->m_pendingDestroy.empty ()) {
+	const int id = this->m_pendingDestroy.back ();
+	this->m_pendingDestroy.pop_back ();
+	if (const int handle = this->handleOf (id); handle != 0) {
+	    this->m_engine->removeTarget (handle);
+	    this->m_handles.erase (id);
+	    this->m_objects.erase (handle);
+	    this->m_textureAnimations.erase (handle);
+	    this->m_particleInstances.erase (handle);
+	}
+	this->m_scene.removeLayer (id);
+    }
 }
 
 void SceneBindings::bindScene () {
@@ -322,47 +393,96 @@ void SceneBindings::bindScene () {
     bindValue (*target, "cameraparallaxdelay", scene.camera.parallax.delay);
     bindValue (*target, "cameraparallaxmouseinfluence", scene.camera.parallax.mouseInfluence);
 
-    const auto reference = [this] (const Object* object) -> ScriptValue {
-	const int handle = object != nullptr ? this->handleOf (object->id) : 0;
-	return handle != 0 ? ScriptValue (ScriptObjectRef { handle }) : ScriptValue (std::monostate ());
-    };
-
-    target->method ("getLayer", [this, reference] (const std::vector<ScriptValue>& arguments) -> ScriptValue {
-	return arguments.empty () ? ScriptValue (std::monostate ()) : reference (this->resolveLayer (arguments[0]));
+    using Arguments = std::vector<ScriptValue>;
+    target->method ("getLayer", [this] (const Arguments& arguments) -> ScriptValue {
+	return arguments.empty () ? ScriptValue (std::monostate ())
+				  : this->reference (this->resolveLayer (arguments[0]));
     });
-    target->method ("getLayerByID", [this, reference] (const std::vector<ScriptValue>& arguments) -> ScriptValue {
+    target->method ("getLayerByID", [this] (const Arguments& arguments) -> ScriptValue {
 	if (arguments.empty ()) {
 	    return std::monostate ();
 	}
 	const int id = static_cast<int> (toNumber (arguments[0], -1.0));
 	const auto* found = this->m_scene.getObject (id);
-	return reference (found != nullptr ? &found->getObject () : nullptr);
+	return this->reference (found != nullptr ? &found->getObject () : nullptr);
     });
-    target->method ("getLayerCount", [this] (const std::vector<ScriptValue>&) -> ScriptValue {
-	return static_cast<double> (this->m_handles.size ());
+    target->method ("getLayerCount", [this] (const Arguments&) -> ScriptValue {
+	return static_cast<double> (this->m_scene.getScene ().objects.size ());
     });
-    target->method ("enumerateLayers", [this, reference] (const std::vector<ScriptValue>&) -> ScriptValue {
+    target->method ("enumerateLayers", [this] (const Arguments&) -> ScriptValue {
 	std::vector<ScriptValue> layers;
 	for (const auto& object : this->m_scene.getScene ().objects) {
 	    if (this->m_handles.contains (object->id)) {
-		layers.push_back (reference (object.get ()));
+		layers.push_back (this->reference (object.get ()));
 	    }
 	}
 	return makeList (std::move (layers));
     });
-    target->method ("getLayerIndex", [this] (const std::vector<ScriptValue>& arguments) -> ScriptValue {
+    target->method ("getLayerIndex", [this] (const Arguments& arguments) -> ScriptValue {
 	const Object* wanted = arguments.empty () ? nullptr : this->resolveLayer (arguments[0]);
 	double index = 0.0;
 	for (const auto& object : this->m_scene.getScene ().objects) {
 	    if (object.get () == wanted) {
 		return index;
 	    }
-	    if (this->m_handles.contains (object->id)) {
-		index += 1.0;
-	    }
+	    index += 1.0;
 	}
 	return -1.0;
     });
+    target->method ("createLayer", [this] (const Arguments& arguments) { return this->createLayer (arguments); });
+    target->method ("destroyLayer", [this] (const Arguments& arguments) { return this->destroyLayer (arguments); });
+    target->method ("sortLayer", [this] (const Arguments& arguments) -> ScriptValue {
+	const Object* layer = arguments.empty () ? nullptr : this->resolveLayer (arguments[0]);
+	if (layer == nullptr || arguments.size () < 2) {
+	    return false;
+	}
+	const double index = std::max (0.0, toNumber (arguments[1]));
+	return this->m_scene.moveLayer (layer->id, static_cast<size_t> (index));
+    });
+    target->method ("getInitialLayerConfig", [this] (const Arguments& arguments) -> ScriptValue {
+	const Object* layer = arguments.empty () ? nullptr : this->resolveLayer (arguments[0]);
+	if (layer == nullptr || layer->source == nullptr) {
+	    return std::monostate ();
+	}
+	nlohmann::json description = nlohmann::json::parse (*layer->source, nullptr, false);
+	return description.is_discarded () ? ScriptValue (std::monostate ()) : ScriptValue (std::move (description));
+    });
+
+    target->method ("getCameraTransforms", [this] (const Arguments&) -> ScriptValue {
+	const auto& camera = this->m_scene.getScene ().camera;
+	return makeRecord (
+	    {
+		{ "eye", camera.configuration.eye },
+		{ "center", camera.configuration.center },
+		{ "up", camera.configuration.up },
+		{ "zoom", static_cast<double> (camera.zoom->value->getFloat ()) },
+	    }
+	);
+    });
+    target->method ("setCameraTransforms", [this] (const Arguments& arguments) -> ScriptValue {
+	const auto* given = arguments.empty () ? nullptr : std::get_if<nlohmann::json> (&arguments[0]);
+	if (given == nullptr || !given->is_object ()) {
+	    return std::monostate ();
+	}
+	// the scene data is ours to change
+	auto& camera = const_cast<SceneData::Camera&> (this->m_scene.getScene ().camera);
+	const auto vector = [given] (const char* name, glm::vec3& out) {
+	    // vectors arrive the way scene files write them
+	    if (const auto it = given->find (name); it != given->end () && it->is_string ()) {
+		out = glm::vec3 (toVector (ScriptValue (it->get<std::string> ())));
+	    }
+	};
+	vector ("eye", camera.configuration.eye);
+	vector ("center", camera.configuration.center);
+	vector ("up", camera.configuration.up);
+	if (const auto zoom = given->find ("zoom"); zoom != given->end () && zoom->is_number ()) {
+	    camera.zoom->value->update (zoom->get<float> (), DynamicValue::UpdateSource::Script);
+	}
+	// a flat scene is looked at straight on: moving the camera slides the scene
+	this->m_scene.getCamera ().setPan (glm::vec2 (camera.configuration.eye - this->m_cameraStart));
+	return std::monostate ();
+    });
+    this->addAnimationMethod (*target, 0);
 
     const int handle = this->m_engine->addTarget (std::move (target));
     if (handle != ScriptEngine::SceneHandle) {
@@ -370,125 +490,118 @@ void SceneBindings::bindScene () {
     }
 }
 
-int SceneBindings::bindLayer (const Object& object) {
-    auto target = std::make_unique<ScriptTarget> ("layer");
-    target->label = object.name;
-    const int id = object.id;
+void SceneBindings::addAnimationMethod (ScriptTarget& target, const int handle) {
+    target.method ("getAnimation", [this, handle] (const std::vector<ScriptValue>& arguments) {
+	return this->findAnimation (handle, arguments);
+    });
+}
 
-    // the scene data is ours to change: scripts rename layers
-    auto* mutableObject = const_cast<Object*> (&object);
+ScriptValue SceneBindings::findAnimation (const int handle, const std::vector<ScriptValue>& arguments) {
+    const bool named = !arguments.empty () && std::holds_alternative<std::string> (arguments[0]);
+    if (!named) {
+	// the animation of the value the running script is attached to
+	DynamicValue* value = this->m_engine->currentValue ();
+	if (value == nullptr || !value->hasAnimation ()) {
+	    return std::monostate ();
+	}
+	const ScriptTarget* owner = this->m_engine->getTarget (this->m_engine->currentObject ());
+	return ScriptObjectRef { this->animationTarget (*value, owner != nullptr ? owner->layer : 0) };
+    }
+
+    const std::string& name = std::get<std::string> (arguments[0]);
+    const auto search = [&] (const ScriptTarget& target) -> DynamicValue* {
+	for (const auto& property : target.properties | std::views::values) {
+	    if (property.value != nullptr && property.value->hasAnimation ()
+		&& property.value->getAnimation ()->name == name) {
+		return property.value;
+	    }
+	}
+	return nullptr;
+    };
+    // the object's own values first, then what belongs to it, then (for the scene) everything
+    const auto& targets = this->m_engine->targets ();
+    if (const auto own = targets.find (handle); own != targets.end ()) {
+	if (DynamicValue* value = search (*own->second)) {
+	    return ScriptObjectRef { this->animationTarget (*value, own->second->layer) };
+	}
+    }
+    for (const auto& [other, target] : targets) {
+	if (handle != 0 && target->layer != handle) {
+	    continue;
+	}
+	if (DynamicValue* value = search (*target)) {
+	    return ScriptObjectRef { this->animationTarget (*value, target->layer) };
+	}
+    }
+    return std::monostate ();
+}
+
+int SceneBindings::animationTarget (DynamicValue& value, const int layer) {
+    if (const auto it = this->m_animations.find (&value);
+	it != this->m_animations.end () && this->m_engine->getTarget (it->second) != nullptr) {
+	return it->second;
+    }
+    using Arguments = std::vector<ScriptValue>;
+    DynamicValue* animated = &value;
+    const auto animation = value.getAnimation ();
+
+    auto target = std::make_unique<ScriptTarget> ("animation");
+    target->label = animation->name;
+    target->layer = layer;
+    target->property ("fps", [animation] () -> ScriptValue { return static_cast<double> (animation->fps); });
+    target->property ("frameCount", [animation] () -> ScriptValue { return static_cast<double> (animation->length); });
+    target->property ("duration", [animation] () -> ScriptValue {
+	return static_cast<double> (animation->duration ());
+    });
+    target->property ("name", [animation] () -> ScriptValue { return animation->name; });
     target->property (
-	"name", [mutableObject] () -> ScriptValue { return mutableObject->name; },
-	[mutableObject] (const ScriptValue& value) {
-	    if (isDefined (value)) {
-		mutableObject->name = toText (value);
+	"rate", [animated] () -> ScriptValue { return static_cast<double> (animated->getPlayback ().rate); },
+	[animated] (const ScriptValue& rate) {
+	    if (isDefined (rate)) {
+		animated->getPlayback ().rate = static_cast<float> (toNumber (rate, 1.0));
 	    }
 	}
     );
-    bindValue (*target, "origin", object.origin);
-
-    if (object.is<Image> ()) {
-	const auto* image = object.as<Image> ();
-	bindValue (*target, "scale", image->scale);
-	bindValue (*target, "angles", image->angles, As::Degrees);
-	bindValue (*target, "visible", image->visible, As::Flag);
-	bindValue (*target, "parallaxDepth", image->parallaxDepth);
-	bindValue (*target, "alpha", image->alpha);
-	bindValue (*target, "color", image->color, As::Colour);
-	bindValue (*target, "brightness", image->brightness);
-	target->property ("size", [image] () -> ScriptValue { return image->size; });
-	target->property ("alignment", [image] () -> ScriptValue { return image->alignment; });
-    } else if (object.is<Text> ()) {
-	const auto* text = object.as<Text> ();
-	bindValue (*target, "scale", text->scale);
-	bindValue (*target, "angles", text->angles, As::Degrees);
-	bindValue (*target, "visible", text->visible, As::Flag);
-	bindValue (*target, "parallaxDepth", text->parallaxDepth);
-	bindValue (*target, "alpha", text->alpha);
-	bindValue (*target, "color", text->color, As::Colour);
-	bindValue (*target, "text", text->text, As::Text);
-	bindValue (*target, "pointsize", text->pointSize);
-	bindValue (*target, "opaquebackground", text->style.background, As::Flag);
-	bindValue (*target, "backgroundcolor", text->style.backgroundColor, As::Colour);
-    } else if (object.is<Particle> ()) {
-	const auto* particle = object.as<Particle> ();
-	bindValue (*target, "scale", particle->scale);
-	bindValue (*target, "angles", particle->angles, As::Degrees);
-	bindValue (*target, "visible", particle->visible, As::Flag);
-	bindValue (*target, "parallaxDepth", particle->parallaxDepth);
-    } else {
-	bindValue (*target, "scale", object.groupScale);
-	bindValue (*target, "angles", object.groupAngles, As::Degrees);
-	bindValue (*target, "visible", object.groupVisible, As::Flag);
-    }
-
-    target->method ("getParent", [this, id] (const std::vector<ScriptValue>&) -> ScriptValue {
-	const auto* self = this->m_scene.getObject (id);
-	if (self == nullptr || !self->getObject ().parent.has_value ()) {
-	    return std::monostate ();
+    target->method ("play", [animated] (const Arguments&) -> ScriptValue {
+	auto& playback = animated->getPlayback ();
+	if (playback.finished) {
+	    playback.position = 0.0f;
+	    playback.finished = false;
 	}
-	const int parent = this->handleOf (self->getObject ().parent.value ());
-	return parent != 0 ? ScriptValue (ScriptObjectRef { parent }) : ScriptValue (std::monostate ());
+	playback.paused = false;
+	return std::monostate ();
     });
-    target->method ("getChildren", [this, id] (const std::vector<ScriptValue>&) -> ScriptValue {
-	std::vector<ScriptValue> children;
-	for (const auto& other : this->m_scene.getScene ().objects) {
-	    if (other->parent.has_value () && other->parent.value () == id) {
-		if (const int handle = this->handleOf (other->id); handle != 0) {
-		    children.emplace_back (ScriptObjectRef { handle });
-		}
-	    }
+    target->method ("pause", [animated] (const Arguments&) -> ScriptValue {
+	animated->getPlayback ().paused = true;
+	return std::monostate ();
+    });
+    target->method ("stop", [animated] (const Arguments&) -> ScriptValue {
+	auto& playback = animated->getPlayback ();
+	playback.paused = true;
+	playback.position = 0.0f;
+	playback.reversing = false;
+	playback.finished = false;
+	return std::monostate ();
+    });
+    target->method ("isPlaying", [animated] (const Arguments&) -> ScriptValue {
+	const auto& playback = animated->getPlayback ();
+	return !playback.paused && !playback.finished;
+    });
+    target->method ("getFrame", [animated, animation] (const Arguments&) -> ScriptValue {
+	return static_cast<double> (animated->getPlayback ().position * animation->fps);
+    });
+    target->method ("setFrame", [animated, animation] (const Arguments& arguments) -> ScriptValue {
+	if (!arguments.empty () && animation->fps > 0.0f) {
+	    const float seconds = static_cast<float> (toNumber (arguments[0])) / animation->fps;
+	    animated->getPlayback ().position = glm::clamp (seconds, 0.0f, animation->duration ());
+	    animated->getPlayback ().finished = false;
 	}
-	return makeList (std::move (children));
+	return std::monostate ();
     });
 
     const int handle = this->m_engine->addTarget (std::move (target));
-    this->m_handles[id] = handle;
-    this->m_objects[handle] = id;
-
-    if (object.is<Image> ()) {
-	this->bindEffects (handle, *object.as<Image> ());
-    } else if (object.is<Text> () && object.as<Text> ()->effectLayer != nullptr) {
-	// a text layer's effects run on the layer that draws it
-	this->bindEffects (handle, *object.as<Text> ()->effectLayer);
-    }
+    this->m_animations[&value] = handle;
     return handle;
-}
-
-void SceneBindings::bindEffects (const int layer, const Image& image) {
-    const std::string layerName = this->m_engine->getTarget (layer)->label;
-
-    for (const auto& effect : image.effects) {
-	if (effect == nullptr) {
-	    continue;
-	}
-	auto target = std::make_unique<ScriptTarget> ("effect");
-	target->label = layerName + "/" + effect->name;
-	target->layer = layer;
-	auto* mutableEffect = effect.get ();
-	target->property ("name", [mutableEffect] () -> ScriptValue { return mutableEffect->name; });
-	bindValue (*target, "visible", effect->visible, As::Flag);
-	this->m_engine->addTarget (std::move (target));
-
-	// the values an effect's passes are given: scripts attached to one see its material
-	int index = 0;
-	for (const auto& pass : effect->passOverrides) {
-	    if (pass == nullptr) {
-		continue;
-	    }
-	    auto material = std::make_unique<ScriptTarget> ("material");
-	    material->label = layerName + "/" + effect->name + "/" + std::to_string (index++);
-	    material->layer = layer;
-	    for (const auto& [name, setting] : pass->constants) {
-		if (setting != nullptr && setting->value != nullptr) {
-		    material->value (name, *setting->value);
-		}
-	    }
-	    if (!material->propertyNames.empty ()) {
-		this->m_engine->addTarget (std::move (material));
-	    }
-	}
-    }
 }
 
 void SceneBindings::tick () {
@@ -501,4 +614,6 @@ void SceneBindings::tick () {
 	this->m_engine->dispatch (event, { argument });
     }
     this->m_engine->tick ();
+    // what scripts removed goes once every script has run
+    this->destroyPending ();
 }

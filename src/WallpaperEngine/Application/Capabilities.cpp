@@ -98,7 +98,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "baseClasses", "shipped" },
 	{ "localeFormatting", true },
 	{ "cursorEvents", false },
-	{ "sceneMutation", false },
+	{ "sceneMutation", true },
 	{ "audioBuffers", true },
 	{ "persistentLocalStorage", true },
     };

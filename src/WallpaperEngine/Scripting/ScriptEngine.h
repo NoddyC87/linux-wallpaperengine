@@ -88,6 +88,8 @@ public:
 
     /** Makes an object known to scripts; its handle stays valid until `removeTarget` */
     int addTarget (std::unique_ptr<ScriptTarget> target);
+    /** The handle the next `addTarget` gives: an object's methods can name the object itself */
+    [[nodiscard]] int peekHandle () const { return this->m_nextHandle; }
     [[nodiscard]] ScriptTarget* getTarget (int handle);
     /** Ends the object's scripts (their `destroy` runs) and makes scripts' references to it stale */
     void removeTarget (int handle);
@@ -118,6 +120,11 @@ public:
     std::vector<std::string> takeMessages ();
     [[nodiscard]] size_t scriptCount () const { return this->m_scripts.size (); }
     [[nodiscard]] ScriptStorage& storage () { return this->m_storage; }
+    /** The scene value the running script is attached to; null outside a script */
+    [[nodiscard]] Data::Model::DynamicValue* currentValue () const;
+    /** The object the running script belongs to; 0 outside a script */
+    [[nodiscard]] int currentObject () const;
+    [[nodiscard]] const std::map<int, std::unique_ptr<ScriptTarget>>& targets () const { return this->m_targets; }
 
 private:
     struct Script {
@@ -182,6 +189,8 @@ private:
     JSValue m_stringify = JS_UNDEFINED;
     /** The prototypes of Vec2, Vec3 and Vec4 */
     std::array<JSValue, 3> m_vectors = { JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED };
+    /** The prototypes of Mat3 and Mat4 */
+    std::array<JSValue, 2> m_matrices = { JS_UNDEFINED, JS_UNDEFINED };
 
     int m_nextHandle = 1;
     std::map<int, std::unique_ptr<ScriptTarget>> m_targets;

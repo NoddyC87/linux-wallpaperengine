@@ -31,6 +31,13 @@ public:
 
     void setup () override;
     void render () override;
+    /**
+     * The pass drawing a material right now: the layer's own (`effect` null) or the one of an
+     * effect's `index`-th material step. Null while that step is not part of the chain.
+     */
+    [[nodiscard]] Effects::CPass* findPass (const ImageEffect* effect, int index) const;
+    /** The scene data of the layer's passes changed: build the chain again before the next frame */
+    void chainChanged () { this->m_chainChanged = true; }
     [[nodiscard]] bool isOwnVisible () const override;
 
     [[nodiscard]] const Image& getImage () const;
@@ -125,6 +132,14 @@ private:
     const Image& m_image;
 
     std::vector<Effects::CPass*> m_passes = {};
+    struct EffectPassEntry {
+	/** Null for the layer's own material */
+	const ImageEffect* effect;
+	int index;
+	Effects::CPass* pass;
+    };
+    std::vector<EffectPassEntry> m_effectPasses = {};
+    bool m_chainChanged = false;
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};
     /** Per pass: its result becomes the input of the next pass (see setup) */
     std::vector<bool> m_passFlips = {};

@@ -1,0 +1,413 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"camerashakespeed": {
+			"script": "'use strict';\n// after a second the camera moves and zooms in\nlet moved = false;\nexport function update(value) {\n\tif (!moved && engine.runtime >= 1) {\n\t\tmoved = true;\n\t\tconst transforms = thisScene.getCameraTransforms();\n\t\tconst before = transforms.eye + ' zoom ' + transforms.zoom;\n\t\ttransforms.eye = transforms.eye.add(new Vec3(60, 30, 0));\n\t\ttransforms.zoom = 1.05;\n\t\tthisScene.setCameraTransforms(transforms);\n\t\tconst now = thisScene.getCameraTransforms();\n\t\tshared.camera = 'camera ' + before + ' -> ' + now.eye + ' zoom ' + now.zoom.toFixed(2);\n\t}\n\treturn value;\n}\n",
+			"value": 3
+		},
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "template",
+			"image": "models/util/solidlayer.json",
+			"origin": "200 960 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "80 80",
+			"color": "0.3 0.6 1",
+			"alpha": 1.0,
+			"visible": {
+				"script": "'use strict';\nexport function init(value) {\n\tconst made = thisScene.createLayer({\n\t\timage: 'models/util/solidlayer.json', name: 'made', origin: new Vec3(360, 960, 0), size: '80 80',\n\t\tcolor: new Vec3(1, 0.6, 0.1)\n\t});\n\t// a copy of a layer of the scene file\n\tconst description = thisScene.getInitialLayerConfig('template');\n\tdescription.name = 'copy';\n\t// without the script the original carries, or the copy would copy itself\n\tdescription.visible = true;\n\tdescription.origin = '520 960 0';\n\tconst copy = thisScene.createLayer(description);\n\t// made and removed again: it must not be drawn\n\tconst gone = thisScene.createLayer({\n\t\timage: 'models/util/solidlayer.json', name: 'gone', origin: '680 960 0', size: '80 80', color: '1 0 0'\n\t});\n\tconst removed = thisScene.destroyLayer(gone);\n\tconst words = thisScene.createLayer({\n\t\ttext: 'made by a script', font: 'fonts/NotoSans-Regular.ttf', pointsize: 7, name: 'words',\n\t\torigin: '840 960 0', horizontalalign: 'left', color: '0.6 1 0.6'\n\t});\n\tconst sparks = thisScene.createLayer('particles/burst.json');\n\tsparks.origin = new Vec3(1500, 940, 0);\n\t// \"over\" is listed after \"under\" and would cover it: moved before it, it is covered instead\n\tconst before = thisScene.getLayerIndex('over');\n\tconst moved = thisScene.sortLayer('over', thisScene.getLayerIndex('under'));\n\tshared.builder = 'made \"' + made.name + '\" at ' + made.origin + ', copy \"' + copy.name + '\" size ' + copy.size\n\t\t+ ', removed ' + removed + ', missing ' + thisScene.destroyLayer('nothing here')\n\t\t+ ', text \"' + words.text + '\", particles ' + sparks.isPlaying()\n\t\t+ ', over ' + before + ' -> ' + thisScene.getLayerIndex('over') + ' ' + moved\n\t\t+ ', layers ' + thisScene.getLayerCount();\n\treturn value;\n}\n",
+				"value": true
+			}
+		},
+		{
+			"id": 2,
+			"name": "under",
+			"image": "models/util/solidlayer.json",
+			"origin": "1180 960 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "120 120",
+			"color": "0.2 0.7 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "over",
+			"image": "models/util/solidlayer.json",
+			"origin": "1220 930 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "120 120",
+			"color": "0.8 0.2 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "arm",
+			"image": "models/util/solidlayer.json",
+			"origin": "300 700 0",
+			"scale": "1.5 1.5 1",
+			"angles": "0 0 0.35",
+			"size": "200 20",
+			"color": "0.9 0.8 0.2",
+			"alpha": 1.0,
+			"visible": {
+				"script": "'use strict';\nlet arm;\nexport function init(value) {\n\tarm = thisScene.getLayer('arm');\n\tconst stays = thisScene.getLayer('stays');\n\tconst jumps = thisScene.getLayer('jumps');\n\tstays.setParent(arm, true);\n\tjumps.setParent('arm');\n\tconst bar = thisScene.getLayer('bar');\n\tbar.rotateObjectSpace(new Vec3(0, 0, 30));\n\tbar.rotateObjectSpace(new Vec3(0, 0, 15));\n\tconst freed = thisScene.getLayer('freed');\n\tfreed.setParent(undefined, true);\n\tconst place = stays.getTransformMatrix().translation();\n\tshared.family = 'parent \"' + stays.getParent().name + '\", children ' + arm.getChildren().length\n\t\t+ ', stays at ' + place.round() + ' own ' + stays.origin.round() + ' scale ' + stays.scale\n\t\t+ ', jumps own ' + jumps.origin + ', bar ' + bar.angles.round() + ', freed ' + (freed.getParent() === undefined)\n\t\t+ ' at ' + freed.origin.round() + ', loop ' + (arm.setParent(stays), arm.getParent() === undefined);\n\treturn value;\n}\nexport function update(value) {\n\tarm.angles = new Vec3(0, 0, 20 + engine.runtime * 30);\n\treturn value;\n}\n",
+				"value": true
+			}
+		},
+		{
+			"id": 11,
+			"name": "stays",
+			"image": "models/util/solidlayer.json",
+			"origin": "560 760 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "40 40",
+			"color": "0.2 0.9 0.9",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 12,
+			"name": "jumps",
+			"image": "models/util/solidlayer.json",
+			"origin": "60 0 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "40 40",
+			"color": "0.9 0.3 0.9",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 13,
+			"name": "bar",
+			"image": "models/util/solidlayer.json",
+			"origin": "760 720 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "200 20",
+			"color": "0.8 0.8 0.8",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 14,
+			"name": "holder",
+			"image": "models/util/solidlayer.json",
+			"origin": "900 620 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0.5",
+			"size": "30 30",
+			"color": "0.4 0.4 0.4",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 15,
+			"name": "freed",
+			"image": "models/util/solidlayer.json",
+			"origin": "80 40 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "40 40",
+			"color": "1 0.5 0.2",
+			"alpha": 1.0,
+			"visible": true,
+			"parent": 14
+		},
+		{
+			"id": 20,
+			"name": "tinted",
+			"image": "models/util/solidlayer.json",
+			"origin": "1100 720 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "120 120",
+			"color": "1 1 1",
+			"alpha": {
+				"script": "'use strict';\nexport function init(value) {\n\tconst effect = thisLayer.getEffect('tint');\n\tconst material = effect.getMaterial(0);\n\tconst before = material.alpha + ' ' + material.color + ' ' + material.nothing;\n\t// a value the scene file does not give this effect\n\tmaterial.color = new Vec3(0.2, 0.9, 0.3);\n\tthisScene.getLayer('tinted two').getEffect(0).setMaterialProperty('color', new Vec3(0.9, 0.3, 0.9));\n\tconst third = thisScene.getLayer('tinted three');\n\tthird.getEffect(0).visible = false;\n\tshared.materials = 'effects ' + thisLayer.getEffectCount() + ' \"' + effect.name + '\" materials '\n\t\t+ effect.getMaterialCount() + ', before ' + before + ', after ' + material.color\n\t\t+ ', own ' + thisLayer.getMaterialCount() + ', missing ' + thisLayer.getEffect('none')\n\t\t+ ', third ' + third.getEffect('tint').visible;\n\treturn value;\n}\n",
+				"value": 1.0
+			},
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/tint/effect.json",
+					"id": 200,
+					"name": "tint",
+					"visible": true,
+					"passes": [
+						{
+							"id": 201
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 21,
+			"name": "tinted two",
+			"image": "models/util/solidlayer.json",
+			"origin": "1260 720 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "120 120",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/tint/effect.json",
+					"id": 210,
+					"name": "tint",
+					"visible": true,
+					"passes": [
+						{
+							"id": 211
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 22,
+			"name": "tinted three",
+			"image": "models/util/solidlayer.json",
+			"origin": "1420 720 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "120 120",
+			"color": "0.5 0.5 0.5",
+			"alpha": 1.0,
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/tint/effect.json",
+					"id": 220,
+					"name": "tint",
+					"visible": true,
+					"passes": [
+						{
+							"id": 221
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 30,
+			"name": "stopped",
+			"particle": "particles/burst.json",
+			"origin": "1620 720 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": {
+				"script": "'use strict';\n// stopped at once: the burst never shows; a few particles are asked for later\nthisLayer.stop();\nengine.setTimeout(() => { thisLayer.emitParticles(6); }, 500);\nexport function update(value) {\n\tshared.stopped = thisLayer.isPlaying();\n\treturn value;\n}\n",
+				"value": true
+			},
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 31,
+			"name": "paused",
+			"particle": "particles/stream.json",
+			"origin": "1100 560 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": {
+				"script": "'use strict';\n// emits for half a second, then only what is there keeps moving\nengine.setTimeout(() => { thisLayer.pause(); }, 500);\nexport function update(value) {\n\treturn value;\n}\n",
+				"value": true
+			},
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 32,
+			"name": "instance",
+			"particle": "particles/burst.json",
+			"origin": "1780 720 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": {
+				"script": "'use strict';\nexport function init(value) {\n\tthisLayer.instance.size = 2.5;\n\tthisLayer.instance.colorn = new Vec3(1, 0.4, 0.2);\n\tthisLayer.instance.controlpoint1 = new Vec3(40, 20, 0);\n\tshared.instance = 'size ' + thisLayer.instance.size + ', alpha ' + thisLayer.instance.alpha + ', point '\n\t\t+ thisLayer.instance.controlpoint1;\n\treturn value;\n}\n",
+				"value": true
+			},
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 40,
+			"name": "marker",
+			"image": "models/util/solidlayer.json",
+			"origin": "500 520 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "2 60",
+			"color": "0.3 0.6 0.9",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 41,
+			"name": "aligned",
+			"text": "aligned by a script",
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 7,
+			"origin": "500 520 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": {
+				"script": "'use strict';\nexport function init(value) {\n\tconst before = thisLayer.horizontalalign + ' ' + thisLayer.pointsize + ' ' + thisLayer.limitwidth + ' '\n\t\t+ thisLayer.maxwidth + ' ' + thisLayer.font;\n\tthisLayer.horizontalalign = 'right';\n\tconst wrapped = thisScene.getLayer('wrapped');\n\twrapped.maxwidth = 260;\n\twrapped.limitwidth = true;\n\twrapped.pointsize = 9;\n\tshared.words = before + ' -> ' + thisLayer.horizontalalign + ', wrapped ' + wrapped.limitwidth + ' '\n\t\t+ wrapped.maxwidth;\n\treturn value;\n}\n",
+				"value": 1.0
+			},
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center"
+		},
+		{
+			"id": 42,
+			"name": "wrapped",
+			"text": "this text is wrapped by a script",
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 7,
+			"origin": "600 520 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "top"
+		},
+		{
+			"id": 50,
+			"name": "held",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false,
+						"name": "slide"
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 1100
+						},
+						{
+							"frame": 60,
+							"value": 1800
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 480
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "1100 480 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.9 0.9 0.3",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 51,
+			"name": "slow",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"animation": {
+					"options": {
+						"fps": 30,
+						"length": 60,
+						"mode": "loop",
+						"wraploop": false,
+						"name": "crawl"
+					},
+					"c0": [
+						{
+							"frame": 0,
+							"value": 1100
+						},
+						{
+							"frame": 60,
+							"value": 1800
+						}
+					],
+					"c1": [
+						{
+							"frame": 0,
+							"value": 400
+						}
+					],
+					"c2": [
+						{
+							"frame": 0,
+							"value": 0
+						}
+					]
+				},
+				"value": "1100 400 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.3 0.9 0.9",
+			"alpha": {
+				"script": "'use strict';\nexport function init(value) {\n\tconst held = thisScene.getLayer('held').getAnimation('slide');\n\theld.setFrame(45);\n\theld.pause();\n\tconst slow = thisScene.getLayer('slow').getAnimation('crawl');\n\tslow.rate = 0.25;\n\tconst own = thisObject.getAnimation();\n\tshared.animated = 'held ' + held.name + ' ' + held.fps + ' fps ' + held.frameCount + ' frames '\n\t\t+ held.duration + ' s frame ' + held.getFrame() + ' playing ' + held.isPlaying() + ', slow rate '\n\t\t+ slow.rate + ' playing ' + slow.isPlaying() + ', own ' + (own ? own.name : own) + ', by scene '\n\t\t+ (thisScene.getAnimation('crawl') === slow) + ', none ' + thisScene.getAnimation('nothing');\n\treturn value;\n}\n",
+				"value": 1.0
+			},
+			"visible": true
+		},
+		{
+			"id": 60,
+			"name": "report",
+			"text": {
+				"script": "'use strict';\nexport function update(value) {\n\treturn ['builder', 'family', 'materials', 'instance', 'words', 'animated', 'camera']\n\t\t.map((name) => name + ': ' + shared[name]).join('\\n') + '\\nstopped system playing: ' + shared.stopped;\n}\n",
+				"value": "report"
+			},
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 5,
+			"origin": "40 190 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center"
+		}
+	]
+}

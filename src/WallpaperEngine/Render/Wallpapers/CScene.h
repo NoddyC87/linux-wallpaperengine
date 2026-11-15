@@ -94,6 +94,16 @@ public:
     [[nodiscard]] const std::vector<CObject*>& getObjectsByRenderOrder () const;
     [[nodiscard]] const CObject* getObject (int id) const;
 
+    /**
+     * Adds a layer while the scene runs, from a description like the ones in a scene file. It is
+     * drawn last (before the bloom) until it is moved. Null when it cannot be made.
+     */
+    const WallpaperEngine::Data::Model::Object* addLayer (const std::string& description);
+    /** Removes a layer and what draws it; children stay and lose their parent's transform */
+    bool removeLayer (int id);
+    /** Moves a layer to a place in the list of layers, and in the draw order with it */
+    bool moveLayer (int id, size_t index);
+
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
     void updateMouse (const glm::ivec4& viewport);

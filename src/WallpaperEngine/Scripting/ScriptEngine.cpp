@@ -184,6 +184,9 @@ ScriptEngine::~ScriptEngine () {
     for (const JSValue value : this->m_vectors) {
 	JS_FreeValue (context, value);
     }
+    for (const JSValue value : this->m_matrices) {
+	JS_FreeValue (context, value);
+    }
     this->m_storage.flush ();
 
     JS_FreeContext (context);
@@ -305,6 +308,19 @@ JSValue ScriptEngine::toJs (const ScriptValue& value) {
 	return object;
     };
 
+    // Mat3 and Mat4 keep their numbers in `m`, column by column
+    const auto matrix = [&] (const float* numbers, const int count) {
+	const JSValue prototype = this->m_matrices[count == 9 ? 0 : 1];
+	const JSValue object
+	    = JS_IsUndefined (prototype) ? JS_NewObject (context) : JS_NewObjectProto (context, prototype);
+	const JSValue array = JS_NewArray (context);
+	for (int i = 0; i < count; i++) {
+	    JS_SetPropertyUint32 (context, array, static_cast<uint32_t> (i), JS_NewFloat64 (context, numbers[i]));
+	}
+	JS_SetPropertyStr (context, object, "m", array);
+	return object;
+    };
+
     return std::visit (
 	Overloaded {
 	    [&] (const std::monostate) { return JS_UNDEFINED; },
@@ -334,6 +350,8 @@ JSValue ScriptEngine::toJs (const ScriptValue& value) {
 		}
 		return object;
 	    },
+	    [&] (const glm::mat3& v) { return matrix (&v[0][0], 9); },
+	    [&] (const glm::mat4& v) { return matrix (&v[0][0], 16); },
 	    [&] (const std::shared_ptr<ScriptList>& v) {
 		const JSValue array = JS_NewArray (context);
 		if (v != nullptr) {
@@ -378,6 +396,37 @@ ScriptValue ScriptEngine::fromJs (JSValueConst value) {
 	return ScriptObjectRef { object };
     }
     JS_FreeValue (context, handle);
+
+    // a matrix: nine or sixteen numbers in `m`
+    if (const JSValue m = JS_GetPropertyStr (context, value, "m"); JS_IsArray (m)) {
+	float numbers[16] = {};
+	int count = 0;
+	for (; count < 17; count++) {
+	    const JSValue item = JS_GetPropertyUint32 (context, m, static_cast<uint32_t> (count));
+	    double number = 0.0;
+	    const bool ok = numberOf (context, item, number);
+	    JS_FreeValue (context, item);
+	    if (!ok) {
+		break;
+	    }
+	    if (count < 16) {
+		numbers[count] = static_cast<float> (number);
+	    }
+	}
+	JS_FreeValue (context, m);
+	if (count == 9) {
+	    glm::mat3 out;
+	    std::memcpy (&out[0][0], numbers, sizeof (float) * 9);
+	    return out;
+	}
+	if (count == 16) {
+	    glm::mat4 out;
+	    std::memcpy (&out[0][0], numbers, sizeof (float) * 16);
+	    return out;
+	}
+    } else {
+	JS_FreeValue (context, m);
+    }
 
     // anything with numeric x and y is a vector: scripts also pass plain objects for them
     double numbers[4] = { 0.0, 0.0, 0.0, 0.0 };
@@ -466,12 +515,19 @@ JSValue ScriptEngine::native (JSContext* context, JSValueConst, int argc, JSValu
 		    };
 		    JS_SetPropertyStr (context, out, "properties", list (object->propertyNames));
 		    JS_SetPropertyStr (context, out, "methods", list (object->methodNames));
+		    JS_SetPropertyStr (
+			context, out, "dynamic", JS_NewBool (context, static_cast<bool> (object->dynamicGet))
+		    );
 		    return out;
 		}
 	    case NativeGet:
 		{
 		    const ScriptTarget* object = target ();
-		    const auto* property = object != nullptr ? object->find (textOf (context, argument (1))) : nullptr;
+		    const std::string name = textOf (context, argument (1));
+		    const auto* property = object != nullptr ? object->find (name) : nullptr;
+		    if (property == nullptr && object != nullptr && object->dynamicGet) {
+			return self->toJs (object->dynamicGet (name));
+		    }
 		    if (property == nullptr || !property->get) {
 			return JS_UNDEFINED;
 		    }
@@ -480,9 +536,12 @@ JSValue ScriptEngine::native (JSContext* context, JSValueConst, int argc, JSValu
 	    case NativeSet:
 		{
 		    const ScriptTarget* object = target ();
-		    const auto* property = object != nullptr ? object->find (textOf (context, argument (1))) : nullptr;
+		    const std::string name = textOf (context, argument (1));
+		    const auto* property = object != nullptr ? object->find (name) : nullptr;
 		    if (property != nullptr && property->set) {
 			property->set (self->fromJs (argument (2)));
+		    } else if (property == nullptr && object != nullptr && object->dynamicSet) {
+			object->dynamicSet (name, self->fromJs (argument (2)));
 		    }
 		    return JS_UNDEFINED;
 		}
@@ -636,6 +695,14 @@ bool ScriptEngine::boot () {
 	if (!JS_IsObject (this->m_vectors[i])) {
 	    JS_FreeValue (context, this->m_vectors[i]);
 	    this->m_vectors[i] = JS_UNDEFINED;
+	}
+    }
+    static constexpr const char* matrices[] = { "_Mat3", "_Mat4" };
+    for (int i = 0; i < 2; i++) {
+	this->m_matrices[i] = JS_GetPropertyStr (context, global, matrices[i]);
+	if (!JS_IsObject (this->m_matrices[i])) {
+	    JS_FreeValue (context, this->m_matrices[i]);
+	    this->m_matrices[i] = JS_UNDEFINED;
 	}
     }
     const JSValue internal = JS_GetPropertyStr (context, global, "_Internal");
@@ -1184,4 +1251,14 @@ ScriptValue ScriptEngine::evaluate (const std::string& source) {
     JS_FreeValue (context, result);
     this->runJobs ();
     return out;
+}
+
+DynamicValue* ScriptEngine::currentValue () const {
+    const auto it = this->m_scripts.find (this->m_current);
+    return it == this->m_scripts.end () ? nullptr : it->second.value;
+}
+
+int ScriptEngine::currentObject () const {
+    const auto it = this->m_scripts.find (this->m_current);
+    return it == this->m_scripts.end () ? 0 : it->second.object;
 }

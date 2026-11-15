@@ -12,9 +12,13 @@
 namespace WallpaperEngine::Render::Wallpapers {
 class CScene;
 }
+namespace WallpaperEngine::Render::Objects {
+class CImage;
+}
 namespace WallpaperEngine::Data::Model {
 class Object;
 class Image;
+struct ImageEffect;
 }
 
 namespace WallpaperEngine::Scripting {
@@ -42,16 +46,43 @@ private:
     [[nodiscard]] ScriptHost makeHost ();
     void bindScene ();
     int bindLayer (const Data::Model::Object& object);
-    void bindEffects (int layer, const Data::Model::Image& image);
+    /** The members a kind of layer has beyond the common ones (LayerBindings.cpp) */
+    void bindLayerKind (ScriptTarget& target, int handle, const Data::Model::Object& object);
+    void bindEffects (int layer, int objectId, const Data::Model::Image& image);
     /** The layer a script means by a name, an index or a layer object; null when there is none */
     [[nodiscard]] const Data::Model::Object* resolveLayer (const ScriptValue& value) const;
+    [[nodiscard]] ScriptValue reference (const Data::Model::Object* object) const;
     [[nodiscard]] std::string userPropertiesJson () const;
+
+    /** `getAnimation` for an object: by name in it (0: in the whole scene), or the running script's */
+    void addAnimationMethod (ScriptTarget& target, int handle);
+    [[nodiscard]] ScriptValue findAnimation (int handle, const std::vector<ScriptValue>& arguments);
+    /** Script objects made when first asked for; each returns its handle */
+    int animationTarget (Data::Model::DynamicValue& value, int layer);
+    int materialTarget (int layer, int objectId, const Data::Model::ImageEffect* effect, int index);
+    int textureAnimationTarget (int layer, int objectId);
+    int particleInstanceTarget (int layer, int objectId);
+    /** The image that draws a layer's material and effects (a text draws through one); may be null */
+    [[nodiscard]] Render::Objects::CImage* imageOf (int objectId) const;
+
+    [[nodiscard]] ScriptValue createLayer (const std::vector<ScriptValue>& arguments);
+    [[nodiscard]] ScriptValue destroyLayer (const std::vector<ScriptValue>& arguments);
+    void destroyPending ();
 
     Render::Wallpapers::CScene& m_scene;
     std::unique_ptr<ScriptEngine> m_engine;
     /** Scene object id to script handle and back */
     std::map<int, int> m_handles;
     std::map<int, int> m_objects;
+    std::map<const Data::Model::ImageEffect*, int> m_effects;
+    std::map<std::pair<const void*, int>, int> m_materials;
+    std::map<const Data::Model::DynamicValue*, int> m_animations;
+    std::map<int, int> m_textureAnimations;
+    std::map<int, int> m_particleInstances;
+    /** Layers scripts removed this frame: they go once every script has run */
+    std::vector<int> m_pendingDestroy;
+    /** Where the camera was when the scene loaded: moving it pans the scene */
+    glm::vec3 m_cameraStart = { 0.0f, 0.0f, 0.0f };
     bool m_bound = false;
     bool m_userPropertiesChanged = true;
     std::vector<std::function<void ()>> m_stopListening;

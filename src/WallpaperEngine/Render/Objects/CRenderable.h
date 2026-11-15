@@ -19,6 +19,26 @@ public:
     [[nodiscard]] std::shared_ptr<const TextureProvider> getTexture () const;
 
     [[nodiscard]] double getAnimationTime () const;
+    /**
+     * Where the layer is in its animated texture. Layers follow one shared clock until a script
+     * takes a layer's animation over (pauses it, changes its speed, sets a frame).
+     */
+    struct TextureClock {
+	bool own = false;
+	bool playing = true;
+	double rate = 1.0;
+	double time = 0.0;
+	double last = 0.0;
+    };
+    /** The shared clock every animated texture follows */
+    [[nodiscard]] double sharedTextureTime () const;
+    /** The time to show the layer's animated texture at, in seconds from its start */
+    [[nodiscard]] double textureTime () const;
+    /** Gives the layer its own clock, starting where the shared one is */
+    TextureClock& ownTextureClock ();
+    /** Back to the shared clock */
+    void joinTextureClock () { this->m_textureClock.own = false; }
+    [[nodiscard]] const TextureClock& getTextureClock () const { return this->m_textureClock; }
 
     void setup () override;
 
@@ -33,6 +53,7 @@ protected:
     void detectTexture ();
 
     double m_animationTime = 0.0;
+    mutable TextureClock m_textureClock = {};
 
     std::shared_ptr<const TextureProvider> m_texture = nullptr;
     const Material& m_material;

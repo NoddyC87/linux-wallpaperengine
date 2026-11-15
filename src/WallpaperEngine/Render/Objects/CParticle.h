@@ -124,6 +124,17 @@ public:
     [[nodiscard]] bool isOwnVisible () const override;
     void update (float dt);
 
+    /** What scripts do with the system: `play` resumes (or restarts after `stop`), `pause` only
+     *  ends emission, `stop` also removes every particle, `emitParticles` adds some at once */
+    void play ();
+    void pause ();
+    void stop ();
+    [[nodiscard]] bool isPlaying () const;
+    void emitParticles (uint32_t count);
+    /** A control point's place as the layer gives it (`controlpoint0` to `controlpoint7`) */
+    [[nodiscard]] glm::vec3 getControlPoint (int id) const;
+    void setControlPoint (int id, const glm::vec3& offset);
+
     [[nodiscard]] const Particle& getParticle () const;
 
     [[nodiscard]] const float& getBrightness () const override;
@@ -196,6 +207,9 @@ private:
     /** One past the highest slot ever used; slots below it may be free (`alive` false) */
     uint32_t m_particleCount { 0 };
     uint32_t m_liveCount { 0 };
+    bool m_emissionPaused { false };
+    bool m_stopped { false };
+    uint32_t m_forcedEmission { 0 };
     uint64_t m_spawnCounter { 0 };
     /**
      * The step forces use: the frame time, reduced when the previous frame was slower than 40 per

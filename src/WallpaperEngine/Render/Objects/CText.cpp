@@ -401,7 +401,8 @@ bool CText::distanceMode () const {
 
 void CText::rebuild (const std::string& text) {
     const float pointSize = m_text.pointSize->value->getFloat ();
-    if (m_fonts == nullptr || pointSize != m_lastPointSize) {
+    if (m_fonts == nullptr || pointSize != m_lastPointSize || m_layoutChanged) {
+	m_layoutChanged = false;
 	m_fonts = std::make_unique<Typography::FontSet> (
 	    m_text.font, pointSize, [this] (const std::string& name) -> std::optional<std::vector<uint8_t>> {
 		try {
@@ -646,7 +647,7 @@ void CText::render () {
     // the text follows its user property and its script
     const std::string renderedText = this->currentText ();
 
-    if (renderedText != m_lastRenderedText || m_text.pointSize->value->getFloat () != m_lastPointSize
+    if (m_layoutChanged || renderedText != m_lastRenderedText || m_text.pointSize->value->getFloat () != m_lastPointSize
 	|| this->distanceMode () != m_lastDistanceMode) {
 	rebuild (renderedText);
     } else if (m_lastDistanceMode && m_atlasGeneration != DistanceAtlas::get ().generation ()) {

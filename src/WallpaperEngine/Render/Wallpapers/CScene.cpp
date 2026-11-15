@@ -270,6 +270,93 @@ Render::CObject* CScene::createObject (const Object& object) {
     return renderObject;
 }
 
+const Object* CScene::addLayer (const std::string& description) {
+    // the scene data is ours to change
+    auto& scene = const_cast<Scene&> (this->getScene ());
+    ObjectUniquePtr parsed;
+    try {
+	JSON json = JSON::parse (description);
+	if (!json.is_object ()) {
+	    return nullptr;
+	}
+	// ids must stay unique: a copied description brings its original's
+	int id = 1;
+	for (const auto& object : scene.objects) {
+	    id = std::max (id, object->id + 1);
+	}
+	json["id"] = id;
+	parsed = ObjectParser::parse (json, scene.project);
+    } catch (const std::exception& error) {
+	sLog.error ("Cannot create a layer: ", error.what ());
+	return nullptr;
+    }
+    if (parsed == nullptr) {
+	return nullptr;
+    }
+
+    const Object* object = scene.objects.emplace_back (std::move (parsed)).get ();
+    CObject* created = nullptr;
+    try {
+	created = this->createObject (*object);
+    } catch (const std::exception& error) {
+	sLog.error ("Cannot create a layer: ", error.what ());
+    }
+    if (created == nullptr) {
+	scene.objects.pop_back ();
+	return nullptr;
+    }
+    // the bloom stays the last thing drawn
+    const auto end = this->m_bloomObject != nullptr
+	? std::ranges::find (this->m_objectsByRenderOrder, this->m_bloomObject)
+	: this->m_objectsByRenderOrder.end ();
+    this->m_objectsByRenderOrder.insert (end, created);
+    return object;
+}
+
+bool CScene::removeLayer (const int id) {
+    auto& scene = const_cast<Scene&> (this->getScene ());
+    const auto found = this->m_objects.find (id);
+    if (found == this->m_objects.end () || found->second == this->m_bloomObject) {
+	return false;
+    }
+    std::erase (this->m_objectsByRenderOrder, found->second);
+    delete found->second;
+    this->m_objects.erase (found);
+    std::erase_if (scene.objects, [id] (const ObjectUniquePtr& object) { return object->id == id; });
+    return true;
+}
+
+bool CScene::moveLayer (const int id, size_t index) {
+    auto& objects = const_cast<Scene&> (this->getScene ()).objects;
+    const auto from = std::ranges::find_if (objects, [id] (const ObjectUniquePtr& object) { return object->id == id; });
+    const auto drawn = this->m_objects.find (id);
+    if (from == objects.end () || drawn == this->m_objects.end ()) {
+	return false;
+    }
+    ObjectUniquePtr moving = std::move (*from);
+    objects.erase (from);
+    index = std::min (index, objects.size ());
+    objects.insert (objects.begin () + static_cast<std::ptrdiff_t> (index), std::move (moving));
+
+    // in the draw order: right before the next layer of the list that is drawn
+    std::erase (this->m_objectsByRenderOrder, drawn->second);
+    auto place = this->m_bloomObject != nullptr ? std::ranges::find (this->m_objectsByRenderOrder, this->m_bloomObject)
+						: this->m_objectsByRenderOrder.end ();
+    for (size_t next = index + 1; next < objects.size (); next++) {
+	const auto following = this->m_objects.find (objects[next]->id);
+	if (following == this->m_objects.end ()) {
+	    continue;
+	}
+	const auto at = std::ranges::find (this->m_objectsByRenderOrder, following->second);
+	if (at != this->m_objectsByRenderOrder.end ()) {
+	    place = at;
+	    break;
+	}
+    }
+    this->m_objectsByRenderOrder.insert (place, drawn->second);
+    return true;
+}
+
 Render::CObject* CScene::dispatchObjectType (const Object& object) {
     Render::CObject* renderObject = nullptr;
 

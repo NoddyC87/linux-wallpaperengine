@@ -48,7 +48,29 @@ function build(handle) {
 			}
 		});
 	}
-	return object;
+	if (!description.dynamic) {
+		return object;
+	}
+	// members that are not known ahead: every other name is asked for as it is used
+	return new Proxy(object, {
+		get(target, name) {
+			if (typeof name !== 'string' || name in target) {
+				return target[name];
+			}
+			return native.get(handle, name);
+		},
+		set(target, name, value) {
+			if (typeof name !== 'string' || name in target) {
+				target[name] = value;
+			} else {
+				native.set(handle, name, value);
+			}
+			return true;
+		},
+		has(target, name) {
+			return name in target || (typeof name === 'string' && native.get(handle, name) !== undefined);
+		}
+	});
 }
 
 // ---------------------------------------------------------------------------------------------

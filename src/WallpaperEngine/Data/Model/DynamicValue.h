@@ -145,6 +145,7 @@ public:
      */
     void setAnimation (std::shared_ptr<const KeyframeAnimation> animation);
     [[nodiscard]] bool hasAnimation () const;
+    [[nodiscard]] const std::shared_ptr<const KeyframeAnimation>& getAnimation () const { return this->m_animation; }
     /** Called by AnimationRegistry::tick () once per frame with the scene time. */
     void applyAnimation (float seconds);
     /** Where the value is in its animation; scripts pause, resume and rewind it through this */

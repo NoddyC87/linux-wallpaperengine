@@ -47,6 +47,10 @@ public:
 
     void setup () override;
     void render () override;
+    /** A script changed the font, the alignment or a limit: lay the text out again */
+    void layoutChanged () { m_layoutChanged = true; }
+    /** The layer that draws the text through its effects; null for a text without effects */
+    [[nodiscard]] CImage* effectLayer () const { return m_effectLayer.get (); }
     [[nodiscard]] bool isOwnVisible () const override;
 
 private:
@@ -56,6 +60,7 @@ private:
     void buildGlyphMesh ();
     void uploadQuadVertices ();
     /** Outline, blur or shadow in use (or `msdf` set): glyphs are drawn from distance fields */
+    bool m_layoutChanged = false;
     /** The text to draw now: what the scene, a user property or a script last gave */
     [[nodiscard]] std::string currentText () const;
     [[nodiscard]] bool distanceMode () const;

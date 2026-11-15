@@ -46,6 +46,8 @@ struct ObjectData {
     bool ledSource = false;
     bool instanced = false;
     bool lockTransforms = false;
+    /** The layer as the scene file describes it (JSON); scripts ask for it to copy layers */
+    std::shared_ptr<const std::string> source = nullptr;
     /** What the layer is when nothing draws it yet: "model", "light", "camera", "sprite", "shape" or "" (a group) */
     std::string placeholderKind = {};
 };

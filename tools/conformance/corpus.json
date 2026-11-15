@@ -367,6 +367,17 @@
       "note": "Scene scripts: scripts on position, angles, colour, alpha, visibility and text; script properties bound to a user property; timers; scripts on a scene setting, an effect and a material value; imports, shared state, storage, dates by locale; a failing script"
     },
     {
+      "id": "micro-script-api",
+      "source": "micro:script-api",
+      "size": "1920x1080",
+      "frames": [
+        20,
+        45
+      ],
+      "tolerance": 0.0005,
+      "note": "Script API: layers made, copied, removed and reordered by scripts; parents with and without keeping the place; effect and material values; particle stop, pause, emit and instance values; text keys; animation control; camera move and zoom (second frame)"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [

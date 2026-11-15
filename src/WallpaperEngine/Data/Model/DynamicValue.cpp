@@ -329,7 +329,7 @@ void DynamicValue::applyAnimation (float seconds) {
 	return;
     }
 
-    const float dt = std::max (0.0f, seconds - this->m_animationClock);
+    const float dt = std::max (0.0f, seconds - this->m_animationClock) * this->m_playback.rate;
     this->m_animationClock = seconds;
     this->m_animation->advance (this->m_playback, dt, [this] (const std::string& name) {
 	if (AnimationRegistry::onEvent) {

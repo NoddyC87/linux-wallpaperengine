@@ -80,7 +80,8 @@ void Camera::update (const float time) {
     this->m_projection
 	= zoom == 1.0f ? this->m_baseProjection : glm::scale (this->m_baseProjection, glm::vec3 (zoom, zoom, 1.0f));
 
-    this->m_lookat = glm::mat4 (1.0f);
+    // the camera moves by the pan, so the scene moves the other way; this space has y down
+    this->m_lookat = glm::translate (glm::mat4 (1.0f), glm::vec3 (-this->m_pan.x, this->m_pan.y, 0.0f));
     if (this->m_camera.shake.enabled->value->getBool ()) {
 	const glm::vec2 offset = shakeOffset (
 	    time, this->m_camera.shake.speed->value->getFloat (), this->m_camera.shake.amplitude->value->getFloat (),

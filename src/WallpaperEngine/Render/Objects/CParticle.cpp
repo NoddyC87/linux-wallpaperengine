@@ -536,6 +536,83 @@ const glm::vec4& CParticle::getColor4 () const {
 
 const glm::vec3& CParticle::getCompositeColor () const { return getColor (); }
 
+// ========== SCRIPT CONTROL ==========
+
+void CParticle::play () {
+    if (m_stopped) {
+	// from the start: bursts and delays run again
+	m_emitters.clear ();
+	this->setupEmitters ();
+	m_stopped = false;
+    }
+    m_emissionPaused = false;
+    for (auto& child : m_children) {
+	if (child.system != nullptr) {
+	    child.system->play ();
+	}
+    }
+}
+
+void CParticle::pause () {
+    m_emissionPaused = true;
+    for (auto& child : m_children) {
+	if (child.system != nullptr) {
+	    child.system->pause ();
+	}
+    }
+}
+
+void CParticle::stop () {
+    m_emissionPaused = true;
+    m_stopped = true;
+    for (uint32_t i = 0; i < m_particleCount; i++) {
+	m_particles[i].alive = false;
+    }
+    m_liveCount = 0;
+    m_died.clear ();
+    m_born.clear ();
+    for (auto& source : m_sources) {
+	source.active = false;
+	source.live = 0;
+	source.emitters.clear ();
+    }
+    for (auto& history : m_trailHistory) {
+	history.clear ();
+    }
+    for (auto& child : m_children) {
+	if (child.system != nullptr) {
+	    child.system->stop ();
+	}
+    }
+}
+
+bool CParticle::isPlaying () const {
+    if (!m_emissionPaused || m_liveCount > 0) {
+	return true;
+    }
+    return std::ranges::any_of (m_children, [] (const ChildSystem& child) {
+	return child.system != nullptr && child.system->isPlaying ();
+    });
+}
+
+void CParticle::emitParticles (const uint32_t count) { m_forcedEmission += count; }
+
+glm::vec3 CParticle::getControlPoint (const int id) const {
+    return id >= 0 && id < static_cast<int> (m_controlPoints.size ()) ? m_controlPoints[id].offset : glm::vec3 (0.0f);
+}
+
+void CParticle::setControlPoint (const int id, const glm::vec3& offset) {
+    if (id < 0 || id >= static_cast<int> (m_controlPoints.size ())) {
+	return;
+    }
+    auto& cp = m_controlPoints[id];
+    cp.offset = offset;
+    // pointer-linked control points get their position in update()
+    if (!cp.linkMouse) {
+	cp.position = cp.worldSpace ? cp.offset - m_transformedOrigin : glm::vec3 (offset.x, -offset.y, offset.z);
+    }
+}
+
 // ========== EMITTERS ==========
 
 void CParticle::setupEmitters () {
@@ -670,74 +747,85 @@ EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
 
     return [this, emitter, box, fromLayer, sourceLayer, sourceSize, origin, controlPointIndex, onePerFrame, periods,
 	    coneStart, state] (std::vector<ParticleInstance>&, uint32_t&, const float dt) mutable {
-	if (this->capacityLeft () == 0) {
+	// what a script asked for at once, whatever the emitter is doing (the first emitter takes it)
+	const uint32_t forced = std::exchange (m_forcedEmission, 0u);
+	const bool paused = m_emissionPaused;
+	if (this->capacityLeft () == 0 || (paused && forced == 0)) {
 	    return;
 	}
-	if (state.delay > 0.0f) {
+	const bool waiting = state.delay > 0.0f;
+	if (waiting && !paused) {
 	    state.delay -= dt;
+	}
+	if (waiting && forced == 0) {
 	    return;
 	}
 
-	float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
-	if (emitter.audioProcessingMode != 0) {
-	    rate *= this->getScene ().getAudioContext ().getRecorder ().response (
-		emitter.audioProcessingMode, emitter.audioProcessingBounds.x, emitter.audioProcessingBounds.y,
-		static_cast<float> (emitter.audioProcessingExponent), emitter.audioProcessingFrequencyStart,
-		emitter.audioProcessingFrequencyEnd
-	    );
-	}
-	if (emitter.duration > 0.0f) {
-	    state.elapsed += dt;
-	    if (state.elapsed >= emitter.duration) {
-		rate = 0.0f;
-	    }
-	}
+	uint32_t count = 0;
+	if (!paused && !waiting) {
 
-	if (periods) {
-	    if (state.phase > 0.0f) {
-		state.phase -= dt;
-		if (state.phase < 0.0f) {
-		    state.phase = -WallpaperEngine::Maths::randomFloat (
-			m_rng, emitter.minPeriodicDelay, emitter.maxPeriodicDelay
-		    );
+	    float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
+	    if (emitter.audioProcessingMode != 0) {
+		rate *= this->getScene ().getAudioContext ().getRecorder ().response (
+		    emitter.audioProcessingMode, emitter.audioProcessingBounds.x, emitter.audioProcessingBounds.y,
+		    static_cast<float> (emitter.audioProcessingExponent), emitter.audioProcessingFrequencyStart,
+		    emitter.audioProcessingFrequencyEnd
+		);
+	    }
+	    if (emitter.duration > 0.0f) {
+		state.elapsed += dt;
+		if (state.elapsed >= emitter.duration) {
+		    rate = 0.0f;
 		}
+	    }
+
+	    if (periods) {
+		if (state.phase > 0.0f) {
+		    state.phase -= dt;
+		    if (state.phase < 0.0f) {
+			state.phase = -WallpaperEngine::Maths::randomFloat (
+			    m_rng, emitter.minPeriodicDelay, emitter.maxPeriodicDelay
+			);
+		    }
+		} else {
+		    state.phase += dt;
+		    if (state.phase >= 0.0f) {
+			state.queued = emitter.instantaneous;
+			state.emittedThisPeriod = 0;
+			state.phase = WallpaperEngine::Maths::randomFloat (
+			    m_rng, emitter.minPeriodicDuration, emitter.maxPeriodicDuration
+			);
+		    }
+		}
+		if (state.phase <= 0.0f) {
+		    rate = 0.0f;
+		}
+	    }
+
+	    const float accumulated = rate * dt + state.accumulator;
+	    const uint32_t queued = state.queued;
+	    state.queued = 0;
+	    count = queued;
+	    if (accumulated < 1.0f || emitter.rate <= 0.0f) {
+		state.accumulator = accumulated - static_cast<float> (queued);
 	    } else {
-		state.phase += dt;
-		if (state.phase >= 0.0f) {
-		    state.queued = emitter.instantaneous;
-		    state.emittedThisPeriod = 0;
-		    state.phase = WallpaperEngine::Maths::randomFloat (
-			m_rng, emitter.minPeriodicDuration, emitter.maxPeriodicDuration
-		    );
+		const float whole = std::floor (accumulated);
+		state.accumulator = accumulated - (whole + static_cast<float> (queued));
+		auto fromRate = static_cast<uint32_t> (whole);
+		if (onePerFrame) {
+		    fromRate = std::min (fromRate, 1u);
 		}
-	    }
-	    if (state.phase <= 0.0f) {
-		rate = 0.0f;
+		if (periods && emitter.maxToEmitPerPeriod != 0) {
+		    const uint32_t left = emitter.maxToEmitPerPeriod > state.emittedThisPeriod
+			? emitter.maxToEmitPerPeriod - state.emittedThisPeriod
+			: 0;
+		    fromRate = std::min (fromRate, left);
+		    state.emittedThisPeriod += fromRate;
+		}
+		count += fromRate;
 	    }
 	}
-
-	const float accumulated = rate * dt + state.accumulator;
-	const uint32_t queued = state.queued;
-	state.queued = 0;
-	uint32_t count = queued;
-	if (accumulated < 1.0f || emitter.rate <= 0.0f) {
-	    state.accumulator = accumulated - static_cast<float> (queued);
-	} else {
-	    const float whole = std::floor (accumulated);
-	    state.accumulator = accumulated - (whole + static_cast<float> (queued));
-	    auto fromRate = static_cast<uint32_t> (whole);
-	    if (onePerFrame) {
-		fromRate = std::min (fromRate, 1u);
-	    }
-	    if (periods && emitter.maxToEmitPerPeriod != 0) {
-		const uint32_t left = emitter.maxToEmitPerPeriod > state.emittedThisPeriod
-		    ? emitter.maxToEmitPerPeriod - state.emittedThisPeriod
-		    : 0;
-		fromRate = std::min (fromRate, left);
-		state.emittedThisPeriod += fromRate;
-	    }
-	    count += fromRate;
-	}
+	count += forced;
 	count = std::min (count, this->capacityLeft ());
 
 	const auto unit = [this] () { return WallpaperEngine::Maths::randomUnit (m_rng); };

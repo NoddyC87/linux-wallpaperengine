@@ -22,12 +22,13 @@ struct ScriptList;
 
 /**
  * What crosses between scripts and the renderer: `undefined`, `null`, booleans, numbers, strings,
- * vectors (the script classes Vec2, Vec3 and Vec4), scene objects, and anything else as JSON.
+ * vectors and matrices (the script classes Vec2, Vec3, Vec4, Mat3 and Mat4), scene objects, and
+ * anything else as JSON.
  * The renderer can also hand scripts an object with named members or an array, made of these.
  */
 using ScriptValue = std::variant<
     std::monostate, std::nullptr_t, bool, double, std::string, glm::vec2, glm::vec3, glm::vec4, ScriptObjectRef,
-    nlohmann::json, std::shared_ptr<ScriptRecord>, std::shared_ptr<ScriptList>>;
+    nlohmann::json, std::shared_ptr<ScriptRecord>, std::shared_ptr<ScriptList>, glm::mat3, glm::mat4>;
 
 /** An object for scripts: members in order */
 struct ScriptRecord {

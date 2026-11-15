@@ -51,6 +51,14 @@ public:
     ScriptTarget& property (const std::string& name, Getter get, Setter set = nullptr);
     ScriptTarget& method (const std::string& name, Method method);
 
+    /**
+     * For objects whose members are not known ahead (a material has whatever values its shader
+     * takes): asked for every name that is not a listed property. `dynamicGet` gives `undefined`
+     * for names the object does not have.
+     */
+    std::function<ScriptValue (const std::string& name)> dynamicGet;
+    std::function<void (const std::string& name, const ScriptValue& value)> dynamicSet;
+
     [[nodiscard]] const Property* find (const std::string& name) const;
     [[nodiscard]] const Method* findMethod (const std::string& name) const;
 

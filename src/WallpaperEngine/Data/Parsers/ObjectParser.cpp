@@ -74,6 +74,7 @@ ObjectData ObjectParser::parseBaseData (const JSON& it, const Project& project) 
     basedata.ledSource = it.optional ("ledsource", false);
     basedata.instanced = it.optional ("instanced", false);
     basedata.lockTransforms = it.optional ("locktransforms", false);
+    basedata.source = std::make_shared<const std::string> (it.dump ());
 
     return basedata;
 }

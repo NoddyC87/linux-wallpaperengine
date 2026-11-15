@@ -47,6 +47,8 @@ struct KeyframeAnimation {
 	bool paused = false;
 	/** Single mode, reached the end */
 	bool finished = false;
+	/** Speed factor scripts set */
+	float rate = 1.0f;
     };
 
     using EventSink = std::function<void (const std::string& name)>;

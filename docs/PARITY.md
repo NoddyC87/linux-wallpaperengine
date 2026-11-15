@@ -276,7 +276,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Animation option `startpaused` | done | R1 |  |
 | Animation option `relative` | done | R1 | Keys are offsets from a static vector value |
 | Animation `events` | partial | R5a | Fired as playback passes them; scripts receive them in R5a |
-| Animation names (lookup by name) | partial | R5a | Stored; lookup is part of the script API |
+| Animation names (lookup by name) | done | R5a | `getAnimation` in scripts |
 | Keyframe `frame` / `value` | done | R1 | |
 | Keyframe handles `front` / `back` (`enabled`, `x`, `y`) | done | R1 | Cubic Bezier solved per whole frame as on Windows; values between whole frames are interpolated (inferred) |
 | Keyframe `step` (hold) | done | R1 | Read from the key being approached |
@@ -431,7 +431,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `fbos` `uvs: repeat` | done | R2b | Targets clamp unless this is set |
 | `fbos` `conditions` | done | R2b |  |
 | `dependencies` | partial | R2b | Parsed |
-| `functions` | missing | R5a | `clear` actions are called from scripts |
+| `functions` | missing | R5a | `clear` actions are called from scripts (`executeMaterialFunction` is accepted and does nothing) |
 | `name`, `group`, `version`, `replacementkey` metadata | done | R2b | Not used at run time on Windows either |
 | Effect chain ping-pong between layer targets | done | R2b | |
 | Final-pass hook straight to the scene target | partial | R2b | The last pass draws into the scene with the layer's transform; the exact blend-state switches around it are not reproduced |
@@ -570,7 +570,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `dropshadow`, `dropshadowsize`, `dropshadowopacity`, `dropshadowcolor`, `dropshadowoffset` | inferred | R3 | Shader path; positive offset is right and down; needs a capture |
 | `blur`, `blursize` | inferred | R3 | Shader path; needs a capture |
 | `depthtest` | missing | R6a | Only matters in 3D scenes |
-| Style keys bindable to properties and scripts | partial | R3 | Outline, blur, shadow and background keys follow user properties live; script access comes with R5a; layout keys (font, alignment, limits) are fixed at load |
+| Style keys bindable to properties and scripts | partial | R3 | Outline, blur, shadow and background keys follow user properties live; scripts reach the background keys and the layout keys (font, alignment, limits), not outline, blur and shadow, which the script API does not list |
 | Effects on text layers | done | R3 | The text draws into a target of its box plus padding and an image layer runs the effects; Audi F1's Perspective clock matches a Windows capture within a few pixels |
 | Relayout when text or style changes | partial | R3 | Text, point size and switching styles on or off; layout keys are fixed at load |
 | Rotation and pivots | done | R3 | Full world matrix, pivot from the layout |
@@ -675,7 +675,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Draw order by slot, no depth sort | done | R4 | Slots are reused in place, never moved; ropes follow emission order |
 | Step order: age and free, emit, then operators | done | R4 | New particles get the operators in the frame they are born |
 | Size, colour and opacity restart from the initial values each frame | done | R4 | Operators multiply |
-| Script control (`play`, `pause`, `stop`, `emitParticles`) | missing | R5a | |
+| Script control (`play`, `pause`, `stop`, `emitParticles`) | done | R5a | |
 
 ## 12. SceneScript
 
@@ -704,7 +704,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `setTimeout`, `setInterval` | done | R5a | On `engine`, in scene time; each returns the function that stops it |
 | `clearTimeout`, `clearInterval` | excluded | R5a | Not part of the script API: the function a timer returns stops it |
 | `requestFeatures` | missing | R5a | |
-| `registerAsset` | partial | R5a | Returns a handle; layers are created from it in the next sub-stage |
+| `registerAsset` | done | R5a | The handle creates layers; nothing is precached |
 | `registerAudioBuffers` (16 / 32 / 64) | done | R5a | Left, right and average; the spectrum itself is revised in R5b |
 | `Vec2`, `Vec3`, `Vec4` | done | R5a | The shipped classes |
 | `Mat3`, `Mat4` | done | R5a | The shipped classes |
@@ -752,13 +752,13 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `getLayerCount` | done | R5a |  |
 | `enumerateLayers` | done | R5a |  |
 | `getLayerIndex` | done | R5a |  |
-| `sortLayer` | missing | R5a | |
-| `createLayer` | missing | R5a | |
-| `destroyLayer` | missing | R5a | |
-| `getInitialLayerConfig` | missing | R5a | |
-| `getCameraTransforms` | missing | R5a | |
-| `setCameraTransforms` | missing | R5a | |
-| `getAnimation` | missing | R5a | |
+| `sortLayer` | done | R5a | The layer list and the draw order move together |
+| `createLayer` | done | R5a | From a model or particle file, an asset handle, or a description as scene files write layers; not from model data (R6a) |
+| `destroyLayer` | done | R5a | Removed once every script of the frame has run |
+| `getInitialLayerConfig` | done | R5a |  |
+| `getCameraTransforms` | done | R5a |  |
+| `setCameraTransforms` | inferred | R5a | Flat scenes: moving the eye slides the scene, `zoom` zooms; turning the camera has no effect until R6a |
+| `getAnimation` | done | R5a | On the scene, layers, effects and materials; without a name, the animation of the script's own value |
 | `createModelData` | missing | R6a | |
 | `destroyModelData` | missing | R6a | |
 | Writable scene properties (bloom, clear colour, camera, parallax, shake, light colours) | partial | R5a | Values stored; several have no renderer effect yet |
@@ -770,20 +770,31 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Layer: `origin`, `scale`, `angles`, `visible` | done | R5a | Angles in degrees |
 | Layer: `name`, `alpha`, `color`, `brightness`, `parallaxDepth` | done | R5a |  |
 | Layer: `getParent`, `getChildren` | done | R5a | |
+| Layer: `setParent` (with and without keeping the place) | done | R5a | Puppet attachment points come with R7 |
+| Layer: `getTransformMatrix`, `rotateObjectSpace` | done | R5a | |
+| Layer: `lookAt`, `lookAtYaw` | inferred | R5a | Which axis faces the target is unchecked |
+| Layer: `solid`; image layer: `perspective` | partial | R5a | Stored; cursor events (next sub-stage) and perspective drawing (R6a) use them |
+| Layer: attachment methods (`getAttachmentIndex`, `getAttachmentMatrix`, `getAttachmentOrigin`, `getAttachmentAngles`) | missing | R7 | |
+| Image and text layers: `getEffect`, `getEffectCount` | done | R5a | |
+| Effect: `getMaterial`, `getMaterialCount`, `setMaterialProperty` | done | R5a | |
+| Effect: `executeMaterialFunction` | partial | R5a | Accepted; effect functions are not run yet |
+| Text layer: `font`, `padding`, `horizontalalign`, `verticalalign`, `anchor`, `limitrows`, `maxrows`, `limitwidth`, `maxwidth` | done | R5a | The text is laid out again on a change |
+| Animation object: `fps`, `frameCount`, `duration`, `name`, `rate`, `play`, `pause`, `stop`, `isPlaying`, `getFrame`, `setFrame` | done | R5a | |
+| `transformAttachmentToTexture` | missing | R7 | |
 | Image layer: `size`, `alignment` (read) | done | R5a | |
-| Text layer: `pointsize`, `opaquebackground`, `backgroundcolor` | done | R5a | The other text keys (font, alignment, limits) come in the next sub-stage |
+| Text layer: `pointsize`, `opaquebackground`, `backgroundcolor` | done | R5a |  |
 | Effect: `name`, `visible` | done | R5a | |
-| Material: the values the scene gives the pass | partial | R5a | Values the scene does not list are not reachable yet |
-| Layer: `getMaterial`, `getMaterialCount` | missing | R5a | |
-| Layer: `setMaterialProperty` | missing | R5a | |
-| Layer: `executeMaterialFunction` | missing | R5a | |
+| Material: the values the scene gives the pass | done | R5a | Every value the material's shader takes; one the scene does not list is added to it |
+| Layer: `getMaterial`, `getMaterialCount` | done | R5a | The layer's own material |
+| Layer: `setMaterialProperty` | done | R5a |  |
+| Layer: `executeMaterialFunction` | partial | R5a | Accepted; effect functions are not run yet |
 | Text layer: `text` | done | R5a | |
-| Image layer: `getTextureAnimation` | missing | R5a | |
-| Texture animation: `rate`, `frameCount`, `duration`, `pause`, `isPlaying`, `setFrame`, `getFrame` | missing | R5a | |
+| Image layer: `getTextureAnimation` | done | R5a |  |
+| Texture animation: `rate`, `frameCount`, `duration`, `pause`, `isPlaying`, `setFrame`, `getFrame` | done | R5a | Also `play`, `stop`, `join`; a layer follows the shared clock until a script takes its animation over |
 | Image layer: `getVideoTexture` | missing | R5b | |
 | Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | missing | R5b | |
 | Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | missing | R5b | |
-| Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | missing | R5a | |
+| Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | done | R5a | `instance`: alpha, size, count, speed, lifetime, rate, colorn, controlpoint0-7; control point angles are not there |
 | Camera paths layer: `fov`, `zoom`, `queuemode` | missing | R6a | |
 | Model layer: animation layer methods, `rootmotion` | missing | R6a | |
 | Model data object (`applyData`, `replaceData`, vertex formats) | missing | R6a | |
@@ -1559,15 +1570,15 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 27 | 15 | 24 | 0 | 7 | 0 | 73 |
 | 3. Layers | 12 | 15 | 33 | 0 | 1 | 2 | 63 |
-| 4. Animation and bindings | 1 | 4 | 18 | 0 | 1 | 0 | 24 |
+| 4. Animation and bindings | 1 | 3 | 19 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
-| 11. Particles | 5 | 7 | 58 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 36 | 12 | 60 | 0 | 1 | 1 | 110 |
+| 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
+| 12. SceneScript | 25 | 13 | 79 | 0 | 3 | 1 | 121 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
 | 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
@@ -1585,4 +1596,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **545** | **165** | **402** | **0** | **76** | **39** | **1227** |
+| **Total** | **533** | **165** | **423** | **0** | **78** | **39** | **1238** |

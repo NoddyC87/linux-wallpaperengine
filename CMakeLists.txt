@@ -559,6 +559,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Scripting/ScriptValue.cpp
     src/WallpaperEngine/Scripting/SceneBindings.h
     src/WallpaperEngine/Scripting/SceneBindings.cpp
+    src/WallpaperEngine/Scripting/LayerBindings.cpp
 
     src/WallpaperEngine/Maths.h
     src/WallpaperEngine/Maths.cpp)

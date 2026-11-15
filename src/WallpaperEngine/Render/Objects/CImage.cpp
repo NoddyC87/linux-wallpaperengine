@@ -510,6 +510,15 @@ void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
     );
 }
 
+Effects::CPass* CImage::findPass (const ImageEffect* effect, const int index) const {
+    for (const auto& entry : this->m_effectPasses) {
+	if (entry.effect == effect && entry.index == index) {
+	    return entry.pass;
+	}
+    }
+    return nullptr;
+}
+
 std::vector<bool> CImage::effectVisibility () const {
     std::vector<bool> visible;
     visible.reserve (this->m_image.effects.size ());
@@ -524,6 +533,7 @@ void CImage::rebuildPasses () {
 	delete pass;
     }
     this->m_passes.clear ();
+    this->m_effectPasses.clear ();
     this->m_passFlips.clear ();
     this->m_swaps.clear ();
     this->m_filteredBinds.clear ();
@@ -569,10 +579,12 @@ void CImage::setup () {
     const auto& debug = this->getScene ().getContext ().getApp ().getContext ().settings.render.debug;
 
     // copy pass to the composite layer
+    int ownIndex = 0;
     for (const auto& cur : this->getImage ().model->material->passes) {
 	this->m_passes.push_back (
 	    new CPass (*this, std::make_shared<FBOProvider> (this), *cur, std::nullopt, std::nullopt, std::nullopt)
 	);
+	this->m_effectPasses.push_back ({ nullptr, ownIndex++, this->m_passes.back () });
 	this->m_passFlips.push_back (true);
     }
 
@@ -615,6 +627,8 @@ void CImage::setup () {
 	    auto endEffect = cur->effect->passes.end ();
 	    auto curOverride = cur->passOverrides.begin ();
 	    auto endOverride = cur->passOverrides.end ();
+	    // counts the effect's steps that draw with a material: scripts name them by this
+	    int materialIndex = 0;
 
 	    for (; curEffect != endEffect; ++curEffect) {
 		const EffectPass& effectPass = **curEffect;
@@ -683,6 +697,7 @@ void CImage::setup () {
 				: std::optional<std::reference_wrapper<std::string>> (std::nullopt);
 
 			    this->m_passes.push_back (new CPass (*this, fboProvider, *pass, override, *binds, target));
+			    this->m_effectPasses.push_back ({ cur.get (), materialIndex, this->m_passes.back () });
 			    this->m_passFlips.push_back (
 				effectPass.target.has_value () || effectPass.compose || &effectPass == lastOpenPass
 			    );
@@ -693,6 +708,7 @@ void CImage::setup () {
 		    if (curOverride != endOverride) {
 			++curOverride;
 		    }
+		    ++materialIndex;
 		}
 	    }
 	}
@@ -870,7 +886,8 @@ void CImage::pinpongFramebuffer (std::shared_ptr<const CFBO>* drawTo, std::share
 void CImage::render () {
     // an effect was switched on or off (a user setting, an animation, a script): build the chain
     // again for the effects that are on now
-    if (this->effectVisibility () != this->m_effectVisibility) {
+    if (this->m_chainChanged || this->effectVisibility () != this->m_effectVisibility) {
+	this->m_chainChanged = false;
 	this->rebuildPasses ();
     }
 
