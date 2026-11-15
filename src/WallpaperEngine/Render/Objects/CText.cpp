@@ -6,6 +6,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <vector>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -19,7 +20,6 @@
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/Shader.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
-#include "WallpaperEngine/Scripting/ScriptEngine.h"
 
 using namespace WallpaperEngine::Render::Objects;
 using namespace WallpaperEngine::Render;
@@ -313,22 +313,9 @@ int horizontalIndex (const std::string& name) { return name == "center" ? 1 : na
 int verticalIndex (const std::string& name) { return name == "center" ? 1 : name == "top" ? 2 : 0; }
 } // namespace
 
-CText::CText (Wallpapers::CScene& scene, const Text& text) :
-    CObject (scene, text), ScriptableObject (scene, text), m_text (text) {
-    this->registerProperty ("color", *text.color->value);
-    this->registerProperty ("alpha", *text.alpha->value);
-    this->registerProperty ("origin", *text.origin->value);
-    this->registerProperty ("scale", *text.scale->value);
-    this->registerProperty ("visible", *text.visible->value);
-    this->registerProperty ("pointSize", *text.pointSize->value);
-    this->registerProperty ("text", *text.text->value);
-}
+CText::CText (Wallpapers::CScene& scene, const Text& text) : CObject (scene, text), m_text (text) { }
 
 CText::~CText () {
-    if (m_layerHandle != Scripting::kInvalidLayerHandle) {
-	this->getScene ().getScriptEngine ().destroyLayer (m_layerHandle);
-	m_layerHandle = Scripting::kInvalidLayerHandle;
-    }
     for (GLuint* buffer : { &m_quadVbo, &m_glyphVbo }) {
 	if (*buffer != 0) {
 	    glDeleteBuffers (1, buffer);
@@ -347,13 +334,7 @@ CText::~CText () {
 }
 
 void CText::setup () {
-    const bool scripted = m_text.text->value->getScriptSource ().has_value ();
-
-    rebuild (m_text.text->value->getString ());
-
-    if (scripted) {
-	initScriptLayer ();
-    }
+    rebuild (this->currentText ());
 
     m_valid = m_fonts != nullptr && m_fonts->valid ();
 
@@ -389,19 +370,26 @@ void CText::ensureEffectLayer () {
     m_effectLayer->setup ();
 }
 
-void CText::initScriptLayer () {
-    const auto& script = m_text.text->value->getScriptSource ();
-
-    if (!script.has_value ()) {
-	return;
-    }
-
-    m_layerHandle = this->getScene ().getScriptEngine ().createLayerScript (
-	*script, m_text.text->value->getProperties (), m_text.text->value->getString ()
-    );
-
-    if (m_layerHandle == Scripting::kInvalidLayerHandle) {
-	sLog.error ("CText: createLayerScript failed for '", m_text.name, "'");
+std::string CText::currentText () const {
+    // a text made of digits only is loaded as a number
+    const auto& value = *m_text.text->value;
+    switch (value.getType ()) {
+	case DynamicValue::String:
+	    {
+		// scripts blank a text with "\0"
+		const std::string& text = value.getString ();
+		return text.substr (0, text.find ('\0'));
+	    }
+	case DynamicValue::Int:
+	    return std::to_string (value.getInt ());
+	case DynamicValue::Float:
+	    {
+		std::ostringstream stream;
+		stream << value.getFloat ();
+		return stream.str ();
+	    }
+	default:
+	    return {};
     }
 }
 
@@ -655,18 +643,8 @@ void CText::render () {
     std::string str = "Text " + this->getObject ().name + " (" + std::to_string (this->getObject ().id) + ")";
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
 #endif /* DEBUG */
-    std::string renderedText;
-    if (m_layerHandle != Scripting::kInvalidLayerHandle) {
-	auto& se = this->getScene ().getScriptEngine ();
-	se.tickLayer (
-	    m_layerHandle, static_cast<double> (getScene ().getTime ()),
-	    static_cast<double> (getScene ().getDeltaTime ()), static_cast<double> (getScene ().getFps ())
-	);
-	renderedText = se.layerText (m_layerHandle);
-    } else {
-	// a text bound to a user property changes with it
-	renderedText = m_text.text->value->getString ();
-    }
+    // the text follows its user property and its script
+    const std::string renderedText = this->currentText ();
 
     if (renderedText != m_lastRenderedText || m_text.pointSize->value->getFloat () != m_lastPointSize
 	|| this->distanceMode () != m_lastDistanceMode) {

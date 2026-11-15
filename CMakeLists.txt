@@ -274,19 +274,21 @@ set_target_properties(ceflib
 ADD_LOGICAL_TARGET(libcef_lib "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
 PRINT_CEF_CONFIG()
 
-# Embed scene-script builtins (builtins.js) into a generated header, so the JS can
-# live in its own file (lint/syntax-highlight friendly) instead of an inline literal.
+# Embed the script host's own JavaScript (host.js, intl.js) into a generated header, so it can
+# live in its own files (lint/syntax-highlight friendly) instead of inline literals.
 # Added to the global include_directories so both the library and the tests target
 # (which recompiles the common sources) can find the generated header.
 set(WPENGINE_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-set(WPENGINE_BUILTINS_JS "${CMAKE_CURRENT_SOURCE_DIR}/src/WallpaperEngine/Scripting/resources/builtins.js")
-file(READ "${WPENGINE_BUILTINS_JS}" WPENGINE_SCRIPT_BUILTINS)
+set(WPENGINE_SCRIPT_RESOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/WallpaperEngine/Scripting/resources")
+file(READ "${WPENGINE_SCRIPT_RESOURCES}/host.js" WPENGINE_SCRIPT_HOST)
+file(READ "${WPENGINE_SCRIPT_RESOURCES}/intl.js" WPENGINE_SCRIPT_INTL)
 configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/WallpaperEngine/Scripting/resources/Builtins.generated.h.in"
-    "${WPENGINE_GENERATED_DIR}/WallpaperEngine/Scripting/Builtins.generated.h"
+    "${WPENGINE_SCRIPT_RESOURCES}/Resources.generated.h.in"
+    "${WPENGINE_GENERATED_DIR}/WallpaperEngine/Scripting/Resources.generated.h"
     @ONLY)
-# re-run configuration (regenerating the header) whenever the .js changes
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${WPENGINE_BUILTINS_JS}")
+# re-run configuration (regenerating the header) whenever the scripts change
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${WPENGINE_SCRIPT_RESOURCES}/host.js" "${WPENGINE_SCRIPT_RESOURCES}/intl.js")
 
 include_directories(
     ${WPENGINE_GENERATED_DIR}
@@ -545,34 +547,18 @@ set(COMMON_SOURCES
     src/WallpaperEngine/VideoPlayback/MPV/MemoryStreamProtocol.cpp
     src/WallpaperEngine/VideoPlayback/MPV/MemoryStreamProtocol.h
 
-    src/WallpaperEngine/Scripting/Adapters/ObjectAdapter.h
-    src/WallpaperEngine/Scripting/Adapters/ObjectAdapter.cpp
-    src/WallpaperEngine/Scripting/Adapters/VectorAdapter.h
-    src/WallpaperEngine/Scripting/Adapters/VectorAdapter.cpp
-    src/WallpaperEngine/Scripting/Adapters/ScriptableObjectAdapter.h
-    src/WallpaperEngine/Scripting/Adapters/ScriptableObjectAdapter.cpp
-
-    src/WallpaperEngine/Scripting/Modules/ColorModule.h
-    src/WallpaperEngine/Scripting/Modules/ColorModule.cpp
-    src/WallpaperEngine/Scripting/Modules/MathModule.h
-    src/WallpaperEngine/Scripting/Modules/MathModule.cpp
-    src/WallpaperEngine/Scripting/Modules/ScriptModule.h
-    src/WallpaperEngine/Scripting/Modules/ScriptModule.cpp
-
-    src/WallpaperEngine/Scripting/ConsoleObject.h
-    src/WallpaperEngine/Scripting/ConsoleObject.cpp
-    src/WallpaperEngine/Scripting/EngineObject.h
-    src/WallpaperEngine/Scripting/EngineObject.cpp
-    src/WallpaperEngine/Scripting/InputObject.h
-    src/WallpaperEngine/Scripting/InputObject.cpp
-    src/WallpaperEngine/Scripting/SceneObject.h
-    src/WallpaperEngine/Scripting/SceneObject.cpp
     src/WallpaperEngine/Scripting/ScriptEngine.h
-    src/WallpaperEngine/Scripting/ScriptPropertiesObject.h
-    src/WallpaperEngine/Scripting/ScriptPropertiesObject.cpp
     src/WallpaperEngine/Scripting/ScriptEngine.cpp
-    src/WallpaperEngine/Scripting/ScriptableObject.h
-    src/WallpaperEngine/Scripting/ScriptableObject.cpp
+    src/WallpaperEngine/Scripting/ScriptLocale.h
+    src/WallpaperEngine/Scripting/ScriptLocale.cpp
+    src/WallpaperEngine/Scripting/ScriptStorage.h
+    src/WallpaperEngine/Scripting/ScriptStorage.cpp
+    src/WallpaperEngine/Scripting/ScriptTarget.h
+    src/WallpaperEngine/Scripting/ScriptTarget.cpp
+    src/WallpaperEngine/Scripting/ScriptValue.h
+    src/WallpaperEngine/Scripting/ScriptValue.cpp
+    src/WallpaperEngine/Scripting/SceneBindings.h
+    src/WallpaperEngine/Scripting/SceneBindings.cpp
 
     src/WallpaperEngine/Maths.h
     src/WallpaperEngine/Maths.cpp)
@@ -595,7 +581,8 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Harnesses/RenderHarness.h
         src/WallpaperEngine/Testing/Cases/MouseCoordinates.cpp
         src/WallpaperEngine/Testing/Cases/PropertyParser.cpp
-        src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp)
+        src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp
+        src/WallpaperEngine/Testing/Cases/Scripting.cpp)
 endif()
 
 add_library(

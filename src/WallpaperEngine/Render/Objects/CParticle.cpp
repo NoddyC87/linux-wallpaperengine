@@ -20,12 +20,8 @@ using namespace WallpaperEngine::Render::Utils;
 using namespace WallpaperEngine::Data::Model;
 
 CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
-    CObject (scene, particle), CRenderable (scene, particle, *particle.material->material),
-    ScriptableObject (scene, particle), m_particle (particle), m_rng (scene.getParticleRandom ()) {
-    this->registerProperty ("scale", *particle.scale->value);
-    this->registerProperty ("angles", *particle.angles->value);
-    this->registerProperty ("visible", *particle.visible->value);
-    this->registerProperty ("parallaxDepth", *particle.parallaxDepth->value);
+    CObject (scene, particle), CRenderable (scene, particle, *particle.material->material), m_particle (particle),
+    m_rng (scene.getParticleRandom ()) {
 
     this->detectTexture ();
     // Read renderer configuration early to determine rendering mode

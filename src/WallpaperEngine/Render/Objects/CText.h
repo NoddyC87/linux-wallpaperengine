@@ -12,8 +12,6 @@
 
 #include "WallpaperEngine/Render/CObject.h"
 #include "WallpaperEngine/Render/Text/TextLayout.h"
-#include "WallpaperEngine/Scripting/ScriptEngine.h"
-#include "WallpaperEngine/Scripting/ScriptableObject.h"
 
 // Forward-declare FreeType types to avoid leaking the header into users.
 struct FT_LibraryRec_;
@@ -42,7 +40,7 @@ using namespace WallpaperEngine::Data::Model;
  * A text layer with effects draws into its own render target and an image layer built by the
  * parser runs the effects on it.
  */
-class CText final : virtual public CObject, public Scripting::ScriptableObject {
+class CText final : public CObject {
 public:
     CText (Wallpapers::CScene& scene, const Text& text);
     ~CText () override;
@@ -58,20 +56,20 @@ private:
     void buildGlyphMesh ();
     void uploadQuadVertices ();
     /** Outline, blur or shadow in use (or `msdf` set): glyphs are drawn from distance fields */
+    /** The text to draw now: what the scene, a user property or a script last gave */
+    [[nodiscard]] std::string currentText () const;
     [[nodiscard]] bool distanceMode () const;
     /** Background panel, then the glyphs; `mvp` takes the text's own space (y up, box centred) */
     void draw (const glm::mat4& mvp, const glm::vec4& color);
 
     /** Shift (scene space) that keeps an anchored layer on its edge of the visible screen */
     [[nodiscard]] glm::vec3 anchorShift () const;
-    void initScriptLayer ();
 
     const Text& m_text;
     std::string m_lastRenderedText;
     float m_lastPointSize = 0.0f;
     bool m_lastDistanceMode = false;
     uint64_t m_atlasGeneration = 0;
-    Scripting::ScriptLayerHandle m_layerHandle = Scripting::kInvalidLayerHandle;
 
     std::unique_ptr<Typography::FontSet> m_fonts;
     Typography::Layout m_layout;

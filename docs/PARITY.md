@@ -263,7 +263,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | User binding `type: system` | partial | A2 | Recognised; no system values are supplied yet |
 | User binding `type: usershortcut` | partial | A2 | Recognised; shortcuts are an app feature |
 | Animation binding (`animation`) | done | R1 |  |
-| Script binding (`script`) | partial | R5a | See section 12 |
+| Script binding (`script`) | done | R5a | See section 12 |
 | `scriptproperties` | done | R5a | |
 | User, animation and script bindings on the same value | inferred | R1 | All three attach; the animation is applied each frame before scripts run. The order on Windows is not known |
 | Animation option `length` | done | R1 | Required; an animation without a positive `length` and `fps` is rejected |
@@ -683,29 +683,34 @@ the rows are `inferred` until a capture of the same gallery exists.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| JavaScript engine | partial | R5a | QuickJS instead of V8 |
+| JavaScript engine | partial | R5a | QuickJS instead of V8; one script may run for 3 s per call before it is stopped |
 | ES module syntax | done | R5a | |
-| Shipped base classes and modules loaded at run time | missing | R5a | Own small copies today |
-| `Intl` and `toLocale*String` | missing | R5a | Clock wallpapers depend on it |
+| One script per bound value; `thisLayer` and `thisObject` switched before each call | done | R5a | |
+| Scripts on layer values, scene settings, effect visibility and material values | done | R5a | |
+| Script properties (`scriptproperties`) applied before `init`, and again when a bound user property changes | done | R5a | |
+| Script errors named by layer and property | done | R5a | The first three per script are shown; the other scripts keep running |
+| Shipped base classes and modules loaded at run time | done | R5a | `assets/scripts/jsclasses/baseclasses.js` and `assets/scripts/jsmodules`, read from the install |
+| `Intl` and `toLocale*String` | partial | R5a | Own implementation of what clock and calendar scripts use: date, time and number formats, `Intl.DateTimeFormat` (with `formatToParts`), `Intl.NumberFormat`, time zones by name. Names and field order come from the system's locale data, English when the locale is not installed |
 | `engine` | partial | R5a | See 12.2 |
 | `input` | done | R5a | |
 | `thisScene` | partial | R5a | See 12.3 |
 | `thisLayer` | partial | R5a | See 12.4 |
-| `thisObject` | missing | R5a | |
-| `localStorage` | partial | R5a | In memory only |
+| `thisObject` | done | R5a | The layer, the scene, the effect or the material the script's value belongs to |
+| `localStorage` | done | R5a | See 12.2 |
 | `shared` | done | R5a | |
 | `console` (`log`, `error`) | done | R5a | |
 | `createScriptProperties()` builder (`addSlider`, `addCheckbox`, `addText`, `addCombo`, `addColor`, `finish`) | done | R5a | |
 | `scriptProperties` | done | R5a | |
-| `setTimeout`, `setInterval` | done | R5a | |
-| `clearTimeout`, `clearInterval` | done | R5a | |
+| `setTimeout`, `setInterval` | done | R5a | On `engine`, in scene time; each returns the function that stops it |
+| `clearTimeout`, `clearInterval` | excluded | R5a | Not part of the script API: the function a timer returns stops it |
 | `requestFeatures` | missing | R5a | |
-| `registerAsset` | missing | R5a | |
-| `registerAudioBuffers` (16 / 32 / 64) | missing | R5a | |
-| `Vec2`, `Vec3`, `Vec4` | partial | R5a | Own implementation |
-| `WEMath` module | partial | R5a | `mix`, `smoothStep` |
-| `WEColor` module | partial | R5a | `expandColor`, `normalizeColor` |
-| `WEVector` module | missing | R5a | unchecked |
+| `registerAsset` | partial | R5a | Returns a handle; layers are created from it in the next sub-stage |
+| `registerAudioBuffers` (16 / 32 / 64) | done | R5a | Left, right and average; the spectrum itself is revised in R5b |
+| `Vec2`, `Vec3`, `Vec4` | done | R5a | The shipped classes |
+| `Mat3`, `Mat4` | done | R5a | The shipped classes |
+| `WEMath` module | done | R5a | The shipped module |
+| `WEColor` module | done | R5a | The shipped module |
+| `WEVector` module | done | R5a | The shipped module |
 | `MediaPlaybackEvent` constants | done | R5a | |
 | Script tick order relative to the scene update | partial | R5a | Needs a logging run on Windows |
 
@@ -716,37 +721,37 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `engine.frametime` | done | R5a | |
 | `engine.runtime` | done | R5a | |
 | `engine.timeOfDay` | done | R5a | |
-| `engine.openUserShortcut` | partial | R5a | Click-only rule unchecked |
-| `engine.userProperties` | missing | R5a | unchecked |
-| `engine.screenResolution` | missing | R5a | |
-| `engine.canvasSize` | missing | R5a | |
-| `engine.isRunningInEditor` | missing | R5a | |
-| `engine.isPortrait` | missing | R5a | |
-| `engine.isLandscape` | missing | R5a | |
-| `engine.isMobileDevice` | missing | R5a | |
-| `engine.isDesktopDevice` | missing | R5a | |
-| `engine.isWallpaper` | missing | R5a | |
-| `engine.isScreensaver` | missing | R5a | |
-| `engine.isObjectValid` | missing | R5a | |
-| `input.cursorWorldPosition` | done | R5a | |
-| `input.cursorScreenPosition` | done | R5a | |
-| `input.cursorLeftDown` | done | R5a | |
+| `engine.openUserShortcut` | partial | R5a | Always false; shortcuts come with A2 |
+| `engine.userProperties` | done | R5a | Colours as Vec3; follows changes |
+| `engine.screenResolution` | done | R5a |  |
+| `engine.canvasSize` | done | R5a |  |
+| `engine.isRunningInEditor` | done | R5a | Always false |
+| `engine.isPortrait` | done | R5a |  |
+| `engine.isLandscape` | done | R5a |  |
+| `engine.isMobileDevice` | done | R5a | Always false |
+| `engine.isDesktopDevice` | done | R5a | Always true |
+| `engine.isWallpaper` | done | R5a |  |
+| `engine.isScreensaver` | partial | R5a | Always false until there is a screensaver (A5) |
+| `engine.isObjectValid` | done | R5a |  |
+| `input.cursorWorldPosition` | done | R5a |  |
+| `input.cursorScreenPosition` | inferred | R5a | Pixels from the top left corner of the screen; the origin on Windows is unchecked |
+| `input.cursorLeftDown` | done | R5a |  |
 | `localStorage.get` | done | R5a | |
 | `localStorage.set` | done | R5a | |
-| `localStorage.delete` | partial | R5a | Named `remove` today |
+| `localStorage.delete` | done | R5a | `remove` is kept as a second name |
 | `localStorage.clear` | done | R5a | |
-| `localStorage` locations (`LOCATION_GLOBAL`, `LOCATION_SCREEN`) | missing | R5a | |
-| `localStorage` saved to disk | missing | R5a | |
+| `localStorage` locations (`LOCATION_GLOBAL`, `LOCATION_SCREEN`) | partial | R5a | Both kept apart; every screen shares one "screen" store until monitors have identities (A1a) |
+| `localStorage` saved to disk | done | R5a | One JSON file per wallpaper under `~/.local/share/linux-wallpaperengine/scenestorage`, not Wallpaper Engine's binary format |
 
 ### 12.3 `thisScene`
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | `getLayer` | done | R5a | |
-| `getLayerByID` | missing | R5a | |
-| `getLayerCount` | missing | R5a | |
-| `enumerateLayers` | missing | R5a | |
-| `getLayerIndex` | missing | R5a | |
+| `getLayerByID` | done | R5a |  |
+| `getLayerCount` | done | R5a |  |
+| `enumerateLayers` | done | R5a |  |
+| `getLayerIndex` | done | R5a |  |
 | `sortLayer` | missing | R5a | |
 | `createLayer` | missing | R5a | |
 | `destroyLayer` | missing | R5a | |
@@ -762,8 +767,13 @@ the rows are `inferred` until a capture of the same gallery exists.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| Layer: `origin`, `scale`, `angles`, `visible` | partial | R5a | |
-| Layer: `name`, `alpha`, `color`, `brightness`, `parallaxDepth` | partial | R5a | unchecked |
+| Layer: `origin`, `scale`, `angles`, `visible` | done | R5a | Angles in degrees |
+| Layer: `name`, `alpha`, `color`, `brightness`, `parallaxDepth` | done | R5a |  |
+| Layer: `getParent`, `getChildren` | done | R5a | |
+| Image layer: `size`, `alignment` (read) | done | R5a | |
+| Text layer: `pointsize`, `opaquebackground`, `backgroundcolor` | done | R5a | The other text keys (font, alignment, limits) come in the next sub-stage |
+| Effect: `name`, `visible` | done | R5a | |
+| Material: the values the scene gives the pass | partial | R5a | Values the scene does not list are not reachable yet |
 | Layer: `getMaterial`, `getMaterialCount` | missing | R5a | |
 | Layer: `setMaterialProperty` | missing | R5a | |
 | Layer: `executeMaterialFunction` | missing | R5a | |
@@ -1212,7 +1222,7 @@ Windows-only keys are listed in section 28 instead.
 | `paireddevices` | Paired mobile devices | missing | O2 |
 | `applicationwhitelist` | Application wallpapers the user has accepted | missing | O1 |
 | Playlist state files | Current item and queue, plus elapsed time while closed | missing | A1b |
-| Script storage files | `localStorage` contents per scene | missing | R5a |
+| Script storage files | `localStorage` contents per scene | done | R5a |
 | Thumbnail cache | Cached previews for the app | missing | A2 |
 | Daily configuration backups (seven kept) | Fallback when the configuration cannot be read | missing | A5 |
 | Log file | Appended engine log | partial | A5 |
@@ -1549,7 +1559,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 27 | 15 | 24 | 0 | 7 | 0 | 73 |
 | 3. Layers | 12 | 15 | 33 | 0 | 1 | 2 | 63 |
-| 4. Animation and bindings | 1 | 5 | 17 | 0 | 1 | 0 | 24 |
+| 4. Animation and bindings | 1 | 4 | 18 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
@@ -1557,7 +1567,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
 | 11. Particles | 5 | 7 | 58 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
+| 12. SceneScript | 36 | 12 | 60 | 0 | 1 | 1 | 110 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
 | 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
@@ -1566,7 +1576,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
-| 21. Configuration keys | 73 | 14 | 0 | 0 | 0 | 0 | 87 |
+| 21. Configuration keys | 72 | 14 | 1 | 0 | 0 | 0 | 87 |
 | 22. App: Installed | 39 | 4 | 2 | 0 | 0 | 0 | 45 |
 | 23. App: property panel and presets | 22 | 6 | 11 | 0 | 0 | 0 | 39 |
 | 24. App: Workshop and Discover | 37 | 4 | 2 | 0 | 0 | 0 | 43 |
@@ -1575,4 +1585,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **569** | **168** | **367** | **0** | **75** | **38** | **1217** |
+| **Total** | **545** | **165** | **402** | **0** | **76** | **39** | **1227** |

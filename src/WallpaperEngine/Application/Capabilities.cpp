@@ -94,8 +94,13 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     caps["propertyTypes"] = { "color",        "bool", "slider",    "combo",        "text", "textinput",
 			      "scenetexture", "file", "directory", "usershortcut", "group" };
     caps["scripting"] = {
-	{ "engine", "quickjs" },   { "cursorEvents", false },           { "sceneMutation", false },
-	{ "audioBuffers", false }, { "persistentLocalStorage", false },
+	{ "engine", "quickjs" },
+	{ "baseClasses", "shipped" },
+	{ "localeFormatting", true },
+	{ "cursorEvents", false },
+	{ "sceneMutation", false },
+	{ "audioBuffers", true },
+	{ "persistentLocalStorage", true },
     };
     caps["audio"] = { { "spectrumBands", { 16, 32, 64 } }, { "stereo", true }, { "soundLayers", "basic" } };
     caps["video"] = { { "player", "mpv" }, { "fitModes", false } };

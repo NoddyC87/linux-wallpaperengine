@@ -5,7 +5,7 @@
 #include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
-#include "WallpaperEngine/Scripting/ScriptEngine.h"
+#include "WallpaperEngine/Scripting/SceneBindings.h"
 
 namespace WallpaperEngine::Render {
 class Camera;
@@ -25,6 +25,13 @@ public:
     ~CScene () override;
 
     [[nodiscard]] Scripting::ScriptEngine& getScriptEngine () const;
+    [[nodiscard]] Scripting::SceneBindings& getScriptBindings () const { return *this->m_scripts; }
+    /** The pointer as a 0-1 fraction of the scene, y up */
+    [[nodiscard]] glm::vec2 getPointerScene () const { return this->m_pointerScene; }
+    /** Pixels of the screen (or window) the scene is shown on; the whole output before the first frame */
+    [[nodiscard]] glm::vec2 getScreenSize () const;
+    /** The name of that screen; empty before the first frame */
+    [[nodiscard]] const std::string& getScreenName () const { return this->m_screenName; }
     [[nodiscard]] Camera& getCamera () const;
 
     [[nodiscard]] const Scene& getScene () const;
@@ -98,7 +105,9 @@ private:
     Render::CObject* dispatchObjectType (const Object& object);
     void addObjectToRenderOrder (const Object& object);
 
-    std::unique_ptr<Scripting::ScriptEngine> m_scriptEngine;
+    std::unique_ptr<Scripting::SceneBindings> m_scripts;
+    glm::vec2 m_screenSize = { 0.0f, 0.0f };
+    std::string m_screenName;
     std::unique_ptr<Camera> m_camera;
     ObjectUniquePtr m_bloomObjectData;
     CObject* m_bloomObject = nullptr;

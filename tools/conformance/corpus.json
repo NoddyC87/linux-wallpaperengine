@@ -357,6 +357,16 @@
       "note": "Child particle systems: bursts where particles die (in their colour), trails that follow particles, a flash where they spawn, a static child beside its parent"
     },
     {
+      "id": "micro-scripts",
+      "source": "micro:scripts",
+      "frames": [
+        10,
+        40
+      ],
+      "tolerance": 0.001,
+      "note": "Scene scripts: scripts on position, angles, colour, alpha, visibility and text; script properties bound to a user property; timers; scripts on a scene setting, an effect and a material value; imports, shared state, storage, dates by locale; a failing script"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [

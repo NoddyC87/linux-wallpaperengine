@@ -1,0 +1,9 @@
+// This file is generated from host.js and intl.js by CMake (configure_file). Do not edit.
+#pragma once
+
+namespace WallpaperEngine::Scripting {
+inline constexpr const char* SCENE_SCRIPT_HOST = R"JS(
+@WPENGINE_SCRIPT_HOST@)JS";
+inline constexpr const char* SCENE_SCRIPT_INTL = R"JS(
+@WPENGINE_SCRIPT_INTL@)JS";
+} // namespace WallpaperEngine::Scripting

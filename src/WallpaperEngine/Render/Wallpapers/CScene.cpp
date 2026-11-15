@@ -60,7 +60,7 @@ CScene::CScene (
     auto scene = wallpaper.as<Scene> ();
 
     // setup scripting engine
-    this->m_scriptEngine = std::make_unique<Scripting::ScriptEngine> (*this, context.getMediaSource ());
+    this->m_scripts = std::make_unique<Scripting::SceneBindings> (*this);
     // setup the scene camera
     this->m_camera = std::make_unique<Camera> (*this, scene->camera);
 
@@ -203,9 +203,15 @@ CScene::CScene (
 
 	this->m_objectsByRenderOrder.push_back (this->m_bloomObject);
     }
+
+    // every layer exists: tell scripts about them and start the scene's scripts
+    this->m_scripts->bind ();
 }
 
 CScene::~CScene () {
+    // scripts end first: their `destroy` may still use the layers
+    this->m_scripts.reset ();
+
     // bloom object is in the objects list, so no need to explicitly delete it
     this->m_bloomObject = nullptr;
 
@@ -338,12 +344,21 @@ void CScene::addObjectToRenderOrder (const Object& object) {
     }
 }
 
-ScriptEngine& CScene::getScriptEngine () const { return *this->m_scriptEngine; }
+Scripting::ScriptEngine& CScene::getScriptEngine () const { return this->m_scripts->engine (); }
+
+glm::vec2 CScene::getScreenSize () const {
+    if (this->m_screenSize.x > 0.0f && this->m_screenSize.y > 0.0f) {
+	return this->m_screenSize;
+    }
+    const auto& output = this->getContext ().getOutput ();
+    return { output.getFullWidth (), output.getFullHeight () };
+}
 Camera& CScene::getCamera () const { return *this->m_camera; }
 
 void CScene::renderFrame (const glm::ivec4& viewport) {
     // ensure the virtual mouse position is up to date
     this->updateMouse (viewport);
+    this->m_screenSize = { viewport.z, viewport.w };
 
     this->m_frametime = glm::clamp (g_Time - g_TimeLast, 0.0001f, 0.25f);
 
@@ -364,7 +379,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     }
 
     // run a tick in the javascript logic
-    this->getScriptEngine ().tick ();
+    this->m_scripts->tick ();
 
     // update main textures for images
     for (const auto& cur : this->m_objectsByRenderOrder) {

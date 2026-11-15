@@ -1,0 +1,227 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"camerashakespeed": {
+			"script": "'use strict';\n// a script on a scene setting: thisObject is the scene, there is no layer\nexport function update(value) {\n\tthisObject.clearcolor = new Vec3(0.05, 0.05 + 0.1 * Math.abs(Math.sin(engine.runtime)), 0.12);\n\tshared.sceneScript = (typeof thisLayer) + ' ' + (thisObject === thisScene);\n\treturn value;\n}\n",
+			"value": 3
+		},
+		"clearcolor": "0.05 0.05 0.12",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "mover",
+			"image": "models/util/solidlayer.json",
+			"origin": {
+				"script": "'use strict';\nexport function update(value) {\n\tvalue.x = 200 + engine.runtime * 300;\n\treturn value;\n}\n",
+				"value": "200 950 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "80 80",
+			"color": "0.9 0.3 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "follower",
+			"image": "models/util/solidlayer.json",
+			"origin": "200 860 0",
+			"scale": {
+				"script": "'use strict';\nlet leader;\nexport function init(value) {\n\tleader = thisScene.getLayer('mover');\n\treturn value;\n}\n// one script moving more than its own property\nexport function update(value) {\n\tthisLayer.origin = leader.origin.add(new Vec3(0, -90, 0));\n\tthisLayer.angles = new Vec3(0, 0, -leader.origin.x * 0.1);\n\treturn value;\n}\n",
+				"value": "1 1 1"
+			},
+			"angles": "0 0 0",
+			"size": "60 60",
+			"color": "0.2 0.8 0.4",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "spinner",
+			"image": "models/util/solidlayer.json",
+			"origin": "300 700 0",
+			"scale": "1 1 1",
+			"angles": {
+				"script": "'use strict';\n// angles are in degrees for scripts\nexport function update(value) {\n\tvalue.z = engine.runtime * 45;\n\treturn value;\n}\n",
+				"value": "0 0 0"
+			},
+			"size": "200 40",
+			"color": "0.9 0.8 0.2",
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 4,
+			"name": "rainbow",
+			"image": "models/util/solidlayer.json",
+			"origin": "620 700 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "160 160",
+			"color": {
+				"script": "'use strict';\nimport * as WEColor from 'WEColor';\nexport function update(value) {\n\treturn WEColor.hsv2rgb(new Vec3((engine.runtime * 0.25) % 1, 1, 1));\n}\n",
+				"value": "1 1 1"
+			},
+			"alpha": 1.0,
+			"visible": true
+		},
+		{
+			"id": 5,
+			"name": "fader",
+			"image": "models/util/solidlayer.json",
+			"origin": "900 700 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "160 160",
+			"color": "0.3 0.6 1",
+			"alpha": {
+				"script": "'use strict';\nimport * as WEMath from 'WEMath';\nexport var scriptProperties = createScriptProperties()\n\t.addSlider({ name: 'speed', label: 'Speed', value: 1, min: 0, max: 10 })\n\t.addColor({ name: 'tint', label: 'Tint', value: new Vec3(1, 1, 1) })\n\t.addCheckbox({ name: 'recolour', label: 'Recolour', value: false })\n\t.finish();\nexport function init(value) {\n\tif (scriptProperties.recolour) {\n\t\tthisLayer.color = scriptProperties.tint;\n\t}\n\treturn value;\n}\nexport function update(value) {\n\treturn WEMath.mix(0.2, 1, (engine.runtime * scriptProperties.speed) % 1);\n}\n",
+				"value": 1.0,
+				"scriptproperties": {
+					"speed": {
+						"user": "speed",
+						"value": 1
+					},
+					"tint": "1 0.5 0.1",
+					"recolour": true
+				}
+			},
+			"visible": true
+		},
+		{
+			"id": 6,
+			"name": "blinker",
+			"image": "models/util/solidlayer.json",
+			"origin": "1180 700 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "160 80",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": {
+				"script": "'use strict';\nlet on = true;\nlet flips = 0;\nconst stop = engine.setInterval(() => {\n\ton = !on;\n\tif (++flips === 5) {\n\t\tstop();\n\t}\n}, 400);\nengine.setTimeout(() => { thisLayer.scale = new Vec3(1, 2, 1); }, 1000);\nexport function update(value) {\n\treturn on;\n}\n",
+				"value": true
+			}
+		},
+		{
+			"id": 7,
+			"name": "tinted",
+			"image": "models/util/solidlayer.json",
+			"origin": "1500 700 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "240 160",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"effects": [
+				{
+					"file": "effects/tint/effect.json",
+					"id": 70,
+					"name": "tint",
+					"visible": {
+						"script": "'use strict';\n// a script on an effect: thisObject is the effect, thisLayer its layer\nexport function update(value) {\n\tshared.effectScript = thisObject.name + ' on ' + thisLayer.name;\n\treturn Math.floor(engine.runtime * 2) % 2 === 0;\n}\n",
+						"value": true
+					},
+					"passes": [
+						{
+							"id": 71,
+							"constantshadervalues": {
+								"color": {
+									"script": "'use strict';\n// a script on a value of an effect's material\nexport function update(value) {\n\treturn new Vec3(0.2, 0.4 + 0.6 * ((engine.runtime * 0.5) % 1), 1);\n}\n",
+									"value": "0.2 0.4 1"
+								},
+								"alpha": 1
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"id": 8,
+			"name": "broken",
+			"image": "models/util/solidlayer.json",
+			"origin": "1800 700 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "80 80",
+			"color": "0.5 0.5 0.5",
+			"alpha": {
+				"script": "'use strict';\n// a script that fails must not stop the others\nexport function update(value) {\n\treturn value + missingThing;\n}\n",
+				"value": 1.0
+			},
+			"visible": true
+		},
+		{
+			"id": 9,
+			"name": "clock",
+			"text": {
+				"script": "'use strict';\nexport function update(value) {\n\tconst now = new Date();\n\treturn now.toLocaleTimeString('en-US', { hour12: false }) + '  |  '\n\t\t+ now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '  |  '\n\t\t+ now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })\n\t\t+ '  |  ' + now.toLocaleTimeString('en-US', { timeZone: 'Asia/Tokyo', hour12: false })\n\t\t+ '  |  ' + (1234567.5).toLocaleString('en-US');\n}\n",
+				"value": "clock"
+			},
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 8,
+			"origin": "60 520 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center"
+		},
+		{
+			"id": 10,
+			"name": "report",
+			"text": {
+				"script": "'use strict';\nlet lines = [];\nexport function init(value) {\n\tshared.count = (shared.count || 0) + 1;\n\tlocalStorage.set('visits', (localStorage.get('visits') || 0) + 1);\n\tlocalStorage.set('kept', { name: 'here' }, localStorage.LOCATION_GLOBAL);\n\tconst all = thisScene.enumerateLayers();\n\tlines = [\n\t\t'layers ' + thisScene.getLayerCount() + ', first \"' + all[0].name + '\", index of this '\n\t\t\t+ thisScene.getLayerIndex(thisLayer),\n\t\t'same object ' + (thisScene.getLayer(thisLayer.name) === thisLayer) + ', thisObject is thisLayer '\n\t\t\t+ (thisObject === thisLayer) + ', parent ' + (thisLayer.getParent() ? thisLayer.getParent().name : 'none'),\n\t\t'canvas ' + engine.canvasSize + ', landscape ' + engine.isLandscape() + ', wallpaper ' + engine.isWallpaper()\n\t\t\t+ ', editor ' + engine.isRunningInEditor(),\n\t\t'user speed ' + engine.userProperties.speed + ', accent ' + engine.userProperties.accent\n\t\t\t+ ', word ' + engine.userProperties.word,\n\t\t'storage ' + localStorage.get('visits') + ' ' + localStorage.get('kept', 'global').name + ' '\n\t\t\t+ localStorage.get('missing'),\n\t\t'value was \"' + value + '\", scale ' + thisLayer.scale + ', angles ' + thisLayer.angles\n\t];\n\treturn value;\n}\nexport function update(value) {\n\treturn lines.join('\\n') + '\\nframe time ' + engine.frametime.toFixed(4) + ', shared ' + shared.count\n\t\t+ ', mat ' + new Mat4().translate(new Vec3(1, 2, 3)).translation();\n}\n",
+				"value": "report"
+			},
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 8,
+			"origin": "60 280 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center"
+		},
+		{
+			"id": 11,
+			"name": "shared",
+			"text": {
+				"script": "'use strict';\nexport function update(value) {\n\treturn 'scene script: ' + shared.sceneScript + '  |  effect script: ' + shared.effectScript;\n}\n",
+				"value": "shared"
+			},
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 8,
+			"origin": "60 60 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center"
+		}
+	]
+}
