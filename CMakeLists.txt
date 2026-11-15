@@ -151,6 +151,13 @@ add_subdirectory(${CEF_LIBCEF_DLL_WRAPPER_PATH} libcef_dll_wrapper)
 add_subdirectory(src/External/glslang-WallpaperEngine glslang)
 add_subdirectory(src/External/SPIRV-Cross-WallpaperEngine spirv-cross)
 add_subdirectory(src/External/kissfft kissfft)
+# multi-channel distance fields for text: the core library only, it has no dependencies
+set(MSDFGEN_CORE_ONLY ON CACHE BOOL "" FORCE)
+set(MSDFGEN_BUILD_STANDALONE OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_USE_VCPKG OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_USE_SKIA OFF CACHE BOOL "" FORCE)
+set(MSDFGEN_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(src/External/msdfgen msdfgen EXCLUDE_FROM_ALL)
 add_subdirectory(src/External/argparse argparse)
 set(QJS_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(src/External/quickjs quickjs)
@@ -610,6 +617,7 @@ target_link_libraries (linux-wallpaperengine-lib PUBLIC
     ${PULSEAUDIO_LIBRARY}
     Freetype::Freetype
     PkgConfig::TEXT_SHAPING
+    msdfgen::msdfgen-core
     ${WAYLAND_LIBRARIES}
     ${X11_LIBRARIES}
     ${DBUS_LIBRARIES}
@@ -637,6 +645,7 @@ if (BUILD_TESTING)
         ${PULSEAUDIO_LIBRARY}
         Freetype::Freetype
         PkgConfig::TEXT_SHAPING
+        msdfgen::msdfgen-core
         ${WAYLAND_LIBRARIES}
         ${X11_LIBRARIES}
         ${DBUS_LIBRARIES}

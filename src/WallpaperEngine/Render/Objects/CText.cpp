@@ -26,15 +26,13 @@ using namespace WallpaperEngine::Render;
 
 namespace {
 /**
- * Wallpaper Engine keeps its distance fields at 32 pixels per em with 24 pixels of range, and
- * all the shader's style values are in those pixels. Ours are single-channel fields (it uses
- * multi-channel ones, which keep corners sharp at this size), so they are kept three times
- * larger and every value is scaled to match.
+ * As in Wallpaper Engine: multi-channel distance fields at 32 pixels per em with 24 pixels of
+ * range; all the shader's style values are in those pixels.
  */
-constexpr int kAtlasScale = 3;
+constexpr int kAtlasScale = 1;
 constexpr int kAtlasPixelsPerEm = 32 * kAtlasScale;
 constexpr int kAtlasRange = 24 * kAtlasScale;
-constexpr int kAtlasSize = 2048;
+constexpr int kAtlasSize = 1024;
 
 /** Vertex layout shared by every text draw: position (3 floats), texture coordinate (2) */
 constexpr GLuint kPositionAttribute = 0;
@@ -213,7 +211,7 @@ public:
 	    glBindTexture (GL_TEXTURE_2D, this->m_texture);
 	    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
 	    glTexSubImage2D (
-		GL_TEXTURE_2D, 0, cell.x, cell.y, cell.width, cell.height, GL_RED, GL_UNSIGNED_BYTE,
+		GL_TEXTURE_2D, 0, cell.x, cell.y, cell.width, cell.height, GL_RGB, GL_UNSIGNED_BYTE,
 		field->values.data ()
 	    );
 	    this->m_penX += field->width + 1;
@@ -229,10 +227,10 @@ private:
 	this->m_penX = this->m_penY = this->m_rowHeight = 0;
 	this->m_generation++;
 	if (this->m_texture != 0) {
-	    const std::vector<uint8_t> empty (static_cast<size_t> (kAtlasSize) * kAtlasSize, 0);
+	    const std::vector<uint8_t> empty (static_cast<size_t> (kAtlasSize) * kAtlasSize * 3, 0);
 	    glBindTexture (GL_TEXTURE_2D, this->m_texture);
 	    glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-	    glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, kAtlasSize, kAtlasSize, GL_RED, GL_UNSIGNED_BYTE, empty.data ());
+	    glTexSubImage2D (GL_TEXTURE_2D, 0, 0, 0, kAtlasSize, kAtlasSize, GL_RGB, GL_UNSIGNED_BYTE, empty.data ());
 	}
     }
 
@@ -240,14 +238,11 @@ private:
 	if (this->m_texture != 0) {
 	    return;
 	}
-	const std::vector<uint8_t> empty (static_cast<size_t> (kAtlasSize) * kAtlasSize, 0);
+	const std::vector<uint8_t> empty (static_cast<size_t> (kAtlasSize) * kAtlasSize * 3, 0);
 	glGenTextures (1, &this->m_texture);
 	glBindTexture (GL_TEXTURE_2D, this->m_texture);
 	glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
-	glTexImage2D (GL_TEXTURE_2D, 0, GL_R8, kAtlasSize, kAtlasSize, 0, GL_RED, GL_UNSIGNED_BYTE, empty.data ());
-	// the shader takes the median of three channels: the same field in each gives the field
-	const GLint swizzle[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
-	glTexParameteriv (GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+	glTexImage2D (GL_TEXTURE_2D, 0, GL_RGB8, kAtlasSize, kAtlasSize, 0, GL_RGB, GL_UNSIGNED_BYTE, empty.data ());
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);

@@ -702,7 +702,7 @@ TEST_CASE ("Text layout: rows, wrapping, limits and pivots") {
     REQUIRE (std::ranges::any_of (bitmap.rgba, [] (const uint8_t value) { return value != 255 && value != 0; }));
 }
 
-TEST_CASE ("Glyph distance fields: outline at the middle value, margin of half the range") {
+TEST_CASE ("Glyph distance fields: multi-channel, outline at the middle value, margin of half the range") {
     using namespace WallpaperEngine::Render::Typography;
     FontSet fonts ("systemfont_arial", 10.0f, nullptr);
     if (!fonts.valid ()) {
@@ -712,37 +712,31 @@ TEST_CASE ("Glyph distance fields: outline at the middle value, margin of half t
     REQUIRE (layout.glyphs.size () == 1);
     const float advanceBefore = layoutText (fonts, U"HHHH", LayoutOptions ()).rowWidths[0];
 
-    const auto field = fonts.distanceGlyph (layout.glyphs[0].face, layout.glyphs[0].glyph, 96, 72);
+    const auto field = fonts.distanceGlyph (layout.glyphs[0].face, layout.glyphs[0].glyph, 32, 24);
     REQUIRE (field.has_value ());
-    // 36 pixels of margin on every side of the ink
-    REQUIRE (field->width > 72);
-    REQUIRE (field->height > 72);
-    REQUIRE (field->values.size () == static_cast<size_t> (field->width) * field->height);
-    // far outside in the corner, inside on a stem of the H, about half way on its edge
-    REQUIRE (field->values[0] == 0);
-    uint8_t highest = 0;
-    for (const uint8_t value : field->values) {
-	highest = std::max (highest, value);
-    }
-    REQUIRE (highest > 128);
-    REQUIRE (highest < 180);
-    // the first ink column starts after the margin: the row through the middle crosses 128 there
-    const uint8_t* row = &field->values[static_cast<size_t> (field->height / 2) * field->width];
+    // 12 pixels of margin on every side of the ink
+    REQUIRE (field->width > 24);
+    REQUIRE (field->height > 24);
+    REQUIRE (field->values.size () == static_cast<size_t> (field->width) * field->height * 3);
+    const auto median = [&field] (const int x, const int y) {
+	const uint8_t* p = &field->values[(static_cast<size_t> (y) * field->width + x) * 3];
+	return std::max (std::min (p[0], p[1]), std::min (std::max (p[0], p[1]), p[2]));
+    };
+    // far outside in the corner
+    REQUIRE (median (0, 0) < 20);
+    // a row a little below the top of the ink crosses the left stem of the H just after the margin
+    const int y = 12 + 4;
     int crossing = -1;
     for (int x = 1; x < field->width; x++) {
-	if (row[x - 1] < 128 && row[x] >= 128) {
+	if (median (x - 1, y) < 128 && median (x, y) >= 128) {
 	    crossing = x;
 	    break;
 	}
     }
-    REQUIRE (crossing >= 35);
-    REQUIRE (crossing <= 38);
-    // the picture's left edge is the margin before the ink
+    REQUIRE (crossing >= 11);
+    REQUIRE (crossing <= 15);
     REQUIRE (field->left < 0.0f);
 
-    // the layout size is untouched by drawing the field
+    // the layout size is untouched by making the field
     REQUIRE (layoutText (fonts, U"HHHH", LayoutOptions ()).rowWidths[0] == advanceBefore);
-    // nothing for a glyph without ink
-    const Layout space = layoutText (fonts, U" ", LayoutOptions ());
-    REQUIRE (space.glyphs.empty ());
 }

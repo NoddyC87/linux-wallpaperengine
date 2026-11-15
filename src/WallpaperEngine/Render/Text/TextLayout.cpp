@@ -6,6 +6,9 @@
 
 #include <ft2build.h>
 #include FT_FREETYPE_H
+#include FT_OUTLINE_H
+
+#include <msdfgen.h>
 
 #include <fontconfig/fontconfig.h>
 #include <hb-ft.h>
@@ -397,139 +400,130 @@ FontSet::GlyphBox FontSet::glyphBox (const int face, const uint32_t glyph) {
 }
 
 namespace {
-constexpr float kFar = 1e20f;
+/** Collects a FreeType outline into an msdfgen shape, scaled to pixels */
+struct ShapeBuilder {
+    msdfgen::Shape* shape = nullptr;
+    msdfgen::Contour* contour = nullptr;
+    msdfgen::Point2 position;
+    double scale = 1.0;
 
-/** Squared distance transform of one row or column (Felzenszwalb and Huttenlocher) */
-void distanceTransform1D (const float* f, const int n, float* d, int* v, float* z) {
-    int k = 0;
-    v[0] = 0;
-    z[0] = -kFar;
-    z[1] = kFar;
-    for (int q = 1; q < n; q++) {
-	float s;
-	while (true) {
-	    const int p = v[k];
-	    s = ((f[q] + static_cast<float> (q) * static_cast<float> (q))
-		 - (f[p] + static_cast<float> (p) * static_cast<float> (p)))
-		/ (2.0f * static_cast<float> (q - p));
-	    if (s > z[k] || k == 0) {
-		break;
-	    }
-	    k--;
-	}
-	if (s <= z[k]) {
-	    // only reachable with k == 0: the new parabola replaces the first one
-	    v[0] = q;
-	    z[0] = -kFar;
-	    z[1] = kFar;
-	    continue;
-	}
-	k++;
-	v[k] = q;
-	z[k] = s;
-	z[k + 1] = kFar;
+    [[nodiscard]] msdfgen::Point2 point (const FT_Vector* v) const {
+	return { static_cast<double> (v->x) * scale, static_cast<double> (v->y) * scale };
     }
-    k = 0;
-    for (int q = 0; q < n; q++) {
-	while (z[k + 1] < static_cast<float> (q)) {
-	    k++;
-	}
-	const auto delta = static_cast<float> (q - v[k]);
-	d[q] = delta * delta + f[v[k]];
+};
+
+int shapeMoveTo (const FT_Vector* to, void* user) {
+    auto* builder = static_cast<ShapeBuilder*> (user);
+    if (builder->contour == nullptr || !builder->contour->edges.empty ()) {
+	builder->contour = &builder->shape->addContour ();
     }
+    builder->position = builder->point (to);
+    return 0;
 }
 
-/** Distance from every cell to the nearest cell where `inside` equals `target` (0 on those cells) */
-std::vector<float>
-distanceTo (const std::vector<uint8_t>& inside, const int width, const int height, const bool target) {
-    std::vector<float> grid (static_cast<size_t> (width) * height);
-    for (size_t i = 0; i < grid.size (); i++) {
-	grid[i] = (inside[i] != 0) == target ? 0.0f : kFar;
+int shapeLineTo (const FT_Vector* to, void* user) {
+    auto* builder = static_cast<ShapeBuilder*> (user);
+    const msdfgen::Point2 end = builder->point (to);
+    if (end != builder->position) {
+	builder->contour->addEdge (msdfgen::EdgeHolder (builder->position, end));
+	builder->position = end;
     }
-    const int longest = std::max (width, height);
-    std::vector<float> f (longest), d (longest), z (longest + 1);
-    std::vector<int> v (longest);
-    for (int x = 0; x < width; x++) {
-	for (int y = 0; y < height; y++) {
-	    f[y] = grid[static_cast<size_t> (y) * width + x];
-	}
-	distanceTransform1D (f.data (), height, d.data (), v.data (), z.data ());
-	for (int y = 0; y < height; y++) {
-	    grid[static_cast<size_t> (y) * width + x] = d[y];
-	}
+    return 0;
+}
+
+int shapeConicTo (const FT_Vector* control, const FT_Vector* to, void* user) {
+    auto* builder = static_cast<ShapeBuilder*> (user);
+    const msdfgen::Point2 end = builder->point (to);
+    if (end != builder->position) {
+	builder->contour->addEdge (msdfgen::EdgeHolder (builder->position, builder->point (control), end));
+	builder->position = end;
     }
-    for (int y = 0; y < height; y++) {
-	float* row = &grid[static_cast<size_t> (y) * width];
-	std::copy_n (row, width, f.data ());
-	distanceTransform1D (f.data (), width, d.data (), v.data (), z.data ());
-	for (int x = 0; x < width; x++) {
-	    row[x] = std::sqrt (d[x]);
-	}
+    return 0;
+}
+
+int shapeCubicTo (const FT_Vector* control1, const FT_Vector* control2, const FT_Vector* to, void* user) {
+    auto* builder = static_cast<ShapeBuilder*> (user);
+    const msdfgen::Point2 end = builder->point (to);
+    if (end != builder->position
+	|| msdfgen::crossProduct (builder->point (control1) - end, builder->point (control2) - end) != 0.0) {
+	builder->contour->addEdge (
+	    msdfgen::EdgeHolder (builder->position, builder->point (control1), builder->point (control2), end)
+	);
+	builder->position = end;
     }
-    return grid;
+    return 0;
 }
 } // namespace
 
 std::optional<FontSet::DistanceGlyph>
 FontSet::distanceGlyph (const int face, const uint32_t glyph, const int pixelsPerEm, const int range) {
     const auto& font = this->m_faces[face];
-    if (font.colour || !FT_IS_SCALABLE (font.face)) {
+    if (font.colour || !FT_IS_SCALABLE (font.face) || font.face->units_per_EM == 0) {
 	return std::nullopt;
     }
-    // The glyph is drawn several times larger and reduced afterwards, so the field is finer than
-    // whole pixels. The face is set back to the layout size before returning.
-    constexpr int kSuper = 4;
-    const int margin = (range + 1) / 2;
-    std::optional<DistanceGlyph> result;
-    if (FT_Set_Pixel_Sizes (font.face, 0, static_cast<FT_UInt> (pixelsPerEm * kSuper)) == 0
-	&& FT_Load_Glyph (font.face, glyph, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING | FT_LOAD_RENDER) == 0
-	&& font.face->glyph->bitmap.pixel_mode == FT_PIXEL_MODE_GRAY && font.face->glyph->bitmap.width > 0
-	&& font.face->glyph->bitmap.rows > 0) {
-	const FT_GlyphSlot slot = font.face->glyph;
-	const int inkWidth = static_cast<int> (slot->bitmap.width);
-	const int inkHeight = static_cast<int> (slot->bitmap.rows);
-	DistanceGlyph out;
-	out.width = (inkWidth + kSuper - 1) / kSuper + 2 * margin;
-	out.height = (inkHeight + kSuper - 1) / kSuper + 2 * margin;
-	const int width = out.width * kSuper;
-	const int height = out.height * kSuper;
-	const int offset = margin * kSuper;
-
-	std::vector<uint8_t> inside (static_cast<size_t> (width) * height, 0);
-	for (int y = 0; y < inkHeight; y++) {
-	    const uint8_t* row = slot->bitmap.buffer + static_cast<ptrdiff_t> (y) * slot->bitmap.pitch;
-	    for (int x = 0; x < inkWidth; x++) {
-		inside[static_cast<size_t> (y + offset) * width + x + offset] = row[x] > 127 ? 1 : 0;
-	    }
-	}
-	const std::vector<float> toInside = distanceTo (inside, width, height, true);
-	const std::vector<float> toOutside = distanceTo (inside, width, height, false);
-
-	out.values.resize (static_cast<size_t> (out.width) * out.height);
-	for (int y = 0; y < out.height; y++) {
-	    for (int x = 0; x < out.width; x++) {
-		float sum = 0.0f;
-		for (int sy = 0; sy < kSuper; sy++) {
-		    for (int sx = 0; sx < kSuper; sx++) {
-			const size_t at = static_cast<size_t> (y * kSuper + sy) * width + x * kSuper + sx;
-			// the outline runs between cells: half a cell from either side
-			sum += inside[at] != 0 ? toOutside[at] - 0.5f : -(toInside[at] - 0.5f);
-		    }
-		}
-		const float distance = sum / static_cast<float> (kSuper * kSuper * kSuper);
-		const float value = 0.5f + distance / static_cast<float> (range);
-		out.values[static_cast<size_t> (y) * out.width + x]
-		    = static_cast<uint8_t> (std::lround (std::clamp (value, 0.0f, 1.0f) * 255.0f));
-	    }
-	}
-	out.left = static_cast<float> (slot->bitmap_left) / static_cast<float> (kSuper) - static_cast<float> (margin);
-	out.top = static_cast<float> (slot->bitmap_top) / static_cast<float> (kSuper) + static_cast<float> (margin);
-	result = std::move (out);
+    // the outline in font units, so the size the face is set to does not matter
+    if (FT_Load_Glyph (font.face, glyph, FT_LOAD_NO_SCALE | FT_LOAD_NO_BITMAP) != 0
+	|| font.face->glyph->format != FT_GLYPH_FORMAT_OUTLINE || font.face->glyph->outline.n_points == 0) {
+	return std::nullopt;
     }
 
-    FT_Set_Char_Size (font.face, 0, static_cast<FT_F26Dot6> (this->m_pointSize * 64.0f), kResolution, kResolution);
-    hb_ft_font_changed (font.shaper);
-    return result;
+    msdfgen::Shape shape;
+    ShapeBuilder builder;
+    builder.shape = &shape;
+    builder.scale = static_cast<double> (pixelsPerEm) / static_cast<double> (font.face->units_per_EM);
+    FT_Outline_Funcs callbacks {};
+    callbacks.move_to = &shapeMoveTo;
+    callbacks.line_to = &shapeLineTo;
+    callbacks.conic_to = &shapeConicTo;
+    callbacks.cubic_to = &shapeCubicTo;
+    if (FT_Outline_Decompose (&font.face->glyph->outline, &callbacks, &builder) != 0) {
+	return std::nullopt;
+    }
+    if (!shape.contours.empty () && shape.contours.back ().edges.empty ()) {
+	shape.contours.pop_back ();
+    }
+    if (shape.contours.empty ()) {
+	return std::nullopt;
+    }
+    shape.normalize ();
+    shape.orientContours ();
+    // corners sharper than this angle (radians) get their own channel, as in the engine
+    msdfgen::edgeColoringSimple (shape, 3.0);
+
+    double left = 0.0, bottom = 0.0, right = 0.0, top = 0.0;
+    {
+	const msdfgen::Shape::Bounds bounds = shape.getBounds ();
+	left = std::floor (bounds.l);
+	bottom = std::floor (bounds.b);
+	right = std::ceil (bounds.r);
+	top = std::ceil (bounds.t);
+    }
+    const int margin = (range + 1) / 2;
+    DistanceGlyph out;
+    out.width = static_cast<int> (right - left) + 2 * margin;
+    out.height = static_cast<int> (top - bottom) + 2 * margin;
+    if (out.width <= 2 * margin || out.height <= 2 * margin || out.width > 4096 || out.height > 4096) {
+	return std::nullopt;
+    }
+
+    msdfgen::Bitmap<float, 3> field (out.width, out.height);
+    msdfgen::generateMSDF (
+	field, shape, msdfgen::Projection (msdfgen::Vector2 (1.0), msdfgen::Vector2 (margin - left, margin - bottom)),
+	msdfgen::Range (static_cast<double> (range))
+    );
+
+    out.values.resize (static_cast<size_t> (out.width) * out.height * 3);
+    for (int y = 0; y < out.height; y++) {
+	// the field's first row is the bottom
+	const float* row = field (0, out.height - 1 - y);
+	uint8_t* target = &out.values[static_cast<size_t> (y) * out.width * 3];
+	for (int i = 0; i < out.width * 3; i++) {
+	    target[i] = static_cast<uint8_t> (std::clamp (static_cast<int> (row[i] * 256.0f), 0, 255));
+	}
+    }
+    out.left = static_cast<float> (left) - static_cast<float> (margin);
+    out.top = static_cast<float> (top) + static_cast<float> (margin);
+    return out;
 }
 
 Layout WallpaperEngine::Render::Typography::layoutText (

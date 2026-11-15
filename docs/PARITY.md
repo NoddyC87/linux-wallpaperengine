@@ -563,7 +563,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Multi-line text | done | R3 | Line height is the font's; rows are aligned inside the widest row |
 | UTF-8 decoding | done | R3 | |
 | Complex shaping (HarfBuzz) | done | R3 | Per font run, direction guessed per run as the engine does; no bidirectional reordering |
-| Signed-distance glyph atlas with the shipped font materials | partial | R3 | The shipped `font` shader draws all text, with the engine's constants and limits. Our fields are single-channel (the engine's are multi-channel), kept three times larger so corners stay sharp; the multi-channel generator is a library not added yet |
+| Signed-distance glyph atlas with the shipped font materials | done | R3 | The shipped `font` shader draws all text. Multi-channel fields from msdfgen at 32 pixels per em with 24 pixels of range and the same corner angle as the engine; atlas page size and packing are our own |
 | `msdf` switch | done | R3 | Draws plain text from distance fields too |
 | `opaquebackground`, `backgroundcolor`, `backgroundbrightness` | done | R3 | The text's box plus padding, in the background colour times brightness |
 | `outline`, `outlinethickness`, `outlinecolor` | inferred | R3 | Shader path with the engine's scaling (thickness in text pixels, limit 5.1 atlas pixels); needs a capture |
@@ -1553,7 +1553,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
-| 10. Text | 1 | 4 | 22 | 0 | 6 | 0 | 33 |
+| 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
 | 11. Particles | 34 | 13 | 31 | 0 | 0 | 0 | 78 |
 | 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
@@ -1573,4 +1573,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **598** | **175** | **339** | **0** | **65** | **38** | **1215** |
+| **Total** | **598** | **174** | **340** | **0** | **65** | **38** | **1215** |

@@ -61,18 +61,21 @@ public:
     [[nodiscard]] const std::vector<Face>& faces () const { return this->m_faces; }
     [[nodiscard]] GlyphBox glyphBox (int face, uint32_t glyph);
 
-    /** A glyph as a signed distance field: 128 on the outline, more inside, less outside */
+    /**
+     * A glyph as a multi-channel signed distance field: three bytes per pixel whose median is 128
+     * on the outline, more inside and less outside
+     */
     struct DistanceGlyph {
 	int width = 0;
 	int height = 0;
-	/** Top row first */
+	/** RGB, top row first */
 	std::vector<uint8_t> values;
 	/** The picture's left and top edge relative to the glyph origin, in its own pixels (top: y up) */
 	float left = 0.0f;
 	float top = 0.0f;
     };
     /**
-     * Draws the distance field of an outline glyph at `pixelsPerEm`, `range` pixels of distance
+     * Makes the distance field of an outline glyph at `pixelsPerEm`, `range` pixels of distance
      * mapped onto 0-255 and half of that as margin around the ink. Nothing for bitmap and colour
      * glyphs, and for glyphs without ink.
      */
