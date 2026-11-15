@@ -489,7 +489,19 @@ int AudioStream::resampleAudio (uint8_t* out_buf, const int out_size) {
 
     out_nb_channels = av_get_channel_layout_nb_channels (out_channel_layout);
 #else
-    out_nb_channels = this->getContext ()->ch_layout.nb_channels;
+    // the channels the resampler writes (the device's: mono, stereo or three), not the file's: a
+    // buffer sized for a mono file overflowed when it was resampled to stereo
+    switch (this->m_audioContext.getChannels ()) {
+	case 1:
+	    out_nb_channels = 1;
+	    break;
+	case 2:
+	    out_nb_channels = 2;
+	    break;
+	default:
+	    out_nb_channels = 3;
+	    break;
+    }
 #endif
     ret = av_samples_alloc_array_and_samples (
 	&resampled_data, &out_linesize, out_nb_channels, out_nb_samples, this->m_audioContext.getFormat (), 0
