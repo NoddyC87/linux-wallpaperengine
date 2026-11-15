@@ -492,3 +492,38 @@ export function cursorClick(event) { shared.calls.push('click ' + event.worldPos
     CHECK (calls () == "click 3");
     CHECK (engine.takeMessages ().empty ());
 }
+
+TEST_CASE ("Scene scripts: a function handed to the renderer is called later, as the script that gave it") {
+    const auto assets = assetsFolder ();
+    if (!assets.has_value ()) {
+	SKIP ("Wallpaper Engine's assets are not installed");
+    }
+    Fixture fixture (*assets);
+    auto& engine = *fixture.engine;
+
+    std::vector<int> kept;
+    DynamicValue alpha (1.0f);
+    alpha.setScriptSource (R"JS(
+export function init(value) {
+	thisLayer.whenDone((count, word) => { shared.done = thisLayer.name + ' ' + count + ' ' + word; });
+	return value;
+}
+)JS");
+    auto layer = std::make_unique<ScriptTarget> ("layer");
+    layer->label = "caller";
+    layer->value ("alpha", alpha);
+    layer->property ("name", [] () -> ScriptValue { return std::string ("caller"); });
+    layer->method ("whenDone", [&kept] (const std::vector<ScriptValue>& arguments) -> ScriptValue {
+	kept.push_back (std::get<ScriptCallback> (arguments.at (0)).id);
+	return std::monostate ();
+    });
+    engine.addTarget (std::move (layer));
+    engine.start ();
+    REQUIRE (kept.size () == 1);
+
+    engine.invokeCallback (kept[0], { 3.0, std::string ("times") });
+    CHECK (toText (engine.evaluate ("shared.done")) == "caller 3 times");
+    // one that is not known is ignored
+    engine.invokeCallback (9999);
+    CHECK (engine.takeMessages ().empty ());
+}

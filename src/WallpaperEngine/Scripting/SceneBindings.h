@@ -66,6 +66,7 @@ private:
     int materialTarget (int layer, int objectId, const Data::Model::ImageEffect* effect, int index);
     int textureAnimationTarget (int layer, int objectId);
     int particleInstanceTarget (int layer, int objectId);
+    int videoTextureTarget (int layer, int objectId);
     /** The image that draws a layer's material and effects (a text draws through one); may be null */
     [[nodiscard]] Render::Objects::CImage* imageOf (int objectId) const;
 
@@ -83,6 +84,9 @@ private:
     std::map<const Data::Model::DynamicValue*, int> m_animations;
     std::map<int, int> m_textureAnimations;
     std::map<int, int> m_particleInstances;
+    std::map<int, int> m_videoTextures;
+    /** Functions scripts want called when a layer's video ends: scene id of the layer, callback */
+    std::vector<std::pair<int, int>> m_videoEnded;
     /** Layers scripts removed this frame: they go once every script has run */
     std::vector<int> m_pendingDestroy;
     /** Where the camera was when the scene loaded: moving it pans the scene */

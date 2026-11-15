@@ -188,6 +188,10 @@ ScriptEngine::~ScriptEngine () {
     for (const JSValue value : this->m_matrices) {
 	JS_FreeValue (context, value);
     }
+    for (const auto& callback : this->m_callbacks | std::views::values) {
+	JS_FreeValue (context, callback.function);
+    }
+    this->m_callbacks.clear ();
     this->m_storage.flush ();
 
     JS_FreeContext (context);
@@ -351,6 +355,10 @@ JSValue ScriptEngine::toJs (const ScriptValue& value) {
 		}
 		return object;
 	    },
+	    [&] (const ScriptCallback& v) {
+		const auto it = this->m_callbacks.find (v.id);
+		return it != this->m_callbacks.end () ? JS_DupValue (context, it->second.function) : JS_UNDEFINED;
+	    },
 	    [&] (const glm::mat3& v) { return matrix (&v[0][0], 9); },
 	    [&] (const glm::mat4& v) { return matrix (&v[0][0], 16); },
 	    [&] (const std::shared_ptr<ScriptList>& v) {
@@ -386,7 +394,13 @@ ScriptValue ScriptEngine::fromJs (JSValueConst value) {
     if (JS_IsString (value)) {
 	return textOf (context, value);
     }
-    if (!JS_IsObject (value) || JS_IsFunction (context, value)) {
+    if (JS_IsFunction (context, value)) {
+	// kept so the renderer can call it later
+	const int id = this->m_nextCallback++;
+	this->m_callbacks[id] = { JS_DupValue (context, value), this->m_current };
+	return ScriptCallback { id };
+    }
+    if (!JS_IsObject (value)) {
 	return std::monostate ();
     }
 
@@ -1330,6 +1344,42 @@ void ScriptEngine::dispatchUserProperties (const std::string& json) {
 	}
     }
     JS_FreeValue (context, properties);
+    this->runJobs ();
+    this->sweep ();
+}
+
+void ScriptEngine::invokeCallback (const int id, const std::vector<ScriptValue>& arguments) {
+    const auto it = this->m_callbacks.find (id);
+    if (it == this->m_callbacks.end () || this->m_broken) {
+	return;
+    }
+    JSContext* context = this->m_context;
+    const int previous = this->m_current;
+    // as the script that handed it over, when that script is still there
+    this->enter (it->second.script);
+    std::vector<JSValue> values;
+    for (const auto& argument : arguments) {
+	values.push_back (this->toJs (argument));
+    }
+    const JSValue function = JS_DupValue (context, it->second.function);
+    this->m_depth++;
+    if (this->m_depth == 1) {
+	this->m_deadline = std::chrono::steady_clock::now () + CallLimit;
+    }
+    const JSValue result = JS_Call (context, function, JS_UNDEFINED, static_cast<int> (values.size ()), values.data ());
+    this->m_depth--;
+    if (JS_IsException (result)) {
+	const auto script = this->m_scripts.find (this->m_current);
+	this->fail (script != this->m_scripts.end () ? &script->second : nullptr, "callback");
+    }
+    JS_FreeValue (context, result);
+    JS_FreeValue (context, function);
+    for (const JSValue value : values) {
+	JS_FreeValue (context, value);
+    }
+    if (previous != 0) {
+	this->enter (previous);
+    }
     this->runJobs ();
     this->sweep ();
 }

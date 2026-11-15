@@ -1,5 +1,8 @@
 #include "CVideo.h"
 
+#include <algorithm>
+#include <chrono>
+
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 #include "WallpaperEngine/VideoPlayback/MPV/GLPlayer.h"
@@ -28,7 +31,9 @@ CVideo::CVideo (
     // --silent disables audio (audio.enabled = false) and must mute video wallpapers too;
     // a volume of 0 mutes the mpv backend (matching what --volume 0 already does).
     const auto& audioSettings = this->getContext ().getApp ().getContext ().settings.audio;
-    this->m_player->setVolume (audioSettings.enabled ? audioSettings.volume * 100.0 / 128.0 : 0.0);
+    this->m_volume = audioSettings.enabled ? static_cast<float> (audioSettings.volume) / 128.0f : 0.0f;
+    this->m_heard = this->m_volume;
+    this->m_player->setVolume (this->m_heard * 100.0);
     this->m_player->setSpeed (this->getContext ().getApp ().getContext ().settings.render.display.rate / 100.0);
     // make sure the video has at least one usage marked, this ensures the video plays
     this->m_player->incrementUsageCount ();
@@ -37,16 +42,25 @@ CVideo::CVideo (
 CVideo::~CVideo () { this->m_player->decrementUsageCount (); }
 
 void CVideo::renderFrame (const glm::ivec4& viewport) {
-    // ensure the video's audio follows audio detection rules
-    if (this->getContext ().getApp ().getContext ().settings.audio.enabled
-	&& this->m_muted != this->getAudioContext ().getDriver ().getAudioDetector ().anythingPlaying ()) {
-	this->m_muted = !this->m_muted;
+    // the video's sound gives way while another application plays audio
+    if (this->getContext ().getApp ().getContext ().settings.audio.enabled) {
+	this->m_muted = this->getAudioContext ().getDriver ().getAudioDetector ().anythingPlaying ();
+    }
 
-	if (this->m_muted) {
-	    this->m_player->setMuted ();
+    // the volume glides to where it should be, as in Wallpaper Engine (steps of 25 ms: up by
+    // 1% of the volume plus 0.01, down by 3% plus 0.02)
+    const auto now = std::chrono::steady_clock::now ();
+    const float elapsed = std::min (std::chrono::duration<float> (now - this->m_lastFrame).count (), 0.25f);
+    this->m_lastFrame = now;
+    const float wanted = this->m_muted ? 0.0f : this->m_volume;
+    if (this->m_heard != wanted) {
+	const float steps = elapsed / 0.025f;
+	if (this->m_heard < wanted) {
+	    this->m_heard = std::min (wanted, this->m_heard + (this->m_volume * 0.01f + 0.01f) * steps);
 	} else {
-	    this->m_player->clearMuted ();
+	    this->m_heard = std::max (wanted, this->m_heard - (this->m_volume * 0.03f + 0.02f) * steps);
 	}
+	this->m_player->setVolume (this->m_heard * 100.0);
     }
 
     this->m_player->render ();
@@ -58,12 +72,15 @@ const Data::Model::Video& CVideo::getVideo () const { return *this->getWallpaper
 
 void CVideo::setPlaybackRate (const float rate) { this->m_player->setSpeed (rate); }
 
-void CVideo::setVolume (const int volume) { this->m_player->setVolume (volume * 100.0 / 128.0); }
+void CVideo::setVolume (const int volume) { this->m_volume = static_cast<float> (volume) / 128.0f; }
 
 void CVideo::setPause (bool newState) {
     if (newState) {
 	this->m_player->setPaused ();
     } else {
+	// the sound comes back in gently
+	this->m_heard = 0.0f;
+	this->m_player->setVolume (0.0);
 	this->m_player->clearPaused ();
     }
 }

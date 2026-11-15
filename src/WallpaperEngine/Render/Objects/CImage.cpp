@@ -1,5 +1,7 @@
 #include "CImage.h"
 
+#include "WallpaperEngine/VideoPlayback/MPV/GLPlayer.h"
+
 #include "CRenderable.h"
 
 #include <algorithm>
@@ -883,6 +885,22 @@ void CImage::pinpongFramebuffer (std::shared_ptr<const CFBO>* drawTo, std::share
     // swap the FBOs
     this->m_currentMainFBO = currentSubFBO;
     this->m_currentSubFBO = currentMainFBO;
+}
+
+void CImage::updateTexture () {
+    const auto texture = this->getTexture ();
+    if (texture == nullptr) {
+	return;
+    }
+    if (auto* player = texture->videoPlayer ()) {
+	// a video nothing has shown for 30 frames stops playing until it is shown again
+	this->m_unseenFrames = this->isEffectivelyVisible () ? 0 : this->m_unseenFrames + 1;
+	player->setSuspended (this->m_unseenFrames > 30);
+	if (this->m_unseenFrames > 30) {
+	    return;
+	}
+    }
+    texture->update ();
 }
 
 void CImage::render () {

@@ -474,7 +474,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	    continue;
 	}
 
-	const Objects::CImage* image = cur->as<Objects::CImage> ();
+	auto* image = cur->as<Objects::CImage> ();
 
 #if !NDEBUG
 	const std::string message = "Updating texture " + image->getImage ().model->filename;
@@ -482,7 +482,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, message.c_str ());
 #endif
 
-	image->getTexture ()->update ();
+	image->updateTexture ();
 
 #if !NDEBUG
 	glPopDebugGroup ();

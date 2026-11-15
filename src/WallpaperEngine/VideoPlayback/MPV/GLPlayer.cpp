@@ -1,5 +1,7 @@
 #include "GLPlayer.h"
 
+#include <utility>
+
 #include "WallpaperEngine/Logging/Log.h"
 
 #include <mpv/render_gl.h>
@@ -99,6 +101,8 @@ void GLPlayer::clearMuted () {
 void GLPlayer::setSpeed (double speed) {
     // mpv accepts 0.01 to 100
     speed = speed < 0.01 ? 0.01 : (speed > 100.0 ? 100.0 : speed);
+    // kept: playback may not have started yet
+    this->m_speed = speed;
     if (this->m_handle) {
 	mpv_set_property (this->m_handle, "speed", MPV_FORMAT_DOUBLE, &speed);
     }
@@ -124,9 +128,54 @@ void GLPlayer::clearPaused () {
     this->m_paused = false;
 
     if (this->m_handle) {
-	mpv_set_property_string (this->m_handle, "pause", "no");
+	mpv_set_property_string (this->m_handle, "pause", this->m_suspended ? "yes" : "no");
     }
 }
+
+void GLPlayer::setSuspended (const bool suspended) {
+    if (this->m_suspended == suspended) {
+	return;
+    }
+    this->m_suspended = suspended;
+    if (this->m_handle) {
+	mpv_set_property_string (this->m_handle, "pause", this->m_paused || suspended ? "yes" : "no");
+    }
+}
+
+void GLPlayer::setLoop (const bool loop) {
+    this->m_loop = loop;
+    if (this->m_handle) {
+	mpv_set_property_string (this->m_handle, "loop", loop ? "inf" : "no");
+    }
+}
+
+double GLPlayer::getDuration () const {
+    double seconds = 0.0;
+    if (this->m_handle == nullptr || mpv_get_property (this->m_handle, "duration", MPV_FORMAT_DOUBLE, &seconds) < 0) {
+	return 0.0;
+    }
+    return seconds;
+}
+
+double GLPlayer::getPosition () const {
+    double seconds = 0.0;
+    if (this->m_handle == nullptr || mpv_get_property (this->m_handle, "time-pos", MPV_FORMAT_DOUBLE, &seconds) < 0) {
+	return 0.0;
+    }
+    return seconds;
+}
+
+void GLPlayer::seek (const double seconds) {
+    if (this->m_handle == nullptr) {
+	return;
+    }
+    const std::string place = std::to_string (seconds < 0.0 ? 0.0 : seconds);
+    const char* command[] = { "seek", place.c_str (), "absolute", nullptr };
+    mpv_command (this->m_handle, command);
+    this->m_ended = false;
+}
+
+bool GLPlayer::takeEnded () { return std::exchange (this->m_endedPending, false); }
 
 void GLPlayer::render () const {
     // rendering should only happen if the texture is in use
@@ -165,6 +214,17 @@ void GLPlayer::render () const {
 	// reconfigure the texture
 	glBindTexture (GL_TEXTURE_2D, this->m_outputTexture);
 	glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, this->m_width, this->m_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    }
+
+    // a video that does not loop stays on its last picture: note when it gets there
+    if (!this->m_loop) {
+	int reached = 0;
+	if (mpv_get_property (this->m_handle, "eof-reached", MPV_FORMAT_FLAG, &reached) >= 0) {
+	    if (reached != 0 && !this->m_ended) {
+		this->m_endedPending = true;
+	    }
+	    this->m_ended = reached != 0;
+	}
     }
 
     // render the next
@@ -253,7 +313,10 @@ void GLPlayer::init () {
     // ensure video is muted and plays in a loop
     const auto& hwdec = this->getContext ().getApp ().getContext ().settings.render.hwdec;
     mpv_set_property_string (this->m_handle, "hwdec", hwdec.c_str ());
-    mpv_set_property_string (this->m_handle, "loop", "inf");
+    mpv_set_property_string (this->m_handle, "loop", this->m_loop ? "inf" : "no");
+    // without a loop the last picture stays up instead of the player closing the file
+    mpv_set_property_string (this->m_handle, "keep-open", "yes");
+    mpv_set_property (this->m_handle, "speed", MPV_FORMAT_DOUBLE, &this->m_speed);
     mpv_set_property (this->m_handle, "volume", MPV_FORMAT_DOUBLE, &this->m_volume);
 
     // initialize gl context for mpv
@@ -269,7 +332,7 @@ void GLPlayer::init () {
     // mute the video if required
     mpv_set_property_string (this->m_handle, "mute", this->m_muted ? "yes" : "no");
     // ensure play/pause status is respected too
-    mpv_set_property_string (this->m_handle, "pause", this->m_paused ? "yes" : "no");
+    mpv_set_property_string (this->m_handle, "pause", this->m_paused || this->m_suspended ? "yes" : "no");
 }
 
 void GLPlayer::setSource (const std::filesystem::path& file) { this->m_file = file; }

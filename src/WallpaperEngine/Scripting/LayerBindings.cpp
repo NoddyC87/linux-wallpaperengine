@@ -20,6 +20,7 @@
 #include "WallpaperEngine/Render/Objects/Effects/CPass.h"
 #include "WallpaperEngine/Render/Shaders/Shader.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
+#include "WallpaperEngine/VideoPlayback/MPV/GLPlayer.h"
 
 using namespace WallpaperEngine::Scripting;
 using namespace WallpaperEngine::Data::Model;
@@ -365,6 +366,9 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	addEffectMembers (image);
 	target.method ("getTextureAnimation", [this, handle, id] (const Arguments&) -> ScriptValue {
 	    return ScriptObjectRef { this->textureAnimationTarget (handle, id) };
+	});
+	target.method ("getVideoTexture", [this, handle, id] (const Arguments&) -> ScriptValue {
+	    return ScriptObjectRef { this->videoTextureTarget (handle, id) };
 	});
     } else if (object.is<Text> ()) {
 	const auto* text = object.as<Text> ();
@@ -855,5 +859,100 @@ int SceneBindings::particleInstanceTarget (const int layer, const int objectId) 
 
     const int handle = this->m_engine->addTarget (std::move (target));
     this->m_particleInstances[layer] = handle;
+    return handle;
+}
+
+int SceneBindings::videoTextureTarget (const int layer, const int objectId) {
+    if (const auto it = this->m_videoTextures.find (layer);
+	it != this->m_videoTextures.end () && this->m_engine->getTarget (it->second) != nullptr) {
+	return it->second;
+    }
+    using Player = WallpaperEngine::VideoPlayback::MPV::GLPlayer;
+    // nothing for layers whose texture is not a video: the members then do nothing and read 0
+    const auto player = [this, objectId] () -> Player* {
+	const CImage* image = this->imageOf (objectId);
+	return image != nullptr && image->getTexture () != nullptr ? image->getTexture ()->videoPlayer () : nullptr;
+    };
+
+    auto target = std::make_unique<ScriptTarget> ("videotexture");
+    const ScriptTarget* layerTarget = this->m_engine->getTarget (layer);
+    target->label = layerTarget != nullptr ? layerTarget->label : std::string ();
+    target->layer = layer;
+    target->property ("duration", [player] () -> ScriptValue {
+	const Player* video = player ();
+	return video != nullptr ? video->getDuration () : 0.0;
+    });
+    target->property (
+	"rate",
+	[player] () -> ScriptValue {
+	    const Player* video = player ();
+	    return video != nullptr ? video->getSpeed () : 1.0;
+	},
+	[player] (const ScriptValue& value) {
+	    if (Player* video = player (); video != nullptr && isDefined (value)) {
+		video->setSpeed (toNumber (value, 1.0));
+	    }
+	}
+    );
+    target->property (
+	"loop",
+	[player] () -> ScriptValue {
+	    const Player* video = player ();
+	    return video == nullptr || video->getLoop ();
+	},
+	[player] (const ScriptValue& value) {
+	    if (Player* video = player (); video != nullptr && isDefined (value)) {
+		video->setLoop (toBool (value));
+	    }
+	}
+    );
+    target->method ("play", [player] (const Arguments&) -> ScriptValue {
+	if (Player* video = player ()) {
+	    // from the start again when it had reached its end
+	    if (video->isEnded ()) {
+		video->seek (0.0);
+	    }
+	    video->clearPaused ();
+	}
+	return nothing ();
+    });
+    target->method ("pause", [player] (const Arguments&) -> ScriptValue {
+	if (Player* video = player ()) {
+	    video->setPaused ();
+	}
+	return nothing ();
+    });
+    target->method ("stop", [player] (const Arguments&) -> ScriptValue {
+	if (Player* video = player ()) {
+	    video->setPaused ();
+	    video->seek (0.0);
+	}
+	return nothing ();
+    });
+    target->method ("isPlaying", [player] (const Arguments&) -> ScriptValue {
+	const Player* video = player ();
+	return video != nullptr && !video->isPaused () && !video->isEnded ();
+    });
+    target->method ("getCurrentTime", [player] (const Arguments&) -> ScriptValue {
+	const Player* video = player ();
+	return video != nullptr ? video->getPosition () : 0.0;
+    });
+    target->method ("setCurrentTime", [player] (const Arguments& arguments) -> ScriptValue {
+	if (Player* video = player (); video != nullptr && !arguments.empty ()) {
+	    video->seek (toNumber (arguments[0]));
+	}
+	return nothing ();
+    });
+    target->method ("addEndedCallback", [this, objectId] (const Arguments& arguments) -> ScriptValue {
+	if (!arguments.empty ()) {
+	    if (const auto* callback = std::get_if<ScriptCallback> (&arguments[0])) {
+		this->m_videoEnded.emplace_back (objectId, callback->id);
+	    }
+	}
+	return nothing ();
+    });
+
+    const int handle = this->m_engine->addTarget (std::move (target));
+    this->m_videoTextures[layer] = handle;
     return handle;
 }

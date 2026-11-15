@@ -791,8 +791,8 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Text layer: `text` | done | R5a | |
 | Image layer: `getTextureAnimation` | done | R5a |  |
 | Texture animation: `rate`, `frameCount`, `duration`, `pause`, `isPlaying`, `setFrame`, `getFrame` | done | R5a | Also `play`, `stop`, `join`; a layer follows the shared clock until a script takes its animation over |
-| Image layer: `getVideoTexture` | missing | R5b | |
-| Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | missing | R5b | |
+| Image layer: `getVideoTexture` | done | R5b | |
+| Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | done | R5b | The end callback is for videos that do not loop |
 | Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | done | R5b | `play` after `pause` goes on from the same place |
 | Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | done | R5a | `instance`: alpha, size, count, speed, lifetime, rate, colorn, controlpoint0-7; control point angles are not there |
 | Camera paths layer: `fov`, `zoom`, `queuemode` | missing | R6a | |
@@ -875,17 +875,17 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Containers `.mp4 .webm .mkv .avi .mov .wmv .m4v` | partial | R5b | unchecked; whatever mpv decodes |
 | Hardware decoding | done | R5b | `--hwdec` |
 | Looping | done | R5b | |
-| Loop mode setting (`videoloopmode`) | missing | R5b | |
-| Fit modes with alignment | partial | R5b | Global `--scaling` only |
-| Letterbox colour | missing | R5b | |
+| Loop mode setting (`videoloopmode`) | excluded | - | Chooses between ways of looping in two Windows media frameworks; mpv loops on its own |
+| Fit modes with alignment | done | R5b | The same cover, fit, stretch, free and zoom modes as scenes |
+| Letterbox colour | partial | R5b | Black; Windows uses the wallpaper window's background colour |
 | Pause and resume | done | R5b | |
-| Volume ramp on pause and resume | missing | R5b | |
+| Volume ramp on pause and resume | partial | R5b | The volume glides at the engine's rates when another application plays audio and after a resume; a pause is immediate |
 | Audio output on/off globally and per monitor | partial | R5b | Global only |
 | End-of-video event for playlists (`videosequence`) | partial | A1b | Setting parsed; unchecked |
-| Video textures inside scenes | partial | R5b | unchecked |
-| Video texture pauses when not drawn | missing | R5b | |
-| Video texture script object | missing | R5b | See section 12.4 |
-| HDR video tone-mapped to SDR | missing | R5b | |
+| Video textures inside scenes | done | R5b | Micro-scene `video-texture` |
+| Video texture pauses when not drawn | done | R5b | After 30 frames without the layer being visible |
+| Video texture script object | done | R5b | See section 12.4 |
+| HDR video tone-mapped to SDR | inferred | R5b | Left to mpv, which tone-maps for an SDR target; not compared with Windows |
 | Playback rate option | done | R5b | |
 
 ## 15. Web
@@ -1585,9 +1585,9 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 14 | 15 | 90 | 0 | 5 | 1 | 125 |
+| 12. SceneScript | 12 | 15 | 92 | 0 | 5 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
-| 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
+| 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
 | 16. 3D and lighting | 27 | 1 | 1 | 0 | 0 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
@@ -1603,4 +1603,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **513** | **162** | **450** | **0** | **81** | **39** | **1245** |
+| **Total** | **505** | **162** | **456** | **0** | **82** | **40** | **1245** |

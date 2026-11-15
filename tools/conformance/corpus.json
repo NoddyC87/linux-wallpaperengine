@@ -394,6 +394,16 @@
       "note": "Script events with a scripted pointer: enter, leave, move, down, up and click on solid layers; a layer that keeps the pointer from the one below; a dragged layer; events reaching a script of the scene itself; user properties and settings told at start; animation events; the order scripts are loaded and called in"
     },
     {
+      "id": "micro-video-texture",
+      "source": "micro:video-texture",
+      "kind": "video",
+      "size": "960x540",
+      "frames": [
+        60
+      ],
+      "note": "A video as a layer's picture, driven by a script (rate, no loop, restart from its end callback). Started and drawn only: video frames are not repeatable"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [

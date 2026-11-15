@@ -2,6 +2,8 @@
 
 #include "ScriptLocale.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+#include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/VideoPlayback/MPV/GLPlayer.h"
 
 #include <cstdlib>
 #include <functional>
@@ -24,6 +26,7 @@
 
 using namespace WallpaperEngine::Scripting;
 using namespace WallpaperEngine::Data::Model;
+using WallpaperEngine::Render::Objects::CImage;
 using WallpaperEngine::Render::Wallpapers::CScene;
 
 extern float g_Time;
@@ -796,6 +799,25 @@ void SceneBindings::tick () {
 	this->m_engine->dispatch (
 	    ScriptEngine::Event::AnimationEvent, { makeRecord ({ { "name", name }, { "frame", frame } }) }, owner
 	);
+    }
+
+    // videos that reached their end: the functions scripts left for that
+    if (!this->m_videoEnded.empty ()) {
+	std::set<int> ended;
+	for (const int id : this->m_videoEnded | std::views::keys) {
+	    const CImage* image = this->imageOf (id);
+	    auto* player
+		= image != nullptr && image->getTexture () != nullptr ? image->getTexture ()->videoPlayer () : nullptr;
+	    if (player != nullptr && !ended.contains (id) && player->takeEnded ()) {
+		ended.insert (id);
+	    }
+	}
+	const auto listeners = this->m_videoEnded;
+	for (const auto& [id, callback] : listeners) {
+	    if (ended.contains (id)) {
+		this->m_engine->invokeCallback (callback);
+	    }
+	}
     }
 
     this->cursorEvents ();

@@ -31,6 +31,8 @@ public:
 
     void setup () override;
     void render () override;
+    /** Once per frame: refreshes the layer's texture; a video that nothing shows for a while is held */
+    void updateTexture ();
     /**
      * The pass drawing a material right now: the layer's own (`effect` null) or the one of an
      * effect's `index`-th material step. Null while that step is not part of the chain.
@@ -140,6 +142,8 @@ private:
     };
     std::vector<EffectPassEntry> m_effectPasses = {};
     bool m_chainChanged = false;
+    /** Frames since the layer was last visible */
+    int m_unseenFrames = 0;
     std::vector<MaterialPassUniquePtr> m_virtualPassess = {};
     /** Per pass: its result becomes the input of the next pass (see setup) */
     std::vector<bool> m_passFlips = {};

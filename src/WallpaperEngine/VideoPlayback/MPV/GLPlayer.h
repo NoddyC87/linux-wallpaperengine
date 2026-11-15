@@ -47,6 +47,21 @@ public:
     void setSpeed (double speed);
     void setPaused ();
     void clearPaused ();
+    [[nodiscard]] bool isPaused () const { return this->m_paused; }
+    /** Held while nothing shows the video; playback goes on when it is released, unless paused */
+    void setSuspended (bool suspended);
+    /** Whether the video starts again at its end (the default) or stops on its last picture */
+    void setLoop (bool loop);
+    [[nodiscard]] bool getLoop () const { return this->m_loop; }
+    [[nodiscard]] double getSpeed () const { return this->m_speed; }
+    /** Length and current place in seconds; 0 while nothing is loaded */
+    [[nodiscard]] double getDuration () const;
+    [[nodiscard]] double getPosition () const;
+    void seek (double seconds);
+    /** A video that does not loop has reached its end */
+    [[nodiscard]] bool isEnded () const { return this->m_ended; }
+    /** True once for every time the end was reached */
+    [[nodiscard]] bool takeEnded ();
 
     void render () const;
 
@@ -78,6 +93,11 @@ protected:
     bool m_muted = false;
     bool m_untimed = false;
     bool m_paused = false;
+    bool m_suspended = false;
+    bool m_loop = true;
+    double m_speed = 1.0;
+    mutable bool m_ended = false;
+    mutable bool m_endedPending = false;
     std::optional<std::filesystem::path> m_file;
     std::optional<MemoryStreamProtocolUniquePtr> m_stream;
     uint32_t m_usageCount = 0;

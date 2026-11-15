@@ -17,6 +17,11 @@ struct ScriptObjectRef {
     int handle = 0;
     bool operator== (const ScriptObjectRef&) const = default;
 };
+/** A function a script handed over, to be called later (`ScriptEngine::invokeCallback`) */
+struct ScriptCallback {
+    int id = 0;
+    bool operator== (const ScriptCallback&) const = default;
+};
 struct ScriptRecord;
 struct ScriptList;
 
@@ -28,7 +33,7 @@ struct ScriptList;
  */
 using ScriptValue = std::variant<
     std::monostate, std::nullptr_t, bool, double, std::string, glm::vec2, glm::vec3, glm::vec4, ScriptObjectRef,
-    nlohmann::json, std::shared_ptr<ScriptRecord>, std::shared_ptr<ScriptList>, glm::mat3, glm::mat4>;
+    nlohmann::json, std::shared_ptr<ScriptRecord>, std::shared_ptr<ScriptList>, glm::mat3, glm::mat4, ScriptCallback>;
 
 /** An object for scripts: members in order */
 struct ScriptRecord {

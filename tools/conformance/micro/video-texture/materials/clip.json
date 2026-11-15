@@ -1,0 +1,14 @@
+{
+	"passes": [
+		{
+			"shader": "genericimage2",
+			"cullmode": "nocull",
+			"depthtest": "disabled",
+			"depthwrite": "disabled",
+			"blending": "normal",
+			"textures": [
+				"clip"
+			]
+		}
+	]
+}

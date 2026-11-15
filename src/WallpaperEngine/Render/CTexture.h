@@ -72,6 +72,7 @@ public:
      * Some textures need to be updated
      */
     void update () const override;
+    [[nodiscard]] VideoPlayback::MPV::GLPlayer* videoPlayer () const override { return this->m_player.get (); }
     bool isReady () const override;
 
 private:

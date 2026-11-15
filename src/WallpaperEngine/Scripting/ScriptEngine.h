@@ -116,6 +116,8 @@ public:
     void dispatch (Event event, const std::vector<ScriptValue>& arguments = {}, int only = 0, bool unowned = false);
     /** `applyUserProperties` for every script, with these properties (JSON as `allUserProperties` gives) */
     void dispatchUserProperties (const std::string& json);
+    /** Calls a function a script handed over, as the script that gave it */
+    void invokeCallback (int id, const std::vector<ScriptValue>& arguments = {});
     /** Whether any script (of this layer, when given) exports the function */
     [[nodiscard]] bool handles (Event event, int layer = 0) const;
 
@@ -207,6 +209,13 @@ private:
     std::map<int, std::unique_ptr<ScriptTarget>> m_targets;
     std::map<int, JSValue> m_wrappers;
     int m_nextScript = 1;
+    struct Callback {
+	JSValue function;
+	/** The script that handed it over */
+	int script;
+    };
+    int m_nextCallback = 1;
+    std::map<int, Callback> m_callbacks;
     /** By id, which is the order the scripts were made in */
     std::map<int, Script> m_scripts;
     int m_current = 0;

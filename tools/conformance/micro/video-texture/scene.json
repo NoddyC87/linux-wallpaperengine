@@ -1,0 +1,53 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "playing",
+			"image": "models/clip.json",
+			"origin": "520 700 0",
+			"scale": "4 4 1",
+			"angles": "0 0 0",
+			"size": "128 72",
+			"visible": true,
+			"alpha": {
+				"script": "'use strict';\n// a video used as a layer's picture, driven by a script: half speed, no loop, back to the start\n// when it ends\nlet video, ended = 0;\nexport function init(value) {\n\tvideo = thisLayer.getVideoTexture();\n\tvideo.rate = 0.5;\n\tvideo.loop = false;\n\tvideo.addEndedCallback(() => { ended++; video.setCurrentTime(0); video.play(); });\n\treturn value;\n}\nexport function update(value) {\n\tshared.video = 'rate ' + video.rate + ', loop ' + video.loop + ', playing ' + video.isPlaying()\n\t\t+ ', length ' + video.duration.toFixed(1) + ' s, ended ' + ended + ' times';\n\treturn value;\n}\n",
+				"value": 1.0
+			}
+		},
+		{
+			"id": 3,
+			"name": "report",
+			"text": {
+				"script": "'use strict';\nexport function update(value) {\n\treturn 'video: ' + shared.video;\n}\n",
+				"value": "report"
+			},
+			"font": "fonts/NotoSans-Regular.ttf",
+			"pointsize": 7,
+			"origin": "200 300 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"color": "1 1 1",
+			"alpha": 1.0,
+			"visible": true,
+			"horizontalalign": "left",
+			"verticalalign": "center"
+		}
+	]
+}

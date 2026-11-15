@@ -9,6 +9,10 @@
 #include "WallpaperEngine/Data/Assets/Texture.h"
 #include "WallpaperEngine/Data/Model/Types.h"
 
+namespace WallpaperEngine::VideoPlayback::MPV {
+class GLPlayer;
+}
+
 namespace WallpaperEngine::Render {
 using namespace WallpaperEngine::Data::Assets;
 /**
@@ -103,6 +107,8 @@ public:
      * De-initializes mpv if needed
      */
     virtual void decrementUsageCount () const = 0;
+    /** The player behind a video texture; null for every other kind */
+    [[nodiscard]] virtual VideoPlayback::MPV::GLPlayer* videoPlayer () const { return nullptr; }
     /**
      * Allows the texture contents to be updated (for example, for video textures)
      */
