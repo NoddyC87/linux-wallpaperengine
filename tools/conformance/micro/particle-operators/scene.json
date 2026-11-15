@@ -1,0 +1,141 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "gravity-drag",
+			"particle": "particles/gravity-drag.json",
+			"origin": "240 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 2,
+			"name": "fade-size-colour",
+			"particle": "particles/fade-size-colour.json",
+			"origin": "720 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 3,
+			"name": "oscillate",
+			"particle": "particles/oscillate.json",
+			"origin": "1200 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 4,
+			"name": "turbulence",
+			"particle": "particles/turbulence.json",
+			"origin": "1680 900 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 5,
+			"name": "vortex",
+			"particle": "particles/vortex.json",
+			"origin": "240 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 6,
+			"name": "vortex-ring",
+			"particle": "particles/vortex-ring.json",
+			"origin": "720 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 7,
+			"name": "attract-cap",
+			"particle": "particles/attract-cap.json",
+			"origin": "1200 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 8,
+			"name": "collide",
+			"particle": "particles/collide.json",
+			"origin": "1680 540 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 9,
+			"name": "boids",
+			"particle": "particles/boids.json",
+			"origin": "240 180 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 10,
+			"name": "remap-envelope",
+			"particle": "particles/remap-envelope.json",
+			"origin": "720 180 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 11,
+			"name": "colours-sequence",
+			"particle": "particles/colours-sequence.json",
+			"origin": "1200 180 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 12,
+			"name": "hsv-remapinit",
+			"particle": "particles/hsv-remapinit.json",
+			"origin": "1680 180 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		}
+	]
+}

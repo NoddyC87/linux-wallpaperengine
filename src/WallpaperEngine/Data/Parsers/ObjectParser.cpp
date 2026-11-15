@@ -557,7 +557,12 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	if (initializersIt != particleJson.end () && initializersIt->is_array ()) {
 	    for (const auto& initializer : *initializersIt) {
 		auto init = parseParticleInitializer (initializer, project.properties);
+		if (!init && initializer.is_object () && initializer.contains ("name")) {
+		    // read by the simulation straight from its keys
+		    init = std::make_unique<GenericParticleInitializer> ();
+		}
 		if (init) {
+		    init->source = nlohmann::json::parse (initializer.dump ());
 		    initializers.push_back (std::move (init));
 		}
 	    }
@@ -569,7 +574,11 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	if (operatorsIt != particleJson.end () && operatorsIt->is_array ()) {
 	    for (const auto& op : *operatorsIt) {
 		auto oper = parseParticleOperator (op, project.properties);
+		if (!oper && op.is_object () && op.contains ("name")) {
+		    oper = std::make_unique<GenericParticleOperator> ();
+		}
 		if (oper) {
+		    oper->source = nlohmann::json::parse (op.dump ());
 		    operators.push_back (std::move (oper));
 		}
 	    }
@@ -907,8 +916,8 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
 	);
     } else if (name == "turbulence") {
 	return std::make_unique<TurbulenceOperator> (
-	    it.user ("scale", properties, 0.005f), it.user ("speedmin", properties, 500.0f),
-	    it.user ("speedmax", properties, 1000.0f), it.user ("timescale", properties, 0.01f),
+	    it.user ("scale", properties, 0.01f), it.user ("speedmin", properties, 500.0f),
+	    it.user ("speedmax", properties, 1000.0f), it.user ("timescale", properties, 20.0f),
 	    it.user ("mask", properties, glm::vec3 (1.0f, 1.0f, 0.0f)), it.user ("phasemin", properties, 0.0f),
 	    it.user ("phasemax", properties, 0.0f), it.user ("audioprocessingmode", properties, 0),
 	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.0f, 1.0f)),
@@ -932,23 +941,23 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
     } else if (name == "controlpointattract") {
 	return std::make_unique<ControlPointAttractOperator> (
 	    it.optional ("controlpoint", 0), it.user ("origin", properties, glm::vec3 (0.0f)),
-	    it.user ("scale", properties, 100.0f), it.user ("threshold", properties, 1000.0f)
+	    it.user ("scale", properties, 512.0f), it.user ("threshold", properties, 512.0f)
 	);
     } else if (name == "oscillatealpha") {
 	return std::make_unique<OscillateAlphaOperator> (
-	    it.user ("frequencymin", properties, 0.0f), it.user ("frequencymax", properties, 10.0f),
+	    it.user ("frequencymin", properties, 1.0f), it.user ("frequencymax", properties, 10.0f),
 	    it.user ("scalemin", properties, 0.0f), it.user ("scalemax", properties, 1.0f),
 	    it.user ("phasemin", properties, 0.0f), it.user ("phasemax", properties, glm::two_pi<float> ())
 	);
     } else if (name == "oscillatesize") {
 	return std::make_unique<OscillateSizeOperator> (
-	    it.user ("frequencymin", properties, 0.0f), it.user ("frequencymax", properties, 10.0f),
+	    it.user ("frequencymin", properties, 1.0f), it.user ("frequencymax", properties, 10.0f),
 	    it.user ("scalemin", properties, 0.8f), it.user ("scalemax", properties, 1.2f),
 	    it.user ("phasemin", properties, 0.0f), it.user ("phasemax", properties, glm::two_pi<float> ())
 	);
     } else if (name == "oscillateposition") {
 	return std::make_unique<OscillatePositionOperator> (
-	    it.user ("frequencymin", properties, 0.0f), it.user ("frequencymax", properties, 5.0f),
+	    it.user ("frequencymin", properties, 1.0f), it.user ("frequencymax", properties, 5.0f),
 	    it.user ("scalemin", properties, 0.0f), it.user ("scalemax", properties, 10.0f),
 	    it.user ("phasemin", properties, 0.0f), it.user ("phasemax", properties, glm::two_pi<float> ()),
 	    it.user ("mask", properties, glm::vec3 (1.0f, 1.0f, 0.0f))

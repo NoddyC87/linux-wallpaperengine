@@ -1,0 +1,67 @@
+{
+	"material": "materials/particle/halo.json",
+	"maxcount": 300,
+	"starttime": 3,
+	"emitter": [
+		{
+			"name": "boxrandom",
+			"rate": 40,
+			"directions": "0 0 0",
+			"distancemin": "0 0 0",
+			"distancemax": "0 0 0",
+			"speedmin": 0,
+			"speedmax": 0
+		}
+	],
+	"initializer": [
+		{
+			"name": "lifetimerandom",
+			"min": 1.5,
+			"max": 1.5
+		},
+		{
+			"name": "sizerandom",
+			"min": 16,
+			"max": 16
+		},
+		{
+			"name": "colorrandom",
+			"min": "255 255 255",
+			"max": "255 255 255"
+		},
+		{
+			"name": "colorlist",
+			"colors": [
+				"0 1 1",
+				"0.33 1 1",
+				"0.66 1 1"
+			],
+			"valuenoise": 0.3
+		},
+		{
+			"name": "mapsequencebetweencontrolpoints",
+			"count": 20,
+			"controlpointstart": 1,
+			"controlpointend": 2,
+			"flags": 12,
+			"arcamount": 0.4,
+			"limitbehavior": "mirror"
+		}
+	],
+	"operator": [
+		{
+			"name": "movement",
+			"gravity": "0 0 0"
+		}
+	],
+	"controlpoint": [
+		{
+			"id": 1,
+			"offset": "-200 -100 0"
+		},
+		{
+			"id": 2,
+			"offset": "200 -100 0"
+		}
+	]
+}

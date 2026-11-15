@@ -339,6 +339,15 @@
       "note": "Particle emitters: ring, cone, kept side, box shell, burst with speed, emitting periods with a cap, capacity, pre-warm (material from the install)"
     },
     {
+      "id": "micro-particle-operators",
+      "source": "micro:particle-operators",
+      "frames": [
+        30
+      ],
+      "tolerance": 0.002,
+      "note": "Particle operators and initializers: movement, fades and changes, oscillators, turbulence, vortex, ring vortex, attraction with a speed cap, collisions, boids inside the scene edges, remap with a blend envelope, colour list along control points, stepped hues with an initial remap"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [

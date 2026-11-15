@@ -88,6 +88,8 @@ struct ParticleInstance {
  */
 struct ControlPointData {
     glm::vec3 position { 0.0f };
+    /** Where it was a frame ago */
+    glm::vec3 previous { 0.0f };
     glm::vec3 offset { 0.0f };
     bool linkMouse { false };
     bool worldSpace { false };
@@ -154,19 +156,13 @@ protected:
     InitializerFunc
     createMapSequenceAroundControlPointInitializer (const MapSequenceAroundControlPointInitializer& init);
 
-    // Operator creators
-    OperatorFunc createMovementOperator (const MovementOperator& op);
-    OperatorFunc createAngularMovementOperator (const AngularMovementOperator& op);
-    OperatorFunc createAlphaFadeOperator (const AlphaFadeOperator& op);
-    OperatorFunc createSizeChangeOperator (const SizeChangeOperator& op);
-    OperatorFunc createAlphaChangeOperator (const AlphaChangeOperator& op);
-    OperatorFunc createColorChangeOperator (const ColorChangeOperator& op);
-    OperatorFunc createTurbulenceOperator (const TurbulenceOperator& op);
-    OperatorFunc createVortexOperator (const VortexOperator& op);
-    OperatorFunc createControlPointAttractOperator (const ControlPointAttractOperator& op);
-    OperatorFunc createOscillateAlphaOperator (const OscillateAlphaOperator& op);
-    OperatorFunc createOscillateSizeOperator (const OscillateSizeOperator& op);
-    OperatorFunc createOscillatePositionOperator (const OscillatePositionOperator& op);
+    // Operators and JSON-driven initializers (CParticleOperators.cpp)
+    OperatorFunc createOperator (const ParticleOperatorBase& op);
+    /** Wraps an operator so its effect follows the blend-in / blend-out keys */
+    OperatorFunc withEnvelope (OperatorFunc inner, const nlohmann::json& source);
+    InitializerFunc createGenericInitializer (const ParticleInitializerBase& init);
+    /** The audio response of an operator's `audioprocessing*` keys (1 when it has none) */
+    [[nodiscard]] float audioFactor (const nlohmann::json& source) const;
 
     // Rendering
     void renderSprites ();
@@ -186,6 +182,13 @@ private:
     uint32_t m_particleCount { 0 };
     uint32_t m_liveCount { 0 };
     uint64_t m_spawnCounter { 0 };
+    /**
+     * The step forces use: the frame time, reduced when the previous frame was slower than 40 per
+     * second so slow frames do not kick particles as hard
+     */
+    float m_dt2 { 0.0f };
+    float m_previousDt { 1.0f / 30.0f };
+    uint64_t m_frame { 0 };
     uint32_t m_maxParticles { DEFAULT_MAX_PARTICLES };
 
     std::vector<EmitterFunc> m_emitters;

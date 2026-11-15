@@ -604,56 +604,56 @@ the rows are `inferred` until a capture of the same gallery exists.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| `lifetimerandom` | done | R4 | |
+| `lifetimerandom` | done | R4 | At least 0.001 s |
 | `sizerandom` | done | R4 | |
-| `colorrandom` | done | R4 | |
+| `colorrandom` | done | R4 | One draw for the three channels |
 | `alpharandom` | done | R4 | |
-| `velocityrandom` | done | R4 | |
+| `velocityrandom` | done | R4 | Draw order z, y, x |
 | `rotationrandom` | done | R4 | |
 | `angularvelocityrandom` | done | R4 | |
 | `turbulentvelocityrandom` | done | R4 | |
 | `mapsequencearoundcontrolpoint` | done | R4 | |
-| `hsvcolorrandom` | missing | R4 | |
-| `colorlist` | missing | R4 | |
-| `inheritcontrolpointvelocity` | missing | R4 | |
-| `positionoffsetrandom` | missing | R4 | |
-| `mapsequencebetweencontrolpoints` | missing | R4 | |
-| `remapinitialvalue` | missing | R4 | |
-| `inheritinitialvaluefromevent` | missing | R4 | |
+| `hsvcolorrandom` | done | R4 | Hue in steps |
+| `colorlist` | done | R4 | Entries read as hue, saturation, value with the three noise amounts |
+| `inheritcontrolpointvelocity` | done | R4 | Control point movement over the previous frame time |
+| `positionoffsetrandom` | missing | R4 | Needs the engine's 2-D noise, not decoded exactly |
+| `mapsequencebetweencontrolpoints` | inferred | R4 | Sequence along the stretch, bulge flags, arc; the arc scale needs a capture |
+| `remapinitialvalue` | inferred | R4 | Same pipeline as `remapvalue` on the starting values; noise transforms use our noise |
+| `inheritinitialvaluefromevent` | missing | R4 | With child systems (R4-3) |
 
 ### 11.3 Operators
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| `movement` | done | R4 | |
-| `angularmovement` | done | R4 | |
-| `alphafade` | done | R4 | |
-| `sizechange` | done | R4 | |
-| `colorchange` | done | R4 | |
-| `alphachange` | done | R4 | |
-| `oscillateposition` | done | R4 | |
-| `oscillatealpha` | done | R4 | |
-| `oscillatesize` | done | R4 | |
-| `controlpointattract` | done | R4 | |
-| `turbulence` | done | R4 | |
-| `vortex` | done | R4 | |
-| `vortex_v2` | done | R4 | Ring pull scaling unchecked |
-| `maintaindistancetocontrolpoint` | missing | R4 | |
-| `maintaindistancebetweencontrolpoints` | missing | R4 | |
-| `reducemovementnearcontrolpoint` | missing | R4 | |
-| `boids` | missing | R4 | |
-| `capvelocity` | missing | R4 | |
-| `remapvalue` | missing | R4 | |
-| `inheritvaluefromevent` | missing | R4 | |
-| `collisionplane` | missing | R4 | |
-| `collisionsphere` | missing | R4 | |
-| `collisionbox` | missing | R4 | Does nothing on Windows either |
-| `collisionbounds` | missing | R4 | |
+| `movement` | done | R4 | Gravity, then drag by the smoothed step, then the move |
+| `angularmovement` | done | R4 |  |
+| `alphafade` | done | R4 | Fades in until `fadeintime`, out from `fadeouttime` |
+| `sizechange` | done | R4 | Multiplies, so it combines with other operators |
+| `colorchange` | done | R4 |  |
+| `alphachange` | done | R4 |  |
+| `oscillateposition` | done | R4 | Frame difference of a sine; frequency, phase and scale from the per-particle value |
+| `oscillatealpha` | done | R4 |  |
+| `oscillatesize` | done | R4 |  |
+| `controlpointattract` | done | R4 | Stronger near the point, never past it in one step; `deletethreshold` as a plain distance test (the engine sweeps the path) |
+| `turbulence` | done | R4 | Velocity kick from the engine's 3-D simplex noise, coordinates rotated per axis |
+| `vortex` | done | R4 |  |
+| `vortex_v2` | done | R4 | Orbit holding force and ring pull as decoded |
+| `maintaindistancetocontrolpoint` | done | R4 | Control point rotation is not followed |
+| `maintaindistancebetweencontrolpoints` | done | R4 |  |
+| `reducemovementnearcontrolpoint` | done | R4 |  |
+| `boids` | done | R4 | Sub-sampled like the engine above 200 particles |
+| `capvelocity` | done | R4 |  |
+| `remapvalue` | inferred | R4 | Inputs, components, ranges, sine/square/saw/triangle and most outputs as decoded; noise transforms use our noise; control-point outputs are not written |
+| `inheritvaluefromevent` | missing | R4 | With child systems (R4-3) |
+| `collisionplane` | inferred | R4 | Plane relative to the control point |
+| `collisionsphere` | inferred | R4 | Keeps particles out |
+| `collisionbox` | done | R4 | Does nothing on Windows either |
+| `collisionbounds` | inferred | R4 | The edges of the scene; layer scale and rotation are not followed |
 | `collisionquad` | missing | R4 | |
 | `collisionmodel` | missing | R4 | |
-| Blend-envelope variants of 13 operators | missing | R4 | |
-| Collision behaviours: bounce, slide, stop, delete | missing | R4 | |
-| Operator audio response | missing | R4 | unchecked |
+| Blend-envelope variants of 13 operators | done | R4 | The operator's whole effect is weighted by the ramp |
+| Collision behaviours: bounce, slide, stop, delete | done | R4 | |
+| Operator audio response | partial | R4 | Turbulence and both vortices scale their speed; the response curve is revisited in R5b |
 
 ### 11.4 Renderers, events and simulation rules
 
@@ -669,11 +669,12 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Child event `eventfollow` | missing | R4 | |
 | Child event `eventspawn` | missing | R4 | |
 | Child event `eventdeath` | missing | R4 | |
-| Mersenne Twister generator with one random value per particle | partial | R4 | One generator per scene with the standard seed and the engine's 24-bit mapping; the per-particle value is drawn at spawn but operators do not use it yet |
-| Simplex noise field | partial | R4 | unchecked |
-| Frame-time smoothing factor for forces | missing | R4 | |
+| Mersenne Twister generator with one random value per particle | done | R4 | One generator per scene, standard seed, 24-bit mapping; oscillators and turbulence take all their variation from the per-particle value |
+| Simplex noise field | done | R4 | 3-D simplex with the engine's tables and scale; its seeded 2-D noise is not decoded |
+| Frame-time smoothing factor for forces | done | R4 | dt x min(0.025 / previous dt, 1)^0.7 |
 | Draw order by slot, no depth sort | done | R4 | Slots are reused in place, never moved; ropes follow emission order |
 | Step order: age and free, emit, then operators | done | R4 | New particles get the operators in the frame they are born |
+| Size, colour and opacity restart from the initial values each frame | done | R4 | Operators multiply |
 | Script control (`play`, `pause`, `stop`, `emitParticles`) | missing | R5a | |
 
 ## 12. SceneScript
@@ -1555,7 +1556,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
-| 11. Particles | 32 | 10 | 36 | 0 | 1 | 0 | 79 |
+| 11. Particles | 13 | 9 | 51 | 0 | 7 | 0 | 80 |
 | 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
@@ -1574,4 +1575,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **596** | **171** | **345** | **0** | **66** | **38** | **1216** |
+| **Total** | **577** | **170** | **360** | **0** | **72** | **38** | **1217** |

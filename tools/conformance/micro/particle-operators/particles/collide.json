@@ -1,0 +1,50 @@
+{
+	"material": "materials/particle/halo.json",
+	"maxcount": 300,
+	"starttime": 3,
+	"emitter": [
+		{
+			"name": "boxrandom",
+			"rate": 60,
+			"directions": "1 0 0",
+			"distancemin": "0 0 0",
+			"distancemax": "200 0 0",
+			"origin": "0 180 0"
+		}
+	],
+	"initializer": [
+		{
+			"name": "lifetimerandom",
+			"min": 3,
+			"max": 3
+		},
+		{
+			"name": "sizerandom",
+			"min": 16,
+			"max": 16
+		},
+		{
+			"name": "colorrandom",
+			"min": "255 255 255",
+			"max": "255 255 255"
+		}
+	],
+	"operator": [
+		{
+			"name": "movement",
+			"gravity": "0 -200 0"
+		},
+		{
+			"name": "collisionplane",
+			"plane": "0 1 0",
+			"distance": -150,
+			"bouncefactor": 0.6
+		},
+		{
+			"name": "collisionsphere",
+			"origin": "0 0 0",
+			"radius": 70,
+			"collisionbehavior": "slide"
+		}
+	]
+}

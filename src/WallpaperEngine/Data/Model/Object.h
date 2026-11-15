@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <nlohmann/json.hpp>
 
 #include "DynamicValue.h"
 #include "Effect.h"
@@ -226,7 +227,12 @@ struct ParticleEmitter {
 class ParticleInitializerBase : public TypeCaster {
 public:
     virtual ~ParticleInitializerBase () = default;
+    /** The initializer as written: its name and the keys the typed classes do not carry */
+    nlohmann::json source;
 };
+
+/** An initializer read straight from its JSON */
+class GenericParticleInitializer : public ParticleInitializerBase { };
 
 class ColorRandomInitializer : public ParticleInitializerBase {
 public:
@@ -330,7 +336,12 @@ using ParticleInitializerUniquePtr = std::unique_ptr<ParticleInitializerBase>;
 class ParticleOperatorBase : public TypeCaster {
 public:
     virtual ~ParticleOperatorBase () = default;
+    /** The operator as written: its name and the keys the typed classes do not carry */
+    nlohmann::json source;
 };
+
+/** An operator read straight from its JSON */
+class GenericParticleOperator : public ParticleOperatorBase { };
 
 class MovementOperator : public ParticleOperatorBase {
 public:

@@ -1,0 +1,66 @@
+{
+	"material": "materials/particle/halo.json",
+	"maxcount": 300,
+	"starttime": 3,
+	"emitter": [
+		{
+			"name": "sphererandom",
+			"rate": 60,
+			"directions": "1 1 0",
+			"distancemin": 0,
+			"distancemax": 30,
+			"speedmin": 40,
+			"speedmax": 90
+		}
+	],
+	"initializer": [
+		{
+			"name": "lifetimerandom",
+			"min": 3,
+			"max": 3
+		},
+		{
+			"name": "sizerandom",
+			"min": 16,
+			"max": 16
+		},
+		{
+			"name": "colorrandom",
+			"min": "255 255 255",
+			"max": "255 255 255"
+		}
+	],
+	"operator": [
+		{
+			"name": "movement",
+			"gravity": "0 0 0"
+		},
+		{
+			"name": "remapvalue",
+			"input": "speed",
+			"output": "color",
+			"operation": "remap",
+			"inputrangemin": 40,
+			"inputrangemax": 90,
+			"outputrangemin": "0.2 0.4 1",
+			"outputrangemax": "1 0.4 0.1"
+		},
+		{
+			"name": "remapvalue",
+			"input": "lifetimefraction",
+			"output": "size",
+			"operation": "multiply",
+			"transformfunction": "triangle",
+			"transforminputscale": 3,
+			"outputrangemin": 0.4,
+			"outputrangemax": 2
+		},
+		{
+			"name": "turbulence",
+			"speedmin": 900,
+			"speedmax": 900,
+			"blendinstart": 0.5,
+			"blendinend": 0.7
+		}
+	]
+}
