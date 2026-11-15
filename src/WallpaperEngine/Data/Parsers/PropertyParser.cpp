@@ -171,6 +171,10 @@ PropertySharedPtr PropertyParser::parseTextInput (const JSON& it, const std::str
 	    .name = name,
 	    .text = it.optional<std::string> ("text", ""),
 	},
-	it.require ("value", "Property must have a value").dump ()
+	// the text itself, not its JSON form: a string keeps no quotes
+	[&it] () -> std::string {
+	    const auto value = it.require ("value", "Property must have a value");
+	    return value.is_string () ? value.get<std::string> () : value.dump ();
+	}()
     );
 }
