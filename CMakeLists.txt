@@ -353,6 +353,8 @@ set(COMMON_SOURCES
 
     src/WallpaperEngine/Audio/Drivers/Recorders/PulseAudioPlaybackRecorder.cpp
     src/WallpaperEngine/Audio/Drivers/Recorders/PulseAudioPlaybackRecorder.h
+    src/WallpaperEngine/Audio/Spectrum.h
+    src/WallpaperEngine/Audio/Spectrum.cpp
     src/WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.cpp
     src/WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h
 

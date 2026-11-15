@@ -793,7 +793,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Texture animation: `rate`, `frameCount`, `duration`, `pause`, `isPlaying`, `setFrame`, `getFrame` | done | R5a | Also `play`, `stop`, `join`; a layer follows the shared clock until a script takes its animation over |
 | Image layer: `getVideoTexture` | missing | R5b | |
 | Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | missing | R5b | |
-| Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | partial | R5b | A first version: `play` starts the sounds from the beginning, `stop` and `pause` end them, `startsilent` is honoured; `volume` and the rest come with R5b |
+| Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | done | R5b | `play` after `pause` goes on from the same place |
 | Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | done | R5a | `instance`: alpha, size, count, speed, lifetime, rate, colorn, controlpoint0-7; control point angles are not there |
 | Camera paths layer: `fov`, `zoom`, `queuemode` | missing | R6a | |
 | Model layer: animation layer methods, `rootmotion` | missing | R6a | |
@@ -834,31 +834,34 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | Capture of system audio output | done | R5b | PulseAudio monitor source |
-| Choice of input device | partial | R5b | `--audio-source` |
-| Input volume | done | R5b | `--audio-gain` |
-| Input threshold | done | R5b | `--audio-threshold` |
+| Choice of input device | partial | R5b | `--audio-source`; a source that is not an output's monitor counts as a microphone |
+| Input volume | done | R5b | `--audio-gain`, a factor (the Windows setting 50 is 1) |
+| Input threshold | done | R5b | `--audio-threshold`: the loudest sample (1 is full scale) must reach it |
 | Capture runs only when a wallpaper asks for audio | partial | R5b | unchecked |
-| 64 log-spaced bands per channel | partial | R5b | Own band mapping |
-| Frequency-to-band warp and tilt | missing | R5b | |
-| Automatic gain, peak and smoothing on playback capture | missing | R5b | Own calibration instead |
-| 64 to 32 to 16 merge by pairwise maximum | partial | R5b | unchecked |
+| 64 log-spaced bands per channel | done | R5b | 640 bins 23 Hz apart at any sample rate, each band keeping its loudest bin |
+| Frequency-to-band warp and tilt | done | R5b | Fourth-root warp, one band per bin at the bottom, treble weight 0.501 |
+| Automatic gain, peak and smoothing on playback capture | done | R5b | Sixteen groups following their own peak, floor of a third of the loudest, low-pass and limited change per frame |
+| 64 to 32 to 16 merge by pairwise maximum | done | R5b |  |
 | Separate left and right channels | done | R5b | |
-| Spectrum cleared after one second of silence | missing | R5b | unchecked |
-| Microphone path without normalisation | missing | R5b | |
+| Spectrum cleared after one second of silence | done | R5b | After a second without data, and at once when everything is below the threshold |
+| Microphone path without normalisation | done | R5b |  |
+| Rectangular window of two thirds of the transform, padded with silence; samples entered as (x, 1/x) | done | R5b | The transform of any size is done exactly (Bluestein), as on Windows |
+| Capture polled 15 times a second, extra audio between polls dropped | partial | R5b | Every completed window is analysed on the next frame; when frames are slow only the newest counts |
+| Particle audio response (`audioprocessing*`): band range, left / right / mean, bounds, smoothing, exponent | done | R5b | |
 | Sound object `sound` file list | done | R5b | |
 | Sound formats MP3, OGG, FLAC, WAV | partial | R5b | unchecked |
 | `playbackmode: loop` | done | R5b | |
-| `playbackmode: random` | missing | R5b | |
-| `playbackmode: single` | partial | R5b | Plays once; unchecked |
-| `mintime` / `maxtime` | missing | R5b | |
-| Sound `volume` | missing | R5b | |
-| `startsilent` | missing | R5b | |
+| `playbackmode: random` | done | R5b | One sound at a time, picked at random |
+| `playbackmode: single` | done | R5b |  |
+| `mintime` / `maxtime` | done | R5b | The wait between two sounds in random mode; it only runs while the layer can be heard |
+| Sound `volume` | done | R5b | Bindable to a user property and to scripts |
+| `startsilent` | done | R5b |  |
 | `muteineditor` | excluded | - | Editor-only key |
-| Spatial sound (`spatialization`, `attenuation`, `mindistance`) | missing | R5b | |
-| Gain law (volume squared times master) | missing | R5b | |
+| Spatial sound (`spatialization`, `attenuation`, `mindistance`) | missing | R5b | Sounds are not placed in space |
+| Gain law (volume squared times master) | done | R5b |  |
 | Master volume | done | R5b | `--volume` |
 | Mute | done | R5b | `--silent`, control `audio` |
-| Per-wallpaper `volume` property | missing | R5b | |
+| Per-wallpaper `volume` property | missing | A1a | A1a: the master volume is one setting for now |
 | Mute while another application plays audio | done | A1a | Can be turned off with `--noautomute` |
 | Now-playing data (title, artist, album, state, timeline) | done | R5b | MPRIS over D-Bus instead of the Windows media interface |
 | Album art with derived colours | done | R5b | |
@@ -1582,8 +1585,8 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 14 | 16 | 89 | 0 | 5 | 1 | 125 |
-| 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
+| 12. SceneScript | 14 | 15 | 90 | 0 | 5 | 1 | 125 |
+| 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
 | 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
 | 16. 3D and lighting | 27 | 1 | 1 | 0 | 0 | 0 | 29 |
@@ -1600,4 +1603,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **522** | **165** | **435** | **0** | **81** | **39** | **1242** |
+| **Total** | **513** | **162** | **450** | **0** | **81** | **39** | **1245** |

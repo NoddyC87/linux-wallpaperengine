@@ -7,17 +7,10 @@
 
 namespace WallpaperEngine::Audio::Drivers::Recorders {
 namespace {
-    // Lowest and highest frequencies spread over the 64 bands
-    constexpr float kLowestHz = 20.0f;
-    constexpr float kHighestHz = 12000.0f;
-    // Wallpaper Engine boosts the treble by a tilt factor (its config value is not known): music has
-    // far less energy up there, and without it the right half of a visualiser barely moves
-    constexpr float kTilt = 4.0f;
-    // Scales the FFT amplitude (1.0 = a full-scale sine) to the 0..1 range visualisers expect;
-    // calibrated on music at normal desktop volume
-    constexpr float kSensitivity = 2.5f;
-    // Below this the input counts as silence; after a second of it the spectrum is cleared
-    constexpr float kSilence = 1.0e-4f;
+    // After this long without data the spectrum is cleared
+    constexpr auto kSilenceAfter = std::chrono::seconds (1);
+    // Samples kept waiting for analysis: more than this and the oldest are dropped
+    constexpr size_t kMaxPending = 16384;
 } // namespace
 
 void pa_stream_notify_cb (pa_stream* stream, void* userdata) {
@@ -60,16 +53,17 @@ void pa_stream_read_cb (pa_stream* stream, const size_t /*nbytes*/, void* userda
     if (data != nullptr) {
 	const auto* samples = static_cast<const float*> (data);
 	const size_t frames = size / (2 * sizeof (float));
-	const size_t ring = PulseAudioPlaybackRecorder::kFftSize;
 	for (size_t i = 0; i < frames; i++) {
-	    const float l = samples[2 * i] * recorder->gain;
-	    const float r = samples[2 * i + 1] * recorder->gain;
-	    recorder->left[recorder->writeIndex] = std::isfinite (l) ? l : 0.0f;
-	    recorder->right[recorder->writeIndex] = std::isfinite (r) ? r : 0.0f;
-	    recorder->writeIndex = (recorder->writeIndex + 1) % ring;
-	    recorder->peak = std::max (recorder->peak, std::max (std::fabs (l), std::fabs (r)));
+	    const float l = samples[2 * i];
+	    const float r = samples[2 * i + 1];
+	    recorder->left.push_back (std::isfinite (l) ? l : 0.0f);
+	    recorder->right.push_back (std::isfinite (r) ? r : 0.0f);
 	}
-	recorder->newFrames += frames;
+	if (recorder->left.size () > kMaxPending) {
+	    const auto extra = static_cast<std::ptrdiff_t> (recorder->left.size () - kMaxPending);
+	    recorder->left.erase (recorder->left.begin (), recorder->left.begin () + extra);
+	    recorder->right.erase (recorder->right.begin (), recorder->right.begin () + extra);
+	}
     }
 
     if (pa_stream_drop (stream) != 0) {
@@ -182,22 +176,14 @@ void pa_context_notify_cb (pa_context* ctx, void* userdata) {
     }
 }
 
-PulseAudioPlaybackRecorder::PulseAudioPlaybackRecorder (std::string source, float gain, float threshold) :
-    m_fft (kiss_fftr_alloc (kFftSize, 0, nullptr, nullptr)), m_window (kFftSize), m_binBand (kFftSize / 2 + 1, -1) {
+PulseAudioPlaybackRecorder::PulseAudioPlaybackRecorder (std::string source, float gain, float threshold) {
     m_debug = std::getenv ("LWE_AUDIO_DEBUG") != nullptr;
+    // a source that is not the monitor of an output is a microphone: its levels are passed on
+    // as they are, without the automatic levelling speaker output gets
+    m_microphone = !source.empty () && !source.ends_with (".monitor");
     m_captureData.wantedSource = std::move (source);
-    m_captureData.gain = gain > 0.0f ? gain : 1.0f;
-    m_threshold = std::max (threshold, kSilence);
-
-    // Hann window
-    for (size_t i = 0; i < kFftSize; i++) {
-	m_window[i] = 0.5f - 0.5f * std::cos (2.0f * static_cast<float> (M_PI) * i / (kFftSize - 1));
-    }
-
-    this->mapBands (kSampleRate);
-    for (int band = 0; band < 64; band++) {
-	m_bandGain[band] = kSensitivity * (1.0f + kTilt * band / 63.0f);
-    }
+    m_gain = gain > 0.0f ? gain : 1.0f;
+    m_threshold = std::max (threshold, 0.0f);
 
     this->m_mainloop = pa_mainloop_new ();
     this->m_mainloopApi = pa_mainloop_get_api (this->m_mainloop);
@@ -222,55 +208,9 @@ PulseAudioPlaybackRecorder::~PulseAudioPlaybackRecorder () {
 	pa_stream_unref (m_captureData.captureStream);
     }
 
-    free (this->m_fft);
-
     pa_context_disconnect (this->m_context);
     pa_context_unref (this->m_context);
     pa_mainloop_free (this->m_mainloop);
-}
-
-void PulseAudioPlaybackRecorder::mapBands (const unsigned rate) {
-    // Bins to 64 log-spaced bands. Like Wallpaper Engine a bin may move at most one band past the
-    // previous one, so the bass bands each get their own bin instead of sharing one.
-    std::fill (m_binBand.begin (), m_binBand.end (), -1);
-    const float binHz = static_cast<float> (rate) / kFftSize;
-    int previous = -1;
-    for (size_t k = 1; k <= kFftSize / 2; k++) {
-	const float hz = k * binHz;
-	if (hz < kLowestHz || hz > kHighestHz) {
-	    continue;
-	}
-	const float x = std::log (hz / kLowestHz) / std::log (kHighestHz / kLowestHz);
-	const int band = std::min ({ static_cast<int> (x * 64.0f), previous + 1, 63 });
-	m_binBand[k] = std::max (band, 0);
-	previous = m_binBand[k];
-    }
-    m_mappedRate = rate;
-}
-
-void PulseAudioPlaybackRecorder::analyse (const std::vector<float>& ring, float* bands64) const {
-    // oldest sample first, windowed
-    std::vector<float> samples (kFftSize);
-    for (size_t i = 0; i < kFftSize; i++) {
-	samples[i] = ring[(m_captureData.writeIndex + i) % kFftSize] * m_window[i];
-    }
-    std::vector<kiss_fft_cpx> bins (kFftSize / 2 + 1);
-    kiss_fftr (m_fft, samples.data (), bins.data ());
-
-    // amplitude of each bin, 1.0 for a full-scale sine (a Hann window sums to N/2)
-    const float norm = 2.0f / (kFftSize * 0.5f);
-    std::fill (bands64, bands64 + 64, 0.0f);
-    for (size_t k = 1; k < bins.size (); k++) {
-	const int band = m_binBand[k];
-	if (band < 0) {
-	    continue;
-	}
-	const float amplitude = std::sqrt (bins[k].r * bins[k].r + bins[k].i * bins[k].i) * norm;
-	bands64[band] = std::max (bands64[band], amplitude * m_bandGain[band]);
-    }
-    for (int band = 0; band < 64; band++) {
-	bands64[band] = std::min (bands64[band], 1.0f);
-    }
 }
 
 void PulseAudioPlaybackRecorder::update () {
@@ -284,46 +224,40 @@ void PulseAudioPlaybackRecorder::update () {
 	: std::chrono::duration<float> (now - m_lastUpdate).count ();
     m_lastUpdate = now;
 
-    if (m_captureData.rate != m_mappedRate) {
-	this->mapBands (m_captureData.rate);
+    if (m_analyser == nullptr || m_analyser->sampleRate () != m_captureData.rate) {
+	m_analyser = std::make_unique<SpectrumAnalyser> (m_captureData.rate);
     }
 
-    if (m_captureData.newFrames > 0) {
-	if (m_captureData.peak > m_threshold) {
-	    m_lastSound = now;
+    // every `hop` new samples are analysed; when frames were slow only the newest count
+    const auto hop = static_cast<size_t> (m_analyser->hop ());
+    auto& left = m_captureData.left;
+    auto& right = m_captureData.right;
+    if (left.size () >= hop) {
+	const size_t start = left.size () - hop - (left.size () % hop);
+	// the gate: the loudest sample (above zero) must reach the threshold
+	const float loudest = std::max (
+	    *std::max_element (left.begin () + start, left.begin () + start + hop),
+	    *std::max_element (right.begin () + start, right.begin () + start + hop)
+	);
+	if (m_threshold > 0.0f && m_threshold > loudest) {
+	    std::fill (std::begin (rawBands), std::end (rawBands), 0.0f);
+	} else {
+	    m_analyser->analyse (left.data () + start, m_gain, rawBands);
+	    m_analyser->analyse (right.data () + start, m_gain, rawBands + 64);
 	}
-	m_captureData.peak = 0.0f;
-	m_captureData.newFrames = 0;
-	this->analyse (m_captureData.left, m_targetLeft);
-	this->analyse (m_captureData.right, m_targetRight);
+	left.erase (left.begin (), left.begin () + static_cast<std::ptrdiff_t> (start + hop));
+	right.erase (right.begin (), right.begin () + static_cast<std::ptrdiff_t> (start + hop));
+	m_lastData = now;
     }
 
-    // a second without sound (or without any data) clears the spectrum, as Wallpaper Engine does;
-    // so does switching the wallpaper's audio off
-    if (now - m_lastSound > std::chrono::seconds (1) || !this->enabled) {
-	std::fill (std::begin (m_targetLeft), std::end (m_targetLeft), 0.0f);
-	std::fill (std::begin (m_targetRight), std::end (m_targetRight), 0.0f);
+    // no data for a second clears the spectrum, as Wallpaper Engine does; so does switching the
+    // wallpaper's audio off
+    if (now - m_lastData > kSilenceAfter || !this->enabled) {
+	std::fill (std::begin (rawBands), std::end (rawBands), 0.0f);
     }
 
-    // rise at once, fall smoothly (about 100 ms), so bars don't flicker between analyses
-    const float fall = std::min (1.0f, dt * 10.0f);
-    for (int band = 0; band < 64; band++) {
-	audio64Left[band] = m_targetLeft[band] > audio64Left[band]
-	    ? m_targetLeft[band]
-	    : audio64Left[band] + (m_targetLeft[band] - audio64Left[band]) * fall;
-	audio64Right[band] = m_targetRight[band] > audio64Right[band]
-	    ? m_targetRight[band]
-	    : audio64Right[band] + (m_targetRight[band] - audio64Right[band]) * fall;
-    }
-    // 32 and 16 bands are merged from the 64: each keeps its loudest band
-    for (int band = 0; band < 32; band++) {
-	audio32Left[band] = std::max (audio64Left[2 * band], audio64Left[2 * band + 1]);
-	audio32Right[band] = std::max (audio64Right[2 * band], audio64Right[2 * band + 1]);
-    }
-    for (int band = 0; band < 16; band++) {
-	audio16Left[band] = std::max (audio32Left[2 * band], audio32Left[2 * band + 1]);
-	audio16Right[band] = std::max (audio32Right[2 * band], audio32Right[2 * band + 1]);
-    }
+    m_levels.step (rawBands, dt, m_microphone);
+    this->publish (m_levels);
 
     if (m_debug && now - m_lastDebug > std::chrono::seconds (1)) {
 	m_lastDebug = now;

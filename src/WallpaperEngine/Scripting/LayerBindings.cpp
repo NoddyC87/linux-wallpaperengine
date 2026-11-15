@@ -493,7 +493,7 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	bindValue (target, "scale", object.groupScale);
 	bindValue (target, "angles", object.groupAngles, As::Degrees);
 	bindValue (target, "visible", object.groupVisible, As::Flag);
-	// a first version: a sound starts from its beginning and stops; pausing stops it too
+	bindValue (target, "volume", object.as<Sound> ()->volume);
 	const auto sound = [&scene, id] () -> Render::Objects::CSound* {
 	    auto* drawn = const_cast<Render::CObject*> (scene.getObject (id));
 	    return drawn != nullptr && drawn->is<Render::Objects::CSound> () ? drawn->as<Render::Objects::CSound> ()
@@ -505,14 +505,18 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	    }
 	    return nothing ();
 	});
-	for (const char* name : { "stop", "pause" }) {
-	    target.method (name, [sound] (const Arguments&) -> ScriptValue {
-		if (auto* layer = sound ()) {
-		    layer->stop ();
-		}
-		return nothing ();
-	    });
-	}
+	target.method ("stop", [sound] (const Arguments&) -> ScriptValue {
+	    if (auto* layer = sound ()) {
+		layer->stop ();
+	    }
+	    return nothing ();
+	});
+	target.method ("pause", [sound] (const Arguments&) -> ScriptValue {
+	    if (auto* layer = sound ()) {
+		layer->pause ();
+	    }
+	    return nothing ();
+	});
 	target.method ("isPlaying", [sound] (const Arguments&) -> ScriptValue {
 	    const auto* layer = sound ();
 	    return layer != nullptr && layer->isPlaying ();

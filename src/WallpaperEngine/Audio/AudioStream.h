@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include <string>
 
 extern "C" {
@@ -131,6 +133,16 @@ public:
      */
     int decodeFrame (uint8_t* audioBuffer, int bufferSize);
 
+    /** How loud the stream is mixed in (1 is as recorded); set by the sound layer every frame */
+    void setVolume (float volume) { this->m_volume = volume; }
+    [[nodiscard]] float getVolume () const { return this->m_volume; }
+    /** A paused stream keeps its place and is left out of the mix */
+    void setPaused (bool paused) { this->m_paused = paused; }
+    [[nodiscard]] bool isPaused () const { return this->m_paused; }
+    /** The file was read to its end (it does not repeat) and everything read has been played */
+    [[nodiscard]] bool isFinished () const { return this->m_readingDone && this->isQueueEmpty (); }
+    void markReadingDone () { this->m_readingDone = true; }
+
 private:
     /**
      * Initializes ffmpeg to read the given file
@@ -165,6 +177,9 @@ private:
     bool m_initialized = false;
     /** Repeat enabled? */
     bool m_repeat = false;
+    std::atomic<float> m_volume = 1.0f;
+    std::atomic<bool> m_paused = false;
+    std::atomic<bool> m_readingDone = false;
     /** The codec context that contains the original audio format information */
     AVCodecContext* m_context = nullptr;
     /** The format context that controls how data is read off the file */

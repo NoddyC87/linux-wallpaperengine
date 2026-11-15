@@ -5,6 +5,7 @@
 #include "WallpaperEngine/Application/Capabilities.h"
 #include "WallpaperEngine/Application/Determinism.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
+#include "WallpaperEngine/Audio/Spectrum.h"
 #include "WallpaperEngine/Data/Parsers/EffectParser.h"
 #include "WallpaperEngine/Data/Parsers/ProjectParser.h"
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
@@ -762,4 +763,104 @@ TEST_CASE ("Particle random numbers: Mersenne Twister, top 24 bits of a draw") {
     const float reversed = WallpaperEngine::Maths::randomFloat (engine, 5.0f, 1.0f);
     REQUIRE (reversed <= 5.0f);
     REQUIRE (reversed >= 1.0f);
+}
+
+TEST_CASE ("Audio spectrum: transform sizes, band map and treble weight follow the engine") {
+    using WallpaperEngine::Audio::SpectrumAnalyser;
+    const SpectrumAnalyser cd (44100);
+    REQUIRE (cd.size () == 1920);
+    REQUIRE (cd.hop () == 1280);
+    const SpectrumAnalyser dat (48000);
+    REQUIRE (dat.size () == 2089);
+    REQUIRE (dat.hop () == 1392);
+
+    // the lowest bands get a bin each, then the bands widen by the fourth root of the place
+    for (int bin = 1; bin <= 29; bin++) {
+	REQUIRE (cd.bandOf (bin) == bin - 1);
+    }
+    REQUIRE (cd.bandOf (30) == 29);
+    REQUIRE (cd.bandOf (31) == 29);
+    REQUIRE (cd.bandOf (32) == 30);
+    REQUIRE (cd.bandOf (36) == 30);
+    REQUIRE (cd.bandOf (37) == 31);
+    REQUIRE (cd.bandOf (99) == 40);
+    REQUIRE (cd.bandOf (108) == 40);
+    REQUIRE (cd.bandOf (600) == 62);
+    REQUIRE (cd.bandOf (601) == 63);
+    REQUIRE (cd.bandOf (639) == 63);
+
+    REQUIRE (SpectrumAnalyser::tilt (1) == Catch::Approx (0.002f).margin (0.0005f));
+    REQUIRE (SpectrumAnalyser::tilt (320) == Catch::Approx (0.5f).margin (0.005f));
+    REQUIRE (SpectrumAnalyser::tilt (639) == Catch::Approx (1.0f).margin (0.001f));
+}
+
+TEST_CASE ("Audio spectrum: a tone lands in its band at the level the formula gives") {
+    using WallpaperEngine::Audio::SpectrumAnalyser;
+    for (const unsigned rate : { 44100u, 48000u }) {
+	const SpectrumAnalyser analyser (rate);
+	// a tone in the middle of bin 100: band 40
+	const double frequency = 100.0 * rate / analyser.size ();
+	std::vector<float> samples (analyser.hop ());
+	for (size_t n = 0; n < samples.size (); n++) {
+	    samples[n] = 0.5f * static_cast<float> (std::sin (2.0 * 3.14159265358979 * frequency * n / rate));
+	}
+	float bands[64];
+	analyser.analyse (samples.data (), 1.0f, bands);
+
+	const int loudest = static_cast<int> (std::max_element (bands, bands + 64) - bands);
+	REQUIRE (loudest == 40);
+	// amplitude 0.5 over `hop` samples gives 127 * 0.5 * hop / 2 at the bin, times the root
+	// of the treble weight and the output scale
+	const float expected = 127.0f * 0.5f * analyser.hop () / 2.0f * std::sqrt (SpectrumAnalyser::tilt (100))
+	    * 0.001f * (640.0f / (analyser.size () * 0.5f));
+	REQUIRE (bands[40] == Catch::Approx (expected).epsilon (0.02));
+	// far from the tone there is next to nothing
+	REQUIRE (bands[5] < expected * 0.02f);
+	REQUIRE (bands[63] < expected * 0.02f);
+
+	// silence is silence
+	std::fill (samples.begin (), samples.end (), 0.0f);
+	analyser.analyse (samples.data (), 1.0f, bands);
+	REQUIRE (*std::max_element (bands, bands + 64) < 1e-6f);
+    }
+}
+
+TEST_CASE ("Audio spectrum: speaker output is levelled to about 1 and smoothed, a microphone is not") {
+    WallpaperEngine::Audio::SpectrumLevels levels;
+    float raw[128] = {};
+    // loud in the first group of the left channel, a tenth of that in the second
+    raw[2] = 30.0f;
+    raw[9] = 3.0f;
+    const float dt = 1.0f / 30.0f;
+    for (int frame = 0; frame < 30 * 60; frame++) {
+	levels.step (raw, dt, false);
+    }
+    // the loud group follows its own peak; the quiet one is levelled by a third of the loudest
+    REQUIRE (levels.bands64[2] == Catch::Approx (1.0f).margin (0.01f));
+    REQUIRE (levels.bands64[9] == Catch::Approx (3.0f / (0.333f * 30.0f)).margin (0.01f));
+    REQUIRE (levels.bands64[64 + 2] == Catch::Approx (0.0f).margin (0.001f));
+    // the mean of both channels, and the merged arrays keep the louder of each pair
+    REQUIRE (levels.bands64[128 + 2] == Catch::Approx (0.5f).margin (0.01f));
+    REQUIRE (levels.bands32[1] == Catch::Approx (levels.bands64[2]));
+    REQUIRE (levels.bands16[0] == Catch::Approx (levels.bands64[2]));
+    REQUIRE (levels.bands16[2] == Catch::Approx (levels.bands64[9]));
+
+    // a change is followed at a limited speed: at most dt * 40 per frame
+    raw[2] = 0.0f;
+    raw[9] = 0.0f;
+    raw[20] = 30.0f;
+    const float before = levels.bands64[2];
+    levels.step (raw, dt, false);
+    REQUIRE (before - levels.bands64[2] > 0.0f);
+    REQUIRE (before - levels.bands64[2] <= dt * 40.0f + 1e-5f);
+
+    // silence clears everything at once
+    std::fill (std::begin (raw), std::end (raw), 0.0f);
+    levels.step (raw, dt, false);
+    REQUIRE (*std::max_element (levels.bands64.begin (), levels.bands64.end ()) == 0.0f);
+
+    // a microphone's values pass as they are
+    raw[5] = 12.0f;
+    levels.step (raw, dt, true);
+    REQUIRE (levels.bands64[5] == Catch::Approx (12.0f));
 }

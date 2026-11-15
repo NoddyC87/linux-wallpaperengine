@@ -173,6 +173,11 @@ struct SoundData {
     std::vector<std::string> sounds;
     /** Plays only when a script starts it */
     bool startSilent = false;
+    /** How loud, 0 to 1; the gain is its square */
+    UserSettingUniquePtr volume = nullptr;
+    /** "random": seconds between one sound ending and the next starting, drawn between these */
+    float minTime = 0.0f;
+    float maxTime = 0.0f;
 };
 
 class Sound : public Object, public SoundData {

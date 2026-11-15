@@ -53,6 +53,8 @@ int audio_read_thread (void* arg) {
 	}
     }
 
+    stream->markReadingDone ();
+
     // stop the audio too just in case
     SDL_DestroyMutex (waitMutex);
 
