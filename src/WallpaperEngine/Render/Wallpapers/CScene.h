@@ -1,5 +1,7 @@
 #pragma once
 
+#include <random>
+
 #include "WallpaperEngine/Render/Camera.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
@@ -41,6 +43,11 @@ public:
     const glm::vec2* getMousePosition () const;
     const glm::vec2* getMousePositionLast () const;
     const glm::vec2* getMousePositionNormalized () const;
+    /**
+     * The random generator every particle system of the scene draws from: one Mersenne Twister
+     * with its standard seed, as in Wallpaper Engine, so a scene starts the same way every time
+     */
+    [[nodiscard]] std::mt19937& getParticleRandom () { return this->m_particleRandom; }
     /**
      * How far camera parallax moves a layer this frame, in scene units with y up. Every layer in
      * a parent chain moves with the chain's root: by the distance from the root's origin to the
@@ -111,5 +118,6 @@ private:
     std::shared_ptr<const CFBO> _rt_8FrameBuffer = nullptr;
     std::shared_ptr<const CFBO> _rt_Bloom = nullptr;
     std::shared_ptr<const CFBO> _rt_shadowAtlas = nullptr;
+    std::mt19937 m_particleRandom { 5489u };
 };
 } // namespace WallpaperEngine::Render::Wallpaper

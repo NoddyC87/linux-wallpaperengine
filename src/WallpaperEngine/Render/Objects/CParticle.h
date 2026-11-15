@@ -72,6 +72,10 @@ struct ParticleInstance {
     } initial;
 
     bool alive { false };
+    /** One random number in [0, 1) drawn at spawn; the engine derives every per-particle variation from it */
+    float random { 0.0f };
+    /** Spawn counter value: slots are reused, this keeps the order particles were emitted in */
+    uint64_t order { 0 };
 
     // Get normalized lifetime position (0.0 to 1.0)
     float getLifetimePos () const { return lifetime > 0.0f ? (age / lifetime) : 1.0f; }
@@ -132,8 +136,11 @@ protected:
     void setupOperators ();
 
     // Emitter creators
-    EmitterFunc createBoxEmitter (const ParticleEmitter& emitter);
-    EmitterFunc createSphereEmitter (const ParticleEmitter& emitter);
+    EmitterFunc createEmitter (const ParticleEmitter& emitter);
+    /** The first free slot, made ready for a new particle; null when the system is full */
+    ParticleInstance* allocate ();
+    /** Live particles in the order they were emitted */
+    [[nodiscard]] std::vector<const ParticleInstance*> emissionOrder () const;
 
     // Initializer creators
     InitializerFunc createColorRandomInitializer (const ColorRandomInitializer& init);
@@ -175,7 +182,10 @@ private:
     const Particle& m_particle;
 
     std::vector<ParticleInstance> m_particles;
+    /** One past the highest slot ever used; slots below it may be free (`alive` false) */
     uint32_t m_particleCount { 0 };
+    uint32_t m_liveCount { 0 };
+    uint64_t m_spawnCounter { 0 };
     uint32_t m_maxParticles { DEFAULT_MAX_PARTICLES };
 
     std::vector<EmitterFunc> m_emitters;
@@ -257,7 +267,8 @@ private:
     float m_lastScreenHeight { 0.0f };
 
     // Random number generator
-    std::mt19937 m_rng;
+    /** The scene's shared generator */
+    std::mt19937& m_rng;
 
     bool m_initialized { false };
 };

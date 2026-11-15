@@ -1,0 +1,101 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"cameraparallax": false,
+		"clearcolor": "0.05 0.05 0.08",
+		"clearenabled": true,
+		"orthogonalprojection": {
+			"width": 1920,
+			"height": 1080
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "ring",
+			"particle": "particles/ring.json",
+			"origin": "240 810 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 2,
+			"name": "cone",
+			"particle": "particles/cone.json",
+			"origin": "720 810 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 3,
+			"name": "half",
+			"particle": "particles/half.json",
+			"origin": "1200 810 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 4,
+			"name": "box",
+			"particle": "particles/box.json",
+			"origin": "1680 810 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 5,
+			"name": "burst",
+			"particle": "particles/burst.json",
+			"origin": "240 270 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 6,
+			"name": "periods",
+			"particle": "particles/periods.json",
+			"origin": "720 270 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 7,
+			"name": "capacity",
+			"particle": "particles/capacity.json",
+			"origin": "1200 270 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		},
+		{
+			"id": 8,
+			"name": "prewarm",
+			"particle": "particles/prewarm.json",
+			"origin": "1680 270 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"visible": true,
+			"parallaxDepth": "0 0"
+		}
+	]
+}

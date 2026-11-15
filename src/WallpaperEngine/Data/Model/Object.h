@@ -216,6 +216,8 @@ struct ParticleEmitter {
     float maxPeriodicDelay;
     float minPeriodicDuration;
     float maxPeriodicDuration;
+    /** At most this many particles per emitting period (0: no limit) */
+    uint32_t maxToEmitPerPeriod = 0;
 };
 
 /**

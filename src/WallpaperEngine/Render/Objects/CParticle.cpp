@@ -21,21 +21,13 @@ using namespace WallpaperEngine::Data::Model;
 
 CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
     CObject (scene, particle), CRenderable (scene, particle, *particle.material->material),
-    ScriptableObject (scene, particle), m_particle (particle) {
+    ScriptableObject (scene, particle), m_particle (particle), m_rng (scene.getParticleRandom ()) {
     this->registerProperty ("scale", *particle.scale->value);
     this->registerProperty ("angles", *particle.angles->value);
     this->registerProperty ("visible", *particle.visible->value);
     this->registerProperty ("parallaxDepth", *particle.parallaxDepth->value);
 
     this->detectTexture ();
-    // Initialize random number generator with time-based seed
-    if (const auto& determinism = WallpaperEngine::Application::Determinism::get (); determinism.enabled) {
-	m_rng.seed (determinism.seedFor (static_cast<uint32_t> (particle.id)));
-    } else {
-	std::random_device rd;
-	m_rng.seed (rd ());
-    }
-
     // Read renderer configuration early to determine rendering mode
     if (!m_particle.renderers.empty ()) {
 	const auto& renderer = m_particle.renderers[0];
@@ -184,8 +176,15 @@ void CParticle::render () {
     // Initialize time on first render to avoid huge dt spike
     if (m_time == 0.0) {
 	m_time = g_Time;
-	// Skip update on first frame to avoid weird initial burst
-	// This ensures all particles start from a clean state
+	// `starttime`: the system starts as if it had already run that long. The engine's step for
+	// this is not known; a thirtieth of a second (its default frame time) is used.
+	if (m_particle.startTime > 0) {
+	    const float step = 1.0f / 30.0f;
+	    const int steps = static_cast<int> (std::min (static_cast<float> (m_particle.startTime), 120.0f) / step);
+	    for (int i = 0; i < steps; i++) {
+		update (step);
+	    }
+	}
 	if (m_useRopeRenderer) {
 	    renderRope ();
 	} else {
@@ -262,14 +261,23 @@ void CParticle::update (float dt) {
 	}
     }
 
-    // Emit particles
-    for (auto& emitter : m_emitters) {
-	emitter (m_particles, m_particleCount, dt);
+    // The engine's order: age every particle and free the slots of those past their lifetime
+    // (slots are reused, never moved), then emit, then run the operators on everything alive,
+    // the new particles included.
+    for (uint32_t i = 0; i < m_particleCount; i++) {
+	auto& p = m_particles[i];
+	if (!p.alive) {
+	    continue;
+	}
+	p.age += dt;
+	if (p.lifetime < p.age) {
+	    p.alive = false;
+	    m_liveCount--;
+	}
     }
 
-    // Update particle age
-    for (uint32_t i = 0; i < m_particleCount; i++) {
-	m_particles[i].age += dt;
+    for (auto& emitter : m_emitters) {
+	emitter (m_particles, m_particleCount, dt);
     }
 
     // Apply operators to living particles (including alphafade)
@@ -307,21 +315,6 @@ void CParticle::update (float dt) {
 	    }
 	}
     }
-
-    // Remove dead particles with order-preserving compaction.
-    // Particles only die from natural lifetime expiry (age >= lifetime).
-    // We never kill based on size — particles may fade in/out with oscillating size.
-    // Compaction preserves spawn order so array index 0 is always the oldest particle.
-    uint32_t writeIdx = 0;
-    for (uint32_t readIdx = 0; readIdx < m_particleCount; readIdx++) {
-	if (m_particles[readIdx].isAlive ()) {
-	    if (writeIdx != readIdx) {
-		m_particles[writeIdx] = m_particles[readIdx];
-	    }
-	    writeIdx++;
-	}
-    }
-    m_particleCount = writeIdx;
 }
 
 const Particle& CParticle::getParticle () const { return m_particle; }
@@ -356,10 +349,8 @@ void CParticle::setupEmitters () {
     for (const auto& emitter : m_particle.emitters) {
 	EmitterFunc func;
 
-	if (emitter.name == "boxrandom") {
-	    func = createBoxEmitter (emitter);
-	} else if (emitter.name == "sphererandom") {
-	    func = createSphereEmitter (emitter);
+	if (emitter.name == "boxrandom" || emitter.name == "sphererandom") {
+	    func = createEmitter (emitter);
 	} else {
 	    sLog.out ("Unknown emitter type: ", emitter.name);
 	    continue;
@@ -371,11 +362,69 @@ void CParticle::setupEmitters () {
     }
 }
 
-EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
-    float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
+ParticleInstance* CParticle::allocate () {
+    if (m_liveCount >= m_maxParticles) {
+	return nullptr;
+    }
+    for (uint32_t i = 0; i < m_particles.size (); i++) {
+	if (m_particles[i].alive) {
+	    continue;
+	}
+	auto& p = m_particles[i];
+	p = ParticleInstance {};
+	p.color = glm::vec3 (1.0f) * m_particle.instanceOverride.colorn->value->getVec3 ();
+	p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
+	p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
+	p.lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
+	p.age = 0.0f;
+	p.alive = true;
+	p.frame = -1.0f;
+	p.order = m_spawnCounter++;
+	p.initial.color = p.color;
+	p.initial.alpha = p.alpha;
+	p.initial.size = p.size;
+	p.initial.lifetime = p.lifetime;
+	m_particleCount = std::max (m_particleCount, i + 1);
+	m_liveCount++;
+	return &p;
+    }
+    return nullptr;
+}
 
-    glm::vec3 transformedEmitterOrigin = emitter.origin;
-    transformedEmitterOrigin.y = -transformedEmitterOrigin.y;
+std::vector<const ParticleInstance*> CParticle::emissionOrder () const {
+    std::vector<const ParticleInstance*> order;
+    order.reserve (m_liveCount);
+    for (uint32_t i = 0; i < m_particleCount; i++) {
+	if (m_particles[i].alive) {
+	    order.push_back (&m_particles[i]);
+	}
+    }
+    std::ranges::sort (order, [] (const ParticleInstance* a, const ParticleInstance* b) {
+	return a->order < b->order;
+    });
+    return order;
+}
+
+/**
+ * Emission as the engine does it.
+ *
+ * Count per frame: the rate adds to an accumulator and whole particles are taken from it; a burst
+ * (`instantaneous`) is emitted at once and charged to the same accumulator. Flag 2 allows at most
+ * one rate particle per frame. Flag 4 alternates emitting periods and pauses of random length,
+ * each period starting with the burst and optionally capped by `maxtoemitperperiod`. Nothing is
+ * emitted beyond the free capacity.
+ *
+ * Shape, in the layer's own space (y up): `sphererandom` picks a point of a ball (optionally a
+ * cone of it around x), squashes it by `directions` and maps its length onto distancemin to
+ * distancemax; `boxrandom` picks a point of a box between the two distances per axis. Particles
+ * start moving away from the centre at a speed between speedmin and speedmax.
+ */
+EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
+    const bool box = emitter.name == "boxrandom";
+
+    // the simulation runs with y down
+    glm::vec3 origin = emitter.origin;
+    origin.y = -origin.y;
 
     int controlPointIndex = emitter.controlPoint;
     if (controlPointIndex == -1 && !m_particle.controlPoints.empty ()) {
@@ -385,300 +434,168 @@ EmitterFunc CParticle::createBoxEmitter (const ParticleEmitter& emitter) {
 	}
     }
 
-    glm::vec3 flippedDirections = emitter.directions;
-    flippedDirections.y = -flippedDirections.y;
+    const bool onePerFrame = (emitter.flags & 2) != 0;
+    const bool periods = (emitter.flags & 4) != 0;
+    // -cos (pi * cone): -1 is the whole ball, 0 half of it, 1 only the axis
+    const float coneStart = -std::cos (glm::pi<float> () * emitter.cone);
 
-    bool limitOnePerFrame = (emitter.flags & 2) != 0;
-    bool randomPeriodicEmission = (emitter.flags & 4) != 0;
+    struct State {
+	float accumulator = 0.0f;
+	float delay = 0.0f;
+	float elapsed = 0.0f;
+	/** Positive while emitting, negative while pausing (flag 4) */
+	float phase = 0.0f;
+	uint32_t queued = 0;
+	uint32_t emittedThisPeriod = 0;
+    };
+    State state;
+    state.delay = emitter.delay;
+    state.queued = periods ? 0 : emitter.instantaneous;
 
-    return
-	[this, emitter, transformedEmitterOrigin, controlPointIndex, rate, flippedDirections, limitOnePerFrame,
-	 randomPeriodicEmission, emissionTimer = 0.0f, delayTimer = emitter.delay, durationTimer = 0.0f,
-	 periodicTimer = 0.0f, periodicDuration = 0.0f, periodicDelay = 0.0f, emitting = false,
-	 instantaneousEmitted = false] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
-	    if (count >= particles.size ()) {
-		return;
-	    }
+    return [this, emitter, box, origin, controlPointIndex, onePerFrame, periods, coneStart,
+	    state] (std::vector<ParticleInstance>&, uint32_t&, const float dt) mutable {
+	if (m_liveCount >= m_maxParticles) {
+	    return;
+	}
+	if (state.delay > 0.0f) {
+	    state.delay -= dt;
+	    return;
+	}
 
-	    // Handle delay
-	    if (delayTimer > 0.0f) {
-		delayTimer -= dt;
-		return;
-	    }
-
-	    // Handle duration
-	    if (emitter.duration > 0.0f) {
-		durationTimer += dt;
-		if (durationTimer >= emitter.duration) {
-		    return;
-		}
-	    }
-
-	    // Handle random periodic emission
-	    if (randomPeriodicEmission) {
-		periodicTimer += dt;
-
-		if (!emitting) {
-		    if (periodicTimer >= periodicDelay) {
-			emitting = true;
-			periodicTimer = 0.0f;
-			periodicDuration = WallpaperEngine::Maths::randomFloat (
-			    m_rng, emitter.minPeriodicDuration, emitter.maxPeriodicDuration
-			);
-		    } else {
-			return;
-		    }
-		} else {
-		    if (periodicTimer >= periodicDuration) {
-			emitting = false;
-			periodicTimer = 0.0f;
-			periodicDelay = WallpaperEngine::Maths::randomFloat (
-			    m_rng, emitter.minPeriodicDelay, emitter.maxPeriodicDelay
-			);
-			return;
-		    }
-		}
-	    }
-
-	    // Audio-driven emitters (audioprocessingmode != 0) emit in step with the music. What each
-	    // mode does is not decoded; scaling the rate by the response is the conservative reading
-	    // (the default bounds 0.8..1.0 make it a gentle pulse that never stops emission).
-	    const float audioScale = this->getScene ().getAudioContext ().getRecorder ().response (
+	float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
+	if (emitter.audioProcessingMode != 0) {
+	    rate *= this->getScene ().getAudioContext ().getRecorder ().response (
 		emitter.audioProcessingMode, emitter.audioProcessingBounds.x, emitter.audioProcessingBounds.y,
 		static_cast<float> (emitter.audioProcessingExponent), emitter.audioProcessingFrequencyStart,
 		emitter.audioProcessingFrequencyEnd
 	    );
-
-	    // Handle instantaneous emission
-	    uint32_t toEmit = 0;
-	    if (emitter.instantaneous > 0 && !instantaneousEmitted) {
-		toEmit = emitter.instantaneous;
-		instantaneousEmitted = true;
+	}
+	if (emitter.duration > 0.0f) {
+	    state.elapsed += dt;
+	    if (state.elapsed >= emitter.duration) {
+		rate = 0.0f;
 	    }
+	}
 
-	    // Rate-based emission with optional cap at 1 per frame
-	    if (emitter.rate > 0.0f) {
-		emissionTimer += dt * rate * audioScale;
-		uint32_t rateEmit = static_cast<uint32_t> (emissionTimer);
-		emissionTimer -= static_cast<float> (rateEmit);
-		// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
-		if (limitOnePerFrame && rateEmit > 1) {
-		    rateEmit = 1;
+	if (periods) {
+	    if (state.phase > 0.0f) {
+		state.phase -= dt;
+		if (state.phase < 0.0f) {
+		    state.phase = -WallpaperEngine::Maths::randomFloat (
+			m_rng, emitter.minPeriodicDelay, emitter.maxPeriodicDelay
+		    );
 		}
-		toEmit += rateEmit;
+	    } else {
+		state.phase += dt;
+		if (state.phase >= 0.0f) {
+		    state.queued = emitter.instantaneous;
+		    state.emittedThisPeriod = 0;
+		    state.phase = WallpaperEngine::Maths::randomFloat (
+			m_rng, emitter.minPeriodicDuration, emitter.maxPeriodicDuration
+		    );
+		}
 	    }
-
-	    // Emit particles
-	    for (uint32_t i = 0; i < toEmit && count < particles.size (); i++) {
-		auto& p = particles[count];
-
-		glm::vec3 spawnOrigin = transformedEmitterOrigin;
-		if (controlPointIndex >= 0 && controlPointIndex < static_cast<int> (m_controlPoints.size ())) {
-		    spawnOrigin += m_controlPoints[controlPointIndex].position;
-		}
-
-		// Generate random position within box volume centered on origin
-		// This creates a centered box (or hollow box if distanceMin > 0)
-		glm::vec3 randomPos;
-		for (int axis = 0; axis < 3; axis++) {
-		    float minDist = emitter.distanceMin[axis];
-		    float maxDist = emitter.distanceMax[axis];
-		    // Generate value in [minDist, maxDist]
-		    float dist = WallpaperEngine::Maths::randomFloat (m_rng, minDist, maxDist);
-		    // Randomly flip sign to center the distribution
-		    if (WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, 1.0f) < 0.5f) {
-			dist = -dist;
-		    }
-		    randomPos[axis] = dist;
-		}
-		randomPos *= flippedDirections;
-
-		p.position = spawnOrigin + randomPos;
-
-		// Emitter does not set velocity - initializers handle that
-		p.velocity = glm::vec3 (0.0f);
-		p.acceleration = glm::vec3 (0.0f);
-		p.rotation = glm::vec3 (0.0f);
-		p.angularVelocity = glm::vec3 (0.0f);
-		p.angularAcceleration = glm::vec3 (0.0f);
-
-		p.color = glm::vec3 (1.0f) * m_particle.instanceOverride.colorn->value->getVec3 ();
-		p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
-		p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
-		p.lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
-		p.age = 0.0f;
-		p.alive = true;
-		p.frame = -1.0f;
-
-		p.initial.color = p.color;
-		p.initial.alpha = p.alpha;
-		p.initial.size = p.size;
-		p.initial.lifetime = p.lifetime;
-
-		// Reset oscillator state for reused particles
-		p.oscillateAlpha = {};
-		p.oscillateSize = {};
-		p.oscillatePosition = {};
-
-		// Apply initializers
-		for (auto& init : m_initializers) {
-		    init (p);
-		}
-
-		count++;
+	    if (state.phase <= 0.0f) {
+		rate = 0.0f;
 	    }
+	}
+
+	const float accumulated = rate * dt + state.accumulator;
+	const uint32_t queued = state.queued;
+	state.queued = 0;
+	uint32_t count = queued;
+	if (accumulated < 1.0f || emitter.rate <= 0.0f) {
+	    state.accumulator = accumulated - static_cast<float> (queued);
+	} else {
+	    const float whole = std::floor (accumulated);
+	    state.accumulator = accumulated - (whole + static_cast<float> (queued));
+	    auto fromRate = static_cast<uint32_t> (whole);
+	    if (onePerFrame) {
+		fromRate = std::min (fromRate, 1u);
+	    }
+	    if (periods && emitter.maxToEmitPerPeriod != 0) {
+		const uint32_t left = emitter.maxToEmitPerPeriod > state.emittedThisPeriod
+		    ? emitter.maxToEmitPerPeriod - state.emittedThisPeriod
+		    : 0;
+		fromRate = std::min (fromRate, left);
+		state.emittedThisPeriod += fromRate;
+	    }
+	    count += fromRate;
+	}
+	count = std::min (count, m_maxParticles - m_liveCount);
+
+	const auto unit = [this] () { return WallpaperEngine::Maths::randomUnit (m_rng); };
+	// a draw that is never exactly 0
+	const auto open = [this] () { return WallpaperEngine::Maths::randomFloat (m_rng, 1e-5f, 1.0f); };
+	const auto anyDirection = [&open, &emitter] () {
+	    return glm::vec3 (2.0f * open () - 1.0f, 2.0f * open () - 1.0f, 2.0f * open () - 1.0f) * emitter.directions;
 	};
-}
 
-EmitterFunc CParticle::createSphereEmitter (const ParticleEmitter& emitter) {
-    float rate = emitter.rate * m_particle.instanceOverride.rate->value->getFloat ();
-    float lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
+	for (uint32_t i = 0; i < count; i++) {
+	    glm::vec3 offset;
+	    glm::vec3 direction;
+	    float speed;
 
-    // Convert emitter origin from screen space (Y down) to centered space (Y up)
-    glm::vec3 transformedEmitterOrigin = emitter.origin;
-    transformedEmitterOrigin.y = -transformedEmitterOrigin.y;
+	    if (box) {
+		const glm::vec3 point = anyDirection ();
+		for (int axis = 0; axis < 3; axis++) {
+		    const float side = point[axis] < 0.0f ? -1.0f : 1.0f;
+		    offset[axis] = side
+			* (emitter.distanceMin[axis]
+			   + std::abs (point[axis]) * (emitter.distanceMax[axis] - emitter.distanceMin[axis]));
+		}
+		direction = offset;
+		if (glm::dot (direction, direction) < 1e-4f) {
+		    direction = anyDirection ();
+		}
+		speed = emitter.speedMin + (emitter.speedMax - emitter.speedMin) * open ();
+	    } else {
+		const float angle = glm::two_pi<float> () * open ();
+		const float along = unit () * (1.0f - coneStart) + coneStart;
+		const float radius = std::cbrt (open ());
+		const float ring = std::sqrt (std::max (1.0f - along * along, 0.0f));
+		glm::vec3 point
+		    = glm::vec3 (radius * along, radius * ring * std::sin (angle), radius * ring * std::cos (angle))
+		    * emitter.directions;
+		const float length = glm::length (point);
+		glm::vec3 unitPoint = length > 0.0f ? point / length : glm::vec3 (0.0f);
+		for (int axis = 0; axis < 3; axis++) {
+		    // `sign` keeps a side: the point is mirrored onto it
+		    if ((emitter.sign[axis] > 0 && unitPoint[axis] < 0.0f)
+			|| (emitter.sign[axis] < 0 && unitPoint[axis] > 0.0f)) {
+			unitPoint[axis] = -unitPoint[axis];
+		    }
+		}
+		offset = (emitter.distanceMin.x + (emitter.distanceMax.x - emitter.distanceMin.x) * length) * unitPoint;
+		direction = offset;
+		if (glm::dot (direction, direction) < 1e-4f) {
+		    direction = anyDirection ();
+		}
+		speed = emitter.speedMin + (emitter.speedMax - emitter.speedMin) * unit ();
+	    }
 
-    int controlPointIndex = emitter.controlPoint;
+	    ParticleInstance* p = this->allocate ();
+	    if (p == nullptr) {
+		return;
+	    }
 
-    // Auto-detect control point 0 usage if controlPoint field not specified and CP0 has linkMouse
-    if (controlPointIndex == -1 && !m_particle.controlPoints.empty ()) {
-	const auto& cp0 = m_particle.controlPoints[0];
-	if ((cp0.flags & 1) != 0) { // Bit 0: linkMouse flag
-	    controlPointIndex = 0;
-	}
-    }
-
-    bool limitOnePerFrame = (emitter.flags & 2) != 0;
-
-    return [this, emitter, transformedEmitterOrigin, controlPointIndex, rate, lifetime, limitOnePerFrame,
-	    emissionTimer = 0.0f,
-	    remaining
-	    = emitter.instantaneous] (std::vector<ParticleInstance>& particles, uint32_t& count, float dt) mutable {
-	if (count >= particles.size ()) {
-	    return;
-	}
-
-	// Rate-based emission with optional cap at 1 per frame
-	emissionTimer += dt * rate;
-	uint32_t toEmit = static_cast<uint32_t> (emissionTimer);
-	emissionTimer -= static_cast<float> (toEmit);
-	// limitOnePerFrame (flags bit 1): cap at 1 to prevent rope artifacts
-	if (limitOnePerFrame && toEmit > 1) {
-	    toEmit = 1;
-	}
-
-	if (remaining > 0) {
-	    toEmit = remaining;
-	    remaining = 0;
-	}
-
-	for (uint32_t i = 0; i < toEmit && count < particles.size (); i++) {
-	    auto& p = particles[count];
-
-	    // Determine spawn origin (control point or emitter origin)
-	    glm::vec3 spawnOrigin = transformedEmitterOrigin;
+	    glm::vec3 spawnOrigin = origin;
 	    if (controlPointIndex >= 0 && controlPointIndex < static_cast<int> (m_controlPoints.size ())) {
 		spawnOrigin += m_controlPoints[controlPointIndex].position;
 	    }
+	    offset.y = -offset.y;
+	    direction.y = -direction.y;
+	    p->position = spawnOrigin + offset;
+	    const float directionLength = glm::length (direction);
+	    p->velocity = directionLength > 0.0f ? direction / directionLength * speed : glm::vec3 (0.0f);
 
-	    // Spawn at random position on ellipsoid surface
-	    glm::vec3 randomPos;
-
-	    // Orthographic particles (flags & 4 == 0): use 2D disk distribution in X/Y plane
-	    // Perspective particles (flags & 4 != 0): use 3D spherical shell distribution
-	    if ((m_particle.flags & 4) == 0) {
-		// 2D disk distribution with random Z offset
-		float angle = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, glm::two_pi<float> ());
-		float minRadius = emitter.distanceMin.x;
-		float maxRadius = emitter.distanceMax.x;
-
-		// Use sqrt for uniform area distribution in annulus
-		float minRadiusSq = minRadius * minRadius;
-		float maxRadiusSq = maxRadius * maxRadius;
-		float radiusXY = std::sqrt (WallpaperEngine::Maths::randomFloat (m_rng, minRadiusSq, maxRadiusSq));
-
-		randomPos = glm::vec3 (
-		    radiusXY * std::cos (angle), radiusXY * std::sin (angle),
-		    WallpaperEngine::Maths::randomFloat (m_rng, -maxRadius, maxRadius)
-		);
-
-		randomPos *= emitter.directions;
-	    } else {
-		// 3D spherical shell distribution
-		float theta = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, glm::two_pi<float> ());
-		float cosTheta = WallpaperEngine::Maths::randomFloat (m_rng, -1.0f, 1.0f);
-		float sinTheta = std::sqrt (1.0f - cosTheta * cosTheta);
-
-		randomPos = glm::vec3 (sinTheta * std::cos (theta), sinTheta * std::sin (theta), cosTheta);
-
-		// Use cubic root for uniform volume distribution
-		float minRadius = emitter.distanceMin.x;
-		float maxRadius = emitter.distanceMax.x;
-		float minRadiusCubed = minRadius * minRadius * minRadius;
-		float maxRadiusCubed = maxRadius * maxRadius * maxRadius;
-		float radius = std::cbrt (WallpaperEngine::Maths::randomFloat (m_rng, minRadiusCubed, maxRadiusCubed));
-
-		randomPos *= radius;
-		randomPos *= emitter.directions;
-	    }
-
-	    // Apply sign property to force positive/negative values per axis
-	    // 0 = both, 1 = positive only, -1 = negative only
-	    for (int i = 0; i < 3; i++) {
-		if (emitter.sign[i] == 1) {
-		    randomPos[i] = std::abs (randomPos[i]); // Force positive
-		} else if (emitter.sign[i] == -1) {
-		    randomPos[i] = -std::abs (randomPos[i]); // Force negative
-		}
-		// If sign[i] == 0, leave as-is (both positive and negative possible)
-	    }
-	    p.position = spawnOrigin + randomPos;
-
-	    // Set velocity only if emitter specifies speed (otherwise use initializers)
-	    if (emitter.speedMax > 0.0f || emitter.speedMin != 0.0f) {
-		// Velocity pointing outward from ellipsoid (randomPos already includes directions scaling)
-		glm::vec3 direction
-		    = glm::length (randomPos) > 0.0f ? glm::normalize (randomPos) : glm::vec3 (0.0f, 1.0f, 0.0f);
-		float speed = WallpaperEngine::Maths::randomFloat (m_rng, emitter.speedMin, emitter.speedMax);
-		p.velocity = direction * speed;
-	    } else {
-		// No emitter speed specified, velocity will be set by initializers
-		p.velocity = glm::vec3 (0.0f);
-	    }
-
-	    p.acceleration = glm::vec3 (0.0f);
-	    p.rotation = glm::vec3 (0.0f);
-	    p.angularVelocity = glm::vec3 (0.0f);
-	    p.angularAcceleration = glm::vec3 (0.0f);
-
-	    p.color = glm::vec3 (1.0f) * m_particle.instanceOverride.colorn->value->getVec3 ();
-	    p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
-	    p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
-	    p.lifetime = lifetime;
-	    p.age = 0.0f;
-	    p.alive = true;
-	    p.frame = -1.0f;
-
-	    p.initial.color = p.color;
-	    p.initial.alpha = p.alpha;
-	    p.initial.size = p.size;
-	    p.initial.lifetime = p.lifetime;
-
-	    // Reset oscillator state for reused particles
-	    p.oscillateAlpha = {};
-	    p.oscillateSize = {};
-	    p.oscillatePosition = {};
-
+	    p->random = unit ();
 	    for (auto& init : m_initializers) {
-		init (p);
+		init (*p);
 	    }
-
-	    count++;
 	}
     };
 }
-
-// ========== INITIALIZERS ==========
 
 void CParticle::setupInitializers () {
     for (const auto& initializer : m_particle.initializers) {
@@ -2073,13 +1990,16 @@ void CParticle::renderSprites () {
 }
 
 void CParticle::renderRope () {
-    if (m_particleCount < 2 || m_pass == nullptr) {
+    if (m_liveCount < 2 || m_pass == nullptr) {
 	return;
     }
 
-    // Array is already in spawn order (oldest at index 0) thanks to order-preserving
-    // compaction in update(). All particles in [0, m_particleCount) are alive.
-    const uint32_t aliveCount = m_particleCount;
+    // slots are reused, so the chain is built in the order the particles were emitted
+    const std::vector<const ParticleInstance*> chain = this->emissionOrder ();
+    const auto aliveCount = static_cast<uint32_t> (chain.size ());
+    if (aliveCount < 2) {
+	return;
+    }
 
     // Build vertex data with Catmull-Rom spline subdivision.
     // Each segment between consecutive particles is subdivided into m_ropeSubdivision
@@ -2114,10 +2034,10 @@ void CParticle::renderRope () {
     std::vector<glm::vec4> splineColors (totalPoints); // rgba
 
     for (uint32_t i = 0; i < numSegments; i++) {
-	const auto& p1 = m_particles[i];
-	const auto& p2 = m_particles[i + 1];
-	const auto& p0 = (i > 0) ? m_particles[i - 1] : p1;
-	const auto& p3 = (i + 2 < aliveCount) ? m_particles[i + 2] : p2;
+	const auto& p1 = (*chain[i]);
+	const auto& p2 = (*chain[i + 1]);
+	const auto& p0 = (i > 0) ? (*chain[i - 1]) : p1;
+	const auto& p3 = (i + 2 < aliveCount) ? (*chain[i + 2]) : p2;
 
 	for (int k = 0; k < subdivision; k++) {
 	    float t = static_cast<float> (k) / static_cast<float> (subdivision);
@@ -2130,7 +2050,7 @@ void CParticle::renderRope () {
     }
     // Last point is the final particle
     {
-	const auto& pLast = m_particles[aliveCount - 1];
+	const auto& pLast = (*chain[aliveCount - 1]);
 	splinePositions[totalPoints - 1] = pLast.position;
 	splineSizes[totalPoints - 1] = pLast.size;
 	splineColors[totalPoints - 1] = glm::vec4 (pLast.color, pLast.alpha);

@@ -1,0 +1,37 @@
+{
+	"material": "materials/particle/halo.json",
+	"maxcount": 25,
+	"starttime": 0,
+	"emitter": [
+		{
+			"name": "boxrandom",
+			"rate": 1000,
+			"directions": "1 1 0",
+			"distancemin": "0 0 0",
+			"distancemax": "240 120 0"
+		}
+	],
+	"initializer": [
+		{
+			"name": "lifetimerandom",
+			"min": 0.4,
+			"max": 0.4
+		},
+		{
+			"name": "sizerandom",
+			"min": 30,
+			"max": 30
+		},
+		{
+			"name": "colorrandom",
+			"min": "255 255 255",
+			"max": "255 255 255"
+		}
+	],
+	"operator": [
+		{
+			"name": "movement",
+			"gravity": "0 0 0"
+		}
+	]
+}

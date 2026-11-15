@@ -765,6 +765,10 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	if (fieldIt->is_array () && fieldIt->size () >= 3) {
 	    return glm::ivec3 ((*fieldIt)[0].get<int> (), (*fieldIt)[1].get<int> (), (*fieldIt)[2].get<int> ());
 	}
+	if (fieldIt->is_string ()) {
+	    // the usual form: "x y z"
+	    return glm::ivec3 (glm::round (it.optional (fieldName, glm::vec3 (defaultValue))));
+	}
 	return defaultValue;
     };
 
@@ -809,6 +813,7 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	    .maxPeriodicDelay = it.optional ("maxperiodicdelay", 2.0f),
 	    .minPeriodicDuration = it.optional ("minperiodicduration", 2.0f),
 	    .maxPeriodicDuration = it.optional ("maxperiodicduration", 3.0f),
+	    .maxToEmitPerPeriod = it.optional ("maxtoemitperperiod", 0u),
 	};
     } catch (nlohmann::json::exception& e) {
 	sLog.error ("Error parsing emitter: ", e.what ());

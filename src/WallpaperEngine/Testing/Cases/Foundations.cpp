@@ -11,6 +11,7 @@
 #include "WallpaperEngine/Data/Utils/BinaryReader.h"
 #include "WallpaperEngine/Data/Utils/LenientJson.h"
 #include "WallpaperEngine/Data/Utils/MemoryStream.h"
+#include "WallpaperEngine/Maths.h"
 #include "WallpaperEngine/Render/CTexture.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/DisplayOptions.h"
@@ -739,4 +740,26 @@ TEST_CASE ("Glyph distance fields: multi-channel, outline at the middle value, m
 
     // the layout size is untouched by making the field
     REQUIRE (layoutText (fonts, U"HHHH", LayoutOptions ()).rowWidths[0] == advanceBefore);
+}
+
+TEST_CASE ("Particle random numbers: Mersenne Twister, top 24 bits of a draw") {
+    std::mt19937 engine (5489u);
+    std::mt19937 reference (5489u);
+    // the first draw of the standard seed
+    const uint32_t first = reference ();
+    REQUIRE (first == 3499211612u);
+    const float unit = WallpaperEngine::Maths::randomUnit (engine);
+    REQUIRE (unit == static_cast<float> (first >> 8) / 16777216.0f);
+    REQUIRE (unit >= 0.0f);
+    REQUIRE (unit < 1.0f);
+    // a range is min + (max - min) * u, one draw each
+    const uint32_t second = reference ();
+    REQUIRE (
+	WallpaperEngine::Maths::randomFloat (engine, 2.0f, 6.0f)
+	== 2.0f + 4.0f * (static_cast<float> (second >> 8) / 16777216.0f)
+    );
+    // reversed bounds are not swapped: the value still lies between them
+    const float reversed = WallpaperEngine::Maths::randomFloat (engine, 5.0f, 1.0f);
+    REQUIRE (reversed <= 5.0f);
+    REQUIRE (reversed >= 1.0f);
 }

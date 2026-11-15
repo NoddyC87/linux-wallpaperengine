@@ -2,12 +2,13 @@
 
 using namespace WallpaperEngine::Maths;
 
+float WallpaperEngine::Maths::randomUnit (std::mt19937& rng) {
+    // Wallpaper Engine's mapping: the top 24 bits of a draw, so 0 <= u < 1 in steps of 2^-24
+    return static_cast<float> (rng () >> 8) * 5.9604645e-8f;
+}
+
 float WallpaperEngine::Maths::randomFloat (std::mt19937& rng, float min, float max) {
-    if (max < min) {
-	std::swap (min, max);
-    }
-    std::uniform_real_distribution<float> dist (min, max);
-    return dist (rng);
+    return min + (max - min) * randomUnit (rng);
 }
 
 glm::vec3 WallpaperEngine::Maths::randomVec3 (std::mt19937& rng, const glm::vec3& min, const glm::vec3& max) {

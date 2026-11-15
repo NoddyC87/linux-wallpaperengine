@@ -583,21 +583,21 @@ the rows are `inferred` until a capture of the same gallery exists.
 |---|---|---|---|
 | `material` | done | R4 | |
 | `maxcount` | done | R4 | |
-| `starttime` pre-warm | partial | R4 | Parsed; unchecked |
+| `starttime` pre-warm | inferred | R4 | The system is run for that long before its first frame; the step used (1/30 s) is ours |
 | `animationmode` (sequence / randomframe / once) | done | R4 | |
 | `sequencemultiplier` | done | R4 | |
 | `flags` | partial | R4 | unchecked |
 | `controlpoint` (up to 8, mouse link, world space) | partial | R4 | |
 | `instanceoverride` (`alpha`, `size`, `count`, `rate`, `lifetime`, `color`, `colorn`) | partial | R4 | `speed`, `brightness`, control-point overrides missing |
 | `children` | missing | R4 | Parsed, not simulated |
-| Emitter `sphererandom` | done | R4 | |
-| Emitter `boxrandom` | done | R4 | |
+| Emitter `sphererandom` | done | R4 | The engine's shaping: a ball squashed by `directions`, its length mapped onto the distances, `cone` around x, `sign` keeps a side |
+| Emitter `boxrandom` | done | R4 | Per axis between `distancemin` and `distancemax` on either side (a non-zero minimum on two axes gives four corner blocks, as decoded) |
 | Emitter `layerimage` | missing | R4 | |
-| Emitter timing: `rate`, `instantaneous`, `delay`, `duration` | partial | R4 | |
-| Emitter periodic keys (`minperiodicduration`, `maxperiodicduration`, `minperiodicdelay`, `maxperiodicdelay`, `maxtoemitperperiod`) | missing | R4 | unchecked |
-| Emitter `cone`, `sign`, `directions`, `distancemin`, `distancemax`, `speedmin`, `speedmax` | done | R4 | |
-| Emitter audio response (`audioprocessingmode` and bounds) | partial | R4 | Own maths |
-| Capacity rule (emit at most capacity minus live) | partial | R4 | unchecked |
+| Emitter timing: `rate`, `instantaneous`, `delay`, `duration` | done | R4 | Rate accumulator; a burst is emitted at once and charged to it; flag 2 = at most one per frame |
+| Emitter periodic keys (`minperiodicduration`, `maxperiodicduration`, `minperiodicdelay`, `maxperiodicdelay`, `maxtoemitperperiod`) | done | R4 | Flag 4: emitting periods and pauses of random length, each period starts with the burst |
+| Emitter `cone`, `sign`, `directions`, `distancemin`, `distancemax`, `speedmin`, `speedmax` | done | R4 | `sign` accepts the string form |
+| Emitter audio response (`audioprocessingmode` and bounds) | partial | R4 | Scales the rate; the response curve itself is revisited in R5b |
+| Capacity rule (emit at most capacity minus live) | done | R4 | |
 | Pixel-scale against unit-scale defaults | missing | R4 | |
 
 ### 11.2 Initializers
@@ -669,10 +669,11 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Child event `eventfollow` | missing | R4 | |
 | Child event `eventspawn` | missing | R4 | |
 | Child event `eventdeath` | missing | R4 | |
-| Mersenne Twister generator with one random value per particle | missing | R4 | Uses the system random source |
+| Mersenne Twister generator with one random value per particle | partial | R4 | One generator per scene with the standard seed and the engine's 24-bit mapping; the per-particle value is drawn at spawn but operators do not use it yet |
 | Simplex noise field | partial | R4 | unchecked |
 | Frame-time smoothing factor for forces | missing | R4 | |
-| Draw order by slot, no depth sort | partial | R4 | unchecked |
+| Draw order by slot, no depth sort | done | R4 | Slots are reused in place, never moved; ropes follow emission order |
+| Step order: age and free, emit, then operators | done | R4 | New particles get the operators in the frame they are born |
 | Script control (`play`, `pause`, `stop`, `emitParticles`) | missing | R5a | |
 
 ## 12. SceneScript
@@ -1554,7 +1555,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
-| 11. Particles | 34 | 13 | 31 | 0 | 0 | 0 | 78 |
+| 11. Particles | 32 | 10 | 36 | 0 | 1 | 0 | 79 |
 | 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
@@ -1573,4 +1574,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **598** | **174** | **340** | **0** | **65** | **38** | **1215** |
+| **Total** | **596** | **171** | **345** | **0** | **66** | **38** | **1216** |

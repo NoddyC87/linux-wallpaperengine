@@ -330,6 +330,15 @@
       "note": "Text styles through the shipped font shader: distance fields, outline (user colour), drop shadow, blur, all three, opaque background, emoji beside outlined text"
     },
     {
+      "id": "micro-particle-emitters",
+      "source": "micro:particle-emitters",
+      "frames": [
+        45
+      ],
+      "tolerance": 0.002,
+      "note": "Particle emitters: ring, cone, kept side, box shell, burst with speed, emitting periods with a cap, capacity, pre-warm (material from the install)"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [
