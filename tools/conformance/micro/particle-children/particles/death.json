@@ -1,0 +1,54 @@
+{
+	"material": "materials/particle/halo.json",
+	"maxcount": 20,
+	"starttime": 0,
+	"emitter": [
+		{
+			"name": "boxrandom",
+			"rate": 3,
+			"directions": "1 0 0",
+			"distancemin": "0 0 0",
+			"distancemax": "150 0 0",
+			"origin": "0 -150 0"
+		}
+	],
+	"initializer": [
+		{
+			"name": "lifetimerandom",
+			"min": 1.2,
+			"max": 1.2
+		},
+		{
+			"name": "sizerandom",
+			"min": 26,
+			"max": 26
+		},
+		{
+			"name": "velocityrandom",
+			"min": "-20 120 0",
+			"max": "20 160 0"
+		},
+		{
+			"name": "colorlist",
+			"colors": [
+				"0 1 1",
+				"0.33 1 1",
+				"0.6 1 1"
+			]
+		}
+	],
+	"operator": [
+		{
+			"name": "movement",
+			"gravity": "0 0 0"
+		}
+	],
+	"children": [
+		{
+			"type": "eventdeath",
+			"name": "burst",
+			"particle": "particles/burst.json",
+			"maxcount": 10
+		}
+	]
+}

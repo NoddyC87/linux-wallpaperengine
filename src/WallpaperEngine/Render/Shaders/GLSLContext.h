@@ -33,6 +33,12 @@ public:
      */
     [[nodiscard]] Program toGlsl (const std::string& vertex, const std::string& fragment, const std::string& geometry);
 
+private:
+    /** The translation itself; toGlsl keeps its results */
+    [[nodiscard]] Program
+    translate (const std::string& vertex, const std::string& fragment, const std::string& geometry);
+
+public:
     [[nodiscard]] static GLSLContext& get ();
 
 private:

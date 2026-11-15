@@ -118,6 +118,11 @@ def resolve_source(source: str, library: Path | None) -> Path | None:
         if library is None or not (library / "common/wallpaper_engine/assets/effects" / value / "effect.json").is_file():
             return None
         return gallery_scene(value)
+    if scheme == "element":
+        # the preview scene Wallpaper Engine ships for one particle element
+        if library is None:
+            return None
+        return library / "common/wallpaper_engine/assets/scenes/particleelementpreviews" / value
     if scheme == "path":
         return Path(value).expanduser()
     if library is None:

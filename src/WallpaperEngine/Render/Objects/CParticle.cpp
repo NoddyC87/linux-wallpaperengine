@@ -60,6 +60,10 @@ CParticle::CParticle (Wallpapers::CScene& scene, const Particle& particle) :
     // Use wallpaper's specified count, or default if maxCount is 0
     m_maxParticles = (adjustedMaxCount > 0) ? adjustedMaxCount : DEFAULT_MAX_PARTICLES;
 
+    this->allocatePool ();
+}
+
+void CParticle::allocatePool () {
     m_particles.resize (m_maxParticles);
 
     // Calculate buffer sizes based on renderer type
@@ -147,23 +151,32 @@ void CParticle::setup () {
     for (const auto& cp : m_particle.controlPoints) {
 	if (cp.id >= 0 && cp.id < 8) {
 	    m_controlPoints[cp.id].offset = cp.offset;
-	    // Link to mouse if either flags bit 0 is set
-	    m_controlPoints[cp.id].linkMouse = (cp.flags & 1) != 0;
+	    // follows the pointer: flag 1, or the `locktopointer` key
+	    m_controlPoints[cp.id].linkMouse = (cp.flags & 1) != 0 || cp.lockToPointer;
 	    m_controlPoints[cp.id].worldSpace = (cp.flags & 2) != 0;
-
-	    // Initialize position to offset for non-mouse-linked control points
-	    // Mouse-linked CPs will have their position updated in update()
-	    if (!m_controlPoints[cp.id].linkMouse) {
-		if (m_controlPoints[cp.id].worldSpace) {
-		    // World space: offset is in screen-centered coords, convert to particle local space
-		    m_controlPoints[cp.id].position = cp.offset - m_transformedOrigin;
-		} else {
-		    // Local space: relative to the particle system, y up as written (the simulation's y is down)
-		    m_controlPoints[cp.id].position = glm::vec3 (cp.offset.x, -cp.offset.y, cp.offset.z);
-		}
-	    }
 	}
     }
+    // the layer can place the control points itself
+    for (const auto& [id, offset] : m_particle.instanceOverride.controlPoints) {
+	if (id >= 0 && id < 8) {
+	    m_controlPoints[id].offset = offset;
+	}
+    }
+    for (auto& cp : m_controlPoints) {
+	// pointer-linked control points get their position in update()
+	if (!cp.linkMouse) {
+	    if (cp.worldSpace) {
+		// World space: offset is in screen-centered coords, convert to particle local space
+		cp.position = cp.offset - m_transformedOrigin;
+	    } else {
+		// Local space: relative to the particle system, y up as written (the simulation's y is down)
+		cp.position = glm::vec3 (cp.offset.x, -cp.offset.y, cp.offset.z);
+	    }
+	}
+	cp.previous = cp.position;
+    }
+
+    this->setupChildren ();
 
     m_initialized = true;
 }
@@ -212,6 +225,111 @@ void CParticle::render () {
 	    renderSprites ();
 	}
     }
+    this->renderChildren ();
+}
+
+// ---- Child systems ---------------------------------------------------------------------------
+//
+// A particle system can carry others: `static` children simply run alongside it; the event
+// kinds are started per particle, each with a probability and a limit on how many run at once.
+// `eventspawn` starts where a particle is born, `eventdeath` where one dies, `eventfollow` stays
+// on a particle for its life and stops emitting when it dies. A finished system is kept and used
+// again for a later event.
+
+void CParticle::setupChildren () {
+    for (const auto& child : m_particle.children) {
+	if (child.definition == nullptr || child.definition->material == nullptr) {
+	    continue;
+	}
+	// One system per child, whatever the number of events it serves: the event kinds emit at
+	// every running event's place and share the system's particles and its one draw.
+	auto system = std::make_unique<CParticle> (this->getScene (), *child.definition);
+	if (child.type != "static") {
+	    system->m_eventSystem = true;
+	    system->m_eventParent = this;
+	    system->m_perSourceCapacity = system->m_maxParticles;
+	    system->m_maxSources = static_cast<uint32_t> (std::clamp (child.maxCount, 1, 512));
+	    system->m_maxParticles = static_cast<uint32_t> (
+		std::min<uint64_t> (uint64_t (system->m_maxParticles) * system->m_maxSources, 20000)
+	    );
+	    system->allocatePool ();
+	}
+	system->setup ();
+	m_children.push_back ({ &child, std::move (system) });
+    }
+}
+
+void CParticle::startChildren (const std::string& type, const uint32_t slot) {
+    for (auto& child : m_children) {
+	const ParticleChild& definition = *child.definition;
+	if (definition.type != type) {
+	    continue;
+	}
+	// one draw per event and child, as the engine does
+	if (WallpaperEngine::Maths::randomUnit (m_rng) > definition.probability) {
+	    continue;
+	}
+	child.system->startEvent (slot, m_particles[slot], type == "eventfollow");
+    }
+}
+
+bool CParticle::startEvent (const uint32_t slot, const ParticleInstance& particle, const bool follows) {
+    // a free place among the running events, up to the child's limit
+    int index = -1;
+    for (size_t i = 0; i < m_sources.size (); i++) {
+	if (!m_sources[i].active) {
+	    index = static_cast<int> (i);
+	    break;
+	}
+    }
+    if (index < 0) {
+	if (m_sources.size () >= m_maxSources) {
+	    return false;
+	}
+	m_sources.emplace_back ();
+	index = static_cast<int> (m_sources.size ()) - 1;
+    }
+    EventSource& source = m_sources[index];
+    source = EventSource {};
+    source.active = true;
+    source.follows = follows;
+    source.slot = slot;
+    source.order = particle.order;
+    source.offset = particle.position;
+    for (const auto& emitter : m_particle.emitters) {
+	if (emitter.name == "boxrandom" || emitter.name == "sphererandom") {
+	    source.emitters.push_back (this->createEmitter (emitter));
+	}
+    }
+    return true;
+}
+
+void CParticle::renderChildren () {
+    for (auto& child : m_children) {
+	child.system->render ();
+    }
+}
+
+uint32_t CParticle::capacityLeft () const {
+    const uint32_t pool = m_maxParticles > m_liveCount ? m_maxParticles - m_liveCount : 0;
+    if (m_currentSource < 0) {
+	return pool;
+    }
+    const uint32_t live = m_sources[m_currentSource].live;
+    return std::min (pool, m_perSourceCapacity > live ? m_perSourceCapacity - live : 0);
+}
+
+const ParticleInstance* CParticle::eventParticle (const int source) const {
+    if (m_eventParent == nullptr || source < 0 || source >= static_cast<int> (m_sources.size ())) {
+	return nullptr;
+    }
+    const EventSource& event = m_sources[source];
+    if (event.slot >= m_eventParent->m_particles.size ()) {
+	return nullptr;
+    }
+    // the slot keeps the particle's last values after it died, until another particle takes it
+    const ParticleInstance& particle = m_eventParent->m_particles[event.slot];
+    return particle.order == event.order ? &particle : nullptr;
 }
 
 void CParticle::update (float dt) {
@@ -273,11 +391,53 @@ void CParticle::update (float dt) {
 	if (p.lifetime < p.age) {
 	    p.alive = false;
 	    m_liveCount--;
+	    m_died.push_back (i);
+	    if (p.source >= 0 && p.source < static_cast<int> (m_sources.size ())) {
+		m_sources[p.source].live--;
+	    }
 	}
     }
+    // children that start where a particle died, before its slot can be taken again
+    for (const uint32_t slot : m_died) {
+	this->startChildren ("eventdeath", slot);
+    }
+    m_died.clear ();
 
-    for (auto& emitter : m_emitters) {
-	emitter (m_particles, m_particleCount, dt);
+    if (m_eventSystem) {
+	// one set of emitters per running event, each emitting where its event is
+	for (int index = 0; index < static_cast<int> (m_sources.size ()); index++) {
+	    EventSource& source = m_sources[index];
+	    if (!source.active) {
+		continue;
+	    }
+	    const ParticleInstance* particle = this->eventParticle (index);
+	    if (source.follows) {
+		if (particle != nullptr && particle->alive) {
+		    source.offset = particle->position;
+		} else {
+		    source.emitting = false;
+		}
+	    }
+	    source.age += dt;
+	    if (source.emitting) {
+		m_currentSource = index;
+		m_eventOffset = source.offset;
+		for (auto& emitter : source.emitters) {
+		    emitter (m_particles, m_particleCount, dt);
+		}
+	    }
+	    // done: nothing left alive and nothing more to come
+	    if (source.live == 0 && (source.follows ? !source.emitting : (source.emitted > 0 || source.age > 1.0f))) {
+		source.active = false;
+		source.emitters.clear ();
+	    }
+	}
+	m_currentSource = -1;
+	m_eventOffset = glm::vec3 (0.0f);
+    } else {
+	for (auto& emitter : m_emitters) {
+	    emitter (m_particles, m_particleCount, dt);
+	}
     }
 
     // Size, colour and opacity start each frame from the particle's initial values and every
@@ -302,33 +462,53 @@ void CParticle::update (float dt) {
     m_previousDt = dt;
     m_frame++;
 
+    // `ropetrail`: every particle remembers where it was, one position per interval
+    if (m_useRopeRenderer && m_useTrailRenderer) {
+	const size_t segments = static_cast<size_t> (std::max (m_ropeSegments, 2));
+	if (m_trailHistory.size () < m_particles.size ()) {
+	    m_trailHistory.resize (m_particles.size ());
+	}
+	for (const uint32_t slot : m_born) {
+	    m_trailHistory[slot].clear ();
+	}
+	m_trailTimer -= dt;
+	if (m_trailTimer <= 0.0f) {
+	    m_trailTimer = std::max (m_trailLength, 0.001f) / static_cast<float> (segments);
+	    for (uint32_t i = 0; i < m_particleCount; i++) {
+		if (!m_particles[i].alive) {
+		    continue;
+		}
+		auto& history = m_trailHistory[i];
+		history.insert (history.begin (), m_particles[i].position);
+		if (history.size () > segments) {
+		    history.resize (segments);
+		}
+	    }
+	}
+    }
+
+    // children that start with a particle, placed where the operators left it
+    for (const uint32_t slot : m_born) {
+	this->startChildren ("eventspawn", slot);
+	this->startChildren ("eventfollow", slot);
+    }
+    m_born.clear ();
+
     // Update animation frames
     for (uint32_t i = 0; i < m_particleCount; i++) {
 	auto& p = m_particles[i];
 
 	if (m_spritesheetFrames > 0) {
-	    float lifetimePos = p.getLifetimePos ();
-	    float animSpeed = m_particle.sequenceMultiplier > 0.0f ? m_particle.sequenceMultiplier : 1.0f;
-
+	    // The engine hands the shader the particle's life (times `sequencemultiplier`, wrapping)
+	    // as the place in the animation; `randomframe` uses the particle's random number, which
+	    // fixes one frame for its whole life.
+	    const auto frames = static_cast<float> (m_spritesheetFrames);
 	    if (m_particle.animationMode == "randomframe") {
-		if (p.frame < 0.0f) {
-		    std::uniform_int_distribution<int> dist (0, m_spritesheetFrames - 1);
-		    p.frame = static_cast<float> (dist (m_rng));
-		}
-	    } else if (m_particle.animationMode == "once") {
-		p.frame = std::min (
-		    lifetimePos * m_spritesheetFrames * animSpeed, static_cast<float> (m_spritesheetFrames - 1)
-		);
+		p.frame = std::min (std::floor (p.random * frames), frames - 1.0f);
 	    } else {
-		if (m_spritesheetDuration > 0.0f) {
-		    float timeInCycle = std::fmod (p.age * animSpeed, m_spritesheetDuration);
-		    float cyclePos = timeInCycle / m_spritesheetDuration;
-		    p.frame = std::fmod (cyclePos * m_spritesheetFrames, static_cast<float> (m_spritesheetFrames));
-		} else {
-		    p.frame = std::fmod (
-			lifetimePos * m_spritesheetFrames * animSpeed, static_cast<float> (m_spritesheetFrames)
-		    );
-		}
+		const float multiplier = m_particle.sequenceMultiplier > 0.0f ? m_particle.sequenceMultiplier : 1.0f;
+		const float place = p.getLifetimePos () * multiplier;
+		p.frame = (place - std::floor (place)) * frames;
 	    }
 	}
     }
@@ -366,7 +546,7 @@ void CParticle::setupEmitters () {
     for (const auto& emitter : m_particle.emitters) {
 	EmitterFunc func;
 
-	if (emitter.name == "boxrandom" || emitter.name == "sphererandom") {
+	if (emitter.name == "boxrandom" || emitter.name == "sphererandom" || emitter.name == "layerimage") {
 	    func = createEmitter (emitter);
 	} else {
 	    sLog.out ("Unknown emitter type: ", emitter.name);
@@ -403,6 +583,12 @@ ParticleInstance* CParticle::allocate () {
 	p.initial.lifetime = p.lifetime;
 	m_particleCount = std::max (m_particleCount, i + 1);
 	m_liveCount++;
+	m_born.push_back (i);
+	p.source = m_currentSource;
+	if (m_currentSource >= 0) {
+	    m_sources[m_currentSource].live++;
+	    m_sources[m_currentSource].emitted++;
+	}
 	return &p;
     }
     return nullptr;
@@ -438,6 +624,23 @@ std::vector<const ParticleInstance*> CParticle::emissionOrder () const {
  */
 EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
     const bool box = emitter.name == "boxrandom";
+    // `layerimage` emits across an image layer named in the layer's dependencies
+    const bool fromLayer = emitter.name == "layerimage";
+    const Data::Model::Object* sourceLayer = nullptr;
+    glm::vec2 sourceSize (0.0f);
+    if (fromLayer) {
+	for (const int id : m_particle.dependencies) {
+	    const auto* object = this->getScene ().getObject (id);
+	    if (object != nullptr && object->getObject ().is<Image> ()) {
+		sourceLayer = &object->getObject ();
+		sourceSize = object->getObject ().as<Image> ()->size;
+		break;
+	    }
+	}
+	if (sourceLayer == nullptr) {
+	    sLog.out ("Particle emitter layerimage: no image layer in the dependencies of ", m_particle.name);
+	}
+    }
 
     // the simulation runs with y down
     glm::vec3 origin = emitter.origin;
@@ -469,9 +672,9 @@ EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
     state.delay = emitter.delay;
     state.queued = periods ? 0 : emitter.instantaneous;
 
-    return [this, emitter, box, origin, controlPointIndex, onePerFrame, periods, coneStart,
-	    state] (std::vector<ParticleInstance>&, uint32_t&, const float dt) mutable {
-	if (m_liveCount >= m_maxParticles) {
+    return [this, emitter, box, fromLayer, sourceLayer, sourceSize, origin, controlPointIndex, onePerFrame, periods,
+	    coneStart, state] (std::vector<ParticleInstance>&, uint32_t&, const float dt) mutable {
+	if (this->capacityLeft () == 0) {
 	    return;
 	}
 	if (state.delay > 0.0f) {
@@ -539,7 +742,7 @@ EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
 	    }
 	    count += fromRate;
 	}
-	count = std::min (count, m_maxParticles - m_liveCount);
+	count = std::min (count, this->capacityLeft ());
 
 	const auto unit = [this] () { return WallpaperEngine::Maths::randomUnit (m_rng); };
 	// a draw that is never exactly 0
@@ -553,7 +756,19 @@ EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
 	    glm::vec3 direction;
 	    float speed;
 
-	    if (box) {
+	    if (fromLayer) {
+		if (sourceLayer == nullptr) {
+		    return;
+		}
+		// A point of the image layer's rectangle, brought into this system's space. The
+		// engine also weighs by the picture's content; here every point is as likely.
+		const glm::vec4 local ((unit () - 0.5f) * sourceSize.x, (unit () - 0.5f) * sourceSize.y, 0.0f, 1.0f);
+		const glm::vec3 world = glm::vec3 (this->getScene ().getWorldMatrix (*sourceLayer) * local);
+		const glm::vec3 own = glm::vec3 (this->getScene ().getWorldMatrix (m_particle)[3]);
+		offset = world - own;
+		direction = anyDirection ();
+		speed = emitter.speedMin + (emitter.speedMax - emitter.speedMin) * unit ();
+	    } else if (box) {
 		const glm::vec3 point = anyDirection ();
 		for (int axis = 0; axis < 3; axis++) {
 		    const float side = point[axis] < 0.0f ? -1.0f : 1.0f;
@@ -596,7 +811,8 @@ EmitterFunc CParticle::createEmitter (const ParticleEmitter& emitter) {
 		return;
 	    }
 
-	    glm::vec3 spawnOrigin = origin;
+	    // a system started by an event emits where the event is; what it has emitted stays behind
+	    glm::vec3 spawnOrigin = origin + m_eventOffset;
 	    if (controlPointIndex >= 0 && controlPointIndex < static_cast<int> (m_controlPoints.size ())) {
 		spawnOrigin += m_controlPoints[controlPointIndex].position;
 	    }
@@ -951,6 +1167,10 @@ void CParticle::setupPass () {
     }
     if (m_spritesheetFrames > 0) {
 	m_passOverride->combos["SPRITESHEET"] = 1;
+	// frames blend into each other unless every particle keeps one frame
+	if (m_particle.animationMode != "randomframe" && (m_particle.flags & 2) == 0) {
+	    m_passOverride->combos["SPRITESHEETBLEND"] = 1;
+	}
     }
     if (m_useTrailRenderer) {
 	m_passOverride->combos["TRAILRENDERER"] = 1;
@@ -1359,15 +1579,53 @@ void CParticle::renderSprites () {
 }
 
 void CParticle::renderRope () {
-    if (m_liveCount < 2 || m_pass == nullptr) {
+    if (m_liveCount == 0 || m_pass == nullptr) {
 	return;
     }
 
-    // slots are reused, so the chain is built in the order the particles were emitted
-    const std::vector<const ParticleInstance*> chain = this->emissionOrder ();
-    const auto aliveCount = static_cast<uint32_t> (chain.size ());
-    if (aliveCount < 2) {
-	return;
+    struct RopePoint {
+	glm::vec3 position;
+	float size;
+	glm::vec3 color;
+	float alpha;
+    };
+    // `rope` joins the particles in the order they were emitted (slots are reused, so not in
+    // slot order); `ropetrail` draws a trail behind every particle from its past positions.
+    std::vector<std::vector<RopePoint>> chains;
+    if (m_useTrailRenderer) {
+	const auto& renderer = m_particle.renderers[0];
+	for (uint32_t i = 0; i < m_particleCount; i++) {
+	    const auto& p = m_particles[i];
+	    if (!p.alive || i >= m_trailHistory.size () || m_trailHistory[i].empty ()) {
+		continue;
+	    }
+	    const auto& history = m_trailHistory[i];
+	    std::vector<RopePoint> points;
+	    points.push_back ({ p.position, p.size, p.color, p.alpha });
+	    const auto last = static_cast<float> (history.size ());
+	    for (size_t k = 0; k < history.size (); k++) {
+		// towards the tail the trail can thin out and fade
+		const float fade = 1.0f - static_cast<float> (k + 1) / last;
+		// a point on top of the one before it would make a segment without a direction
+		if (glm::distance (history[k], points.back ().position) < 1e-3f) {
+		    continue;
+		}
+		points.push_back (
+		    { history[k], renderer.fadeSize ? p.size * fade : p.size, p.color,
+		      renderer.fadeAlpha ? p.alpha * fade : p.alpha }
+		);
+	    }
+	    chains.push_back (std::move (points));
+	}
+    } else {
+	std::vector<RopePoint> points;
+	for (const ParticleInstance* p : this->emissionOrder ()) {
+	    if (!points.empty () && glm::distance (p->position, points.back ().position) < 1e-3f) {
+		continue;
+	    }
+	    points.push_back ({ p->position, p->size, p->color, p->alpha });
+	}
+	chains.push_back (std::move (points));
     }
 
     // Build vertex data with Catmull-Rom spline subdivision.
@@ -1383,162 +1641,185 @@ void CParticle::renderRope () {
     // [20-21] a_TexCoordC4:     uvs.xy
     // [22-25] a_Color:          colorStart.rgba
 
-    const uint32_t numSegments = aliveCount - 1;
-    const int subdivision = std::max (1, m_ropeSubdivision);
-
-    // Catmull-Rom spline evaluation
-    auto catmullRom = [] (const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3,
-			  float t) -> glm::vec3 {
-	float t2 = t * t, t3 = t2 * t;
-	return 0.5f
-	    * ((2.0f * p1) + (-p0 + p2) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2
-	       + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
-    };
-
-    // First pass: evaluate spline to get all interpolated points
-    const uint32_t totalPoints = numSegments * subdivision + 1;
-    // Store position, size, color (rgba) per point = 3 + 1 + 4 = 8 floats
-    std::vector<glm::vec3> splinePositions (totalPoints);
-    std::vector<float> splineSizes (totalPoints);
-    std::vector<glm::vec4> splineColors (totalPoints); // rgba
-
-    for (uint32_t i = 0; i < numSegments; i++) {
-	const auto& p1 = (*chain[i]);
-	const auto& p2 = (*chain[i + 1]);
-	const auto& p0 = (i > 0) ? (*chain[i - 1]) : p1;
-	const auto& p3 = (i + 2 < aliveCount) ? (*chain[i + 2]) : p2;
-
-	for (int k = 0; k < subdivision; k++) {
-	    float t = static_cast<float> (k) / static_cast<float> (subdivision);
-	    uint32_t idx = i * subdivision + k;
-
-	    splinePositions[idx] = catmullRom (p0.position, p1.position, p2.position, p3.position, t);
-	    splineSizes[idx] = glm::mix (p1.size, p2.size, t);
-	    splineColors[idx] = glm::mix (glm::vec4 (p1.color, p1.alpha), glm::vec4 (p2.color, p2.alpha), t);
-	}
-    }
-    // Last point is the final particle
-    {
-	const auto& pLast = (*chain[aliveCount - 1]);
-	splinePositions[totalPoints - 1] = pLast.position;
-	splineSizes[totalPoints - 1] = pLast.size;
-	splineColors[totalPoints - 1] = glm::vec4 (pLast.color, pLast.alpha);
-    }
-
-    // Second pass: build quads from consecutive spline points.
-    // The shader computes UV.v from trailPosition / (trailLength - 1), consuming
-    // 1/(trailLength-1) of UV space per quad. Express trailLength and trailPosition
-    // in sub-segment units so each sub-segment quad gets the correct UV slice.
-    // UV scale divides the effective length, making UVs exceed [0,1] → texture repeats.
     uint32_t vertexIndex = 0;
     uint32_t indexOffset = 0;
-    const uint32_t totalSubSegments = totalPoints - 1;
-    const float uvScale = (m_ropeUVScale > 0.0f) ? m_ropeUVScale : 1.0f;
-    const float trailLength = static_cast<float> (totalSubSegments) / uvScale + 1.0f;
-    const float usableLength = trailLength - 1.0f;
-
-    // UV smoothing: distribute UV proportional to arc length instead of uniform index.
-    // Per wiki: only when all particle lifetimes match and scrolling is disabled.
-    const bool useSmoothing = m_ropeUVSmoothing && m_uniformLifetimes && !m_ropeUVScrolling;
-    std::vector<float> cumulativeArcLength;
-    float totalArcLength = 0.0f;
-
-    if (useSmoothing) {
-	cumulativeArcLength.resize (totalPoints, 0.0f);
-	for (uint32_t i = 1; i < totalPoints; i++) {
-	    totalArcLength += glm::distance (splinePositions[i], splinePositions[i - 1]);
-	    cumulativeArcLength[i] = totalArcLength;
+    for (const auto& points : chains) {
+	const auto aliveCount = static_cast<uint32_t> (points.size ());
+	if (aliveCount < 2) {
+	    continue;
 	}
-    }
-
-    // UV scrolling: shift UV along the rope over time (1 UV cycle per second)
-    float scrollOffset = 0.0f;
-    if (m_ropeUVScrolling && usableLength > 0.0f) {
-	scrollOffset = std::fmod (static_cast<float> (g_Time), 10000.0f) * usableLength;
-    }
-
-    for (uint32_t s = 0; s < totalSubSegments; s++) {
-	const glm::vec3& posStart = splinePositions[s];
-	const glm::vec3& posEnd = splinePositions[s + 1];
-	float sizeStart = splineSizes[s];
-	float sizeEnd = splineSizes[s + 1];
-	const glm::vec4& colorStart = splineColors[s];
-	const glm::vec4& colorEnd = splineColors[s + 1];
-
-	// Neighboring points for shader tangent computation (CP0/CP1)
-	const glm::vec3& posPrev = (s > 0) ? splinePositions[s - 1] : posStart;
-	const glm::vec3& posAfter = (s + 2 < totalPoints) ? splinePositions[s + 2] : posEnd;
-
-	// Compute trailPosition for UV mapping
-	float trailPosition;
-	if (useSmoothing && totalArcLength > 0.0f) {
-	    // Arc-length parameterization: map cumulative distance to sub-segment space
-	    trailPosition = cumulativeArcLength[s] / totalArcLength * static_cast<float> (totalSubSegments);
-	} else {
-	    trailPosition = static_cast<float> (s);
+	std::vector<const RopePoint*> chain;
+	chain.reserve (points.size ());
+	for (const auto& point : points) {
+	    chain.push_back (&point);
 	}
-	trailPosition += scrollOffset;
+	// room for this chain
+	{
+	    const size_t quads = static_cast<size_t> (aliveCount - 1) * std::max (1, m_ropeSubdivision);
+	    const size_t vertices = (static_cast<size_t> (vertexIndex) + quads * 4) * ROPE_FLOATS_PER_VERTEX;
+	    if (m_vertices.size () < vertices) {
+		m_vertices.resize (vertices);
+	    }
+	    if (m_indices.size () < indexOffset + quads * 6) {
+		m_indices.resize (indexOffset + quads * 6);
+	    }
+	}
 
-	auto addRopeVertex = [&] (float uvX, float uvY) {
-	    const uint32_t base = vertexIndex * ROPE_FLOATS_PER_VERTEX;
+	const uint32_t numSegments = aliveCount - 1;
+	const int subdivision = std::max (1, m_ropeSubdivision);
 
-	    // a_PositionVec4: startPos.xyz, sizeStart
-	    m_vertices[base + 0] = posStart.x;
-	    m_vertices[base + 1] = posStart.y;
-	    m_vertices[base + 2] = posStart.z;
-	    m_vertices[base + 3] = sizeStart;
-
-	    // a_TexCoordVec4: endPos.xyz, trailLength
-	    m_vertices[base + 4] = posEnd.x;
-	    m_vertices[base + 5] = posEnd.y;
-	    m_vertices[base + 6] = posEnd.z;
-	    m_vertices[base + 7] = trailLength;
-
-	    // a_TexCoordVec4C1: CP0.xyz (neighbor before start), trailPosition
-	    m_vertices[base + 8] = posPrev.x;
-	    m_vertices[base + 9] = posPrev.y;
-	    m_vertices[base + 10] = posPrev.z;
-	    m_vertices[base + 11] = trailPosition;
-
-	    // a_TexCoordVec4C2: CP1.xyz (neighbor after end), sizeEnd
-	    m_vertices[base + 12] = posAfter.x;
-	    m_vertices[base + 13] = posAfter.y;
-	    m_vertices[base + 14] = posAfter.z;
-	    m_vertices[base + 15] = sizeEnd;
-
-	    // a_TexCoordVec4C3: colorEnd.rgba
-	    m_vertices[base + 16] = colorEnd.r;
-	    m_vertices[base + 17] = colorEnd.g;
-	    m_vertices[base + 18] = colorEnd.b;
-	    m_vertices[base + 19] = colorEnd.a;
-
-	    // a_TexCoordC4: uvs.xy
-	    m_vertices[base + 20] = uvX;
-	    m_vertices[base + 21] = uvY;
-
-	    // a_Color: colorStart.rgba
-	    m_vertices[base + 22] = colorStart.r;
-	    m_vertices[base + 23] = colorStart.g;
-	    m_vertices[base + 24] = colorStart.b;
-	    m_vertices[base + 25] = colorStart.a;
-
-	    vertexIndex++;
+	// Catmull-Rom spline evaluation
+	auto catmullRom = [] (const glm::vec3& p0, const glm::vec3& p1, const glm::vec3& p2, const glm::vec3& p3,
+			      float t) -> glm::vec3 {
+	    float t2 = t * t, t3 = t2 * t;
+	    return 0.5f
+		* ((2.0f * p1) + (-p0 + p2) * t + (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3) * t2
+		   + (-p0 + 3.0f * p1 - 3.0f * p2 + p3) * t3);
 	};
 
-	// Quad: 4 vertices (left/right at start/end of segment)
-	uint32_t baseVertex = vertexIndex;
-	addRopeVertex (0.0f, 0.0f); // left at start
-	addRopeVertex (1.0f, 0.0f); // right at start
-	addRopeVertex (1.0f, 1.0f); // right at end
-	addRopeVertex (0.0f, 1.0f); // left at end
+	// First pass: evaluate spline to get all interpolated points
+	const uint32_t totalPoints = numSegments * subdivision + 1;
+	// Store position, size, color (rgba) per point = 3 + 1 + 4 = 8 floats
+	std::vector<glm::vec3> splinePositions (totalPoints);
+	std::vector<float> splineSizes (totalPoints);
+	std::vector<glm::vec4> splineColors (totalPoints); // rgba
 
-	// 2 triangles
-	m_indices[indexOffset++] = baseVertex + 0;
-	m_indices[indexOffset++] = baseVertex + 1;
-	m_indices[indexOffset++] = baseVertex + 2;
-	m_indices[indexOffset++] = baseVertex + 2;
-	m_indices[indexOffset++] = baseVertex + 3;
-	m_indices[indexOffset++] = baseVertex + 0;
+	for (uint32_t i = 0; i < numSegments; i++) {
+	    const auto& p1 = (*chain[i]);
+	    const auto& p2 = (*chain[i + 1]);
+	    const auto& p0 = (i > 0) ? (*chain[i - 1]) : p1;
+	    const auto& p3 = (i + 2 < aliveCount) ? (*chain[i + 2]) : p2;
+
+	    for (int k = 0; k < subdivision; k++) {
+		float t = static_cast<float> (k) / static_cast<float> (subdivision);
+		uint32_t idx = i * subdivision + k;
+
+		splinePositions[idx] = catmullRom (p0.position, p1.position, p2.position, p3.position, t);
+		splineSizes[idx] = glm::mix (p1.size, p2.size, t);
+		splineColors[idx] = glm::mix (glm::vec4 (p1.color, p1.alpha), glm::vec4 (p2.color, p2.alpha), t);
+	    }
+	}
+	// Last point is the final particle
+	{
+	    const auto& pLast = (*chain[aliveCount - 1]);
+	    splinePositions[totalPoints - 1] = pLast.position;
+	    splineSizes[totalPoints - 1] = pLast.size;
+	    splineColors[totalPoints - 1] = glm::vec4 (pLast.color, pLast.alpha);
+	}
+
+	// Second pass: build quads from consecutive spline points.
+	// The shader computes UV.v from trailPosition / (trailLength - 1), consuming
+	// 1/(trailLength-1) of UV space per quad. Express trailLength and trailPosition
+	// in sub-segment units so each sub-segment quad gets the correct UV slice.
+	// UV scale divides the effective length, making UVs exceed [0,1] → texture repeats.
+	const uint32_t totalSubSegments = totalPoints - 1;
+	const float uvScale = (m_ropeUVScale > 0.0f) ? m_ropeUVScale : 1.0f;
+	const float trailLength = static_cast<float> (totalSubSegments) / uvScale + 1.0f;
+	const float usableLength = trailLength - 1.0f;
+
+	// UV smoothing: distribute UV proportional to arc length instead of uniform index.
+	// Per wiki: only when all particle lifetimes match and scrolling is disabled.
+	const bool useSmoothing = m_ropeUVSmoothing && m_uniformLifetimes && !m_ropeUVScrolling;
+	std::vector<float> cumulativeArcLength;
+	float totalArcLength = 0.0f;
+
+	if (useSmoothing) {
+	    cumulativeArcLength.resize (totalPoints, 0.0f);
+	    for (uint32_t i = 1; i < totalPoints; i++) {
+		totalArcLength += glm::distance (splinePositions[i], splinePositions[i - 1]);
+		cumulativeArcLength[i] = totalArcLength;
+	    }
+	}
+
+	// UV scrolling: shift UV along the rope over time (1 UV cycle per second)
+	float scrollOffset = 0.0f;
+	if (m_ropeUVScrolling && usableLength > 0.0f) {
+	    scrollOffset = std::fmod (static_cast<float> (g_Time), 10000.0f) * usableLength;
+	}
+
+	for (uint32_t s = 0; s < totalSubSegments; s++) {
+	    const glm::vec3& posStart = splinePositions[s];
+	    const glm::vec3& posEnd = splinePositions[s + 1];
+	    float sizeStart = splineSizes[s];
+	    float sizeEnd = splineSizes[s + 1];
+	    const glm::vec4& colorStart = splineColors[s];
+	    const glm::vec4& colorEnd = splineColors[s + 1];
+
+	    // Neighboring points for shader tangent computation (CP0/CP1)
+	    const glm::vec3& posPrev = (s > 0) ? splinePositions[s - 1] : posStart;
+	    const glm::vec3& posAfter = (s + 2 < totalPoints) ? splinePositions[s + 2] : posEnd;
+
+	    // Compute trailPosition for UV mapping
+	    float trailPosition;
+	    if (useSmoothing && totalArcLength > 0.0f) {
+		// Arc-length parameterization: map cumulative distance to sub-segment space
+		trailPosition = cumulativeArcLength[s] / totalArcLength * static_cast<float> (totalSubSegments);
+	    } else {
+		trailPosition = static_cast<float> (s);
+	    }
+	    trailPosition += scrollOffset;
+
+	    auto addRopeVertex = [&] (float uvX, float uvY) {
+		const uint32_t base = vertexIndex * ROPE_FLOATS_PER_VERTEX;
+
+		// a_PositionVec4: startPos.xyz, sizeStart
+		m_vertices[base + 0] = posStart.x;
+		m_vertices[base + 1] = posStart.y;
+		m_vertices[base + 2] = posStart.z;
+		m_vertices[base + 3] = sizeStart;
+
+		// a_TexCoordVec4: endPos.xyz, trailLength
+		m_vertices[base + 4] = posEnd.x;
+		m_vertices[base + 5] = posEnd.y;
+		m_vertices[base + 6] = posEnd.z;
+		m_vertices[base + 7] = trailLength;
+
+		// a_TexCoordVec4C1: CP0.xyz (neighbor before start), trailPosition
+		m_vertices[base + 8] = posPrev.x;
+		m_vertices[base + 9] = posPrev.y;
+		m_vertices[base + 10] = posPrev.z;
+		m_vertices[base + 11] = trailPosition;
+
+		// a_TexCoordVec4C2: CP1.xyz (neighbor after end), sizeEnd
+		m_vertices[base + 12] = posAfter.x;
+		m_vertices[base + 13] = posAfter.y;
+		m_vertices[base + 14] = posAfter.z;
+		m_vertices[base + 15] = sizeEnd;
+
+		// a_TexCoordVec4C3: colorEnd.rgba
+		m_vertices[base + 16] = colorEnd.r;
+		m_vertices[base + 17] = colorEnd.g;
+		m_vertices[base + 18] = colorEnd.b;
+		m_vertices[base + 19] = colorEnd.a;
+
+		// a_TexCoordC4: uvs.xy
+		m_vertices[base + 20] = uvX;
+		m_vertices[base + 21] = uvY;
+
+		// a_Color: colorStart.rgba
+		m_vertices[base + 22] = colorStart.r;
+		m_vertices[base + 23] = colorStart.g;
+		m_vertices[base + 24] = colorStart.b;
+		m_vertices[base + 25] = colorStart.a;
+
+		vertexIndex++;
+	    };
+
+	    // Quad: 4 vertices (left/right at start/end of segment)
+	    uint32_t baseVertex = vertexIndex;
+	    addRopeVertex (0.0f, 0.0f); // left at start
+	    addRopeVertex (1.0f, 0.0f); // right at start
+	    addRopeVertex (1.0f, 1.0f); // right at end
+	    addRopeVertex (0.0f, 1.0f); // left at end
+
+	    // 2 triangles
+	    m_indices[indexOffset++] = baseVertex + 0;
+	    m_indices[indexOffset++] = baseVertex + 1;
+	    m_indices[indexOffset++] = baseVertex + 2;
+	    m_indices[indexOffset++] = baseVertex + 2;
+	    m_indices[indexOffset++] = baseVertex + 3;
+	    m_indices[indexOffset++] = baseVertex + 0;
+	}
     }
 
     m_activeIndexCount = static_cast<GLsizei> (indexOffset);

@@ -584,15 +584,15 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `material` | done | R4 | |
 | `maxcount` | done | R4 | |
 | `starttime` pre-warm | inferred | R4 | The system is run for that long before its first frame; the step used (1/30 s) is ours |
-| `animationmode` (sequence / randomframe / once) | done | R4 | |
+| `animationmode` (sequence / randomframe) | done | R4 | The particle's life (times `sequencemultiplier`, wrapping) is the place in the animation; `randomframe` fixes one frame per particle from its random value |
 | `sequencemultiplier` | done | R4 | |
 | `flags` | partial | R4 | unchecked |
-| `controlpoint` (up to 8, mouse link, world space) | partial | R4 | |
-| `instanceoverride` (`alpha`, `size`, `count`, `rate`, `lifetime`, `color`, `colorn`) | partial | R4 | `speed`, `brightness`, control-point overrides missing |
-| `children` | missing | R4 | Parsed, not simulated |
+| `controlpoint` (up to 8, mouse link, world space) | partial | R4 | Offsets are y up; `locktopointer`; the layer's `controlpointN` overrides. `parentcontrolpoint`, angles and rotation are not followed |
+| `instanceoverride` (`alpha`, `size`, `count`, `rate`, `lifetime`, `speed`, `color`, `colorn`, `controlpointN`) | partial | R4 | `brightness` and control point angles are missing |
+| `children` | done | R4 | One system per child; the child's file may be given as its `name`; `controlpointstartindex` is not used |
 | Emitter `sphererandom` | done | R4 | The engine's shaping: a ball squashed by `directions`, its length mapped onto the distances, `cone` around x, `sign` keeps a side |
 | Emitter `boxrandom` | done | R4 | Per axis between `distancemin` and `distancemax` on either side (a non-zero minimum on two axes gives four corner blocks, as decoded) |
-| Emitter `layerimage` | missing | R4 | |
+| Emitter `layerimage` | partial | R4 | Emits evenly across the image layer named in the dependencies; the engine also weighs by the picture and can follow puppet animation |
 | Emitter timing: `rate`, `instantaneous`, `delay`, `duration` | done | R4 | Rate accumulator; a burst is emitted at once and charged to it; flag 2 = at most one per frame |
 | Emitter periodic keys (`minperiodicduration`, `maxperiodicduration`, `minperiodicdelay`, `maxperiodicdelay`, `maxtoemitperperiod`) | done | R4 | Flag 4: emitting periods and pauses of random length, each period starts with the burst |
 | Emitter `cone`, `sign`, `directions`, `distancemin`, `distancemax`, `speedmin`, `speedmax` | done | R4 | `sign` accepts the string form |
@@ -619,7 +619,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `positionoffsetrandom` | missing | R4 | Needs the engine's 2-D noise, not decoded exactly |
 | `mapsequencebetweencontrolpoints` | inferred | R4 | Sequence along the stretch, bulge flags, arc; the arc scale needs a capture |
 | `remapinitialvalue` | inferred | R4 | Same pipeline as `remapvalue` on the starting values; noise transforms use our noise |
-| `inheritinitialvaluefromevent` | missing | R4 | With child systems (R4-3) |
+| `inheritinitialvaluefromevent` | done | R4 | |
 
 ### 11.3 Operators
 
@@ -644,7 +644,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `boids` | done | R4 | Sub-sampled like the engine above 200 particles |
 | `capvelocity` | done | R4 |  |
 | `remapvalue` | inferred | R4 | Inputs, components, ranges, sine/square/saw/triangle and most outputs as decoded; noise transforms use our noise; control-point outputs are not written |
-| `inheritvaluefromevent` | missing | R4 | With child systems (R4-3) |
+| `inheritvaluefromevent` | done | R4 | Reads the parent particle's last values after it has died, until its slot is reused |
 | `collisionplane` | inferred | R4 | Plane relative to the control point |
 | `collisionsphere` | inferred | R4 | Keeps particles out |
 | `collisionbox` | done | R4 | Does nothing on Windows either |
@@ -660,15 +660,15 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | Renderer `sprite` | done | R4 | |
-| Renderer `spritetrail` | partial | R4 | |
-| Renderer `rope` | partial | R4 | |
-| Renderer `ropetrail` | partial | R4 | |
+| Renderer `spritetrail` | inferred | R4 | Shader path with length, minimum and maximum; needs a capture |
+| Renderer `rope` | inferred | R4 | Joins particles in emission order; subdivided on the CPU instead of in a geometry shader |
+| Renderer `ropetrail` | inferred | R4 | A trail behind every particle from its past positions (`length`, `segments`), `fadealpha` and `fadesize` as linear fades; the engine fades in the shader |
 | Rope subdivision | done | R4 | |
 | Rope UV scrolling | partial | R4 | unchecked |
-| Sprite-sheet frame blending | missing | R4 | unchecked |
-| Child event `eventfollow` | missing | R4 | |
-| Child event `eventspawn` | missing | R4 | |
-| Child event `eventdeath` | missing | R4 | |
+| Sprite-sheet frame blending | done | R4 | Shader option set unless every particle keeps one frame |
+| Child event `eventfollow` | done | R4 | Emits at the particle while it lives, then stops; what was emitted stays behind |
+| Child event `eventspawn` | done | R4 | |
+| Child event `eventdeath` | done | R4 | Probability and limit per child |
 | Mersenne Twister generator with one random value per particle | done | R4 | One generator per scene, standard seed, 24-bit mapping; oscillators and turbulence take all their variation from the per-particle value |
 | Simplex noise field | done | R4 | 3-D simplex with the engine's tables and scale; its seeded 2-D noise is not decoded |
 | Frame-time smoothing factor for forces | done | R4 | dt x min(0.025 / previous dt, 1)^0.7 |
@@ -1556,7 +1556,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
 | 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
-| 11. Particles | 13 | 9 | 51 | 0 | 7 | 0 | 80 |
+| 11. Particles | 5 | 7 | 58 | 0 | 10 | 0 | 80 |
 | 12. SceneScript | 59 | 14 | 27 | 0 | 0 | 0 | 100 |
 | 13. Audio and sound | 12 | 6 | 11 | 0 | 0 | 1 | 30 |
 | 14. Video | 6 | 5 | 5 | 0 | 0 | 0 | 16 |
@@ -1575,4 +1575,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **577** | **170** | **360** | **0** | **72** | **38** | **1217** |
+| **Total** | **569** | **168** | **367** | **0** | **75** | **38** | **1217** |

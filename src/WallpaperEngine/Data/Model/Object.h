@@ -570,6 +570,8 @@ struct ParticleChild {
     glm::vec3 origin;
     glm::vec3 scale;
     std::string particleFile;
+    /** The child system as a layer of its own, hanging off the parent's (null when it cannot be loaded) */
+    std::shared_ptr<class Particle> definition;
 };
 
 /**
@@ -585,6 +587,8 @@ struct ParticleInstanceOverride {
     UserSettingUniquePtr count;
     UserSettingUniquePtr color; // Replaces particle color
     UserSettingUniquePtr colorn; // Multiplies particle color
+    /** Control point positions set by the layer (`controlpoint0` to `controlpoint7`) */
+    std::map<int, glm::vec3> controlPoints;
 };
 
 struct ParticleData {

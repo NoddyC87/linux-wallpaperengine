@@ -626,7 +626,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	const auto childrenIt = particleJson.optional ("children");
 	if (childrenIt.has_value () && childrenIt->is_array ()) {
 	    for (const auto& child : *childrenIt) {
-		children.push_back (parseParticleChild (child, project));
+		children.push_back (parseParticleChild (child, project, base.id));
 	    }
 	}
 
@@ -1021,7 +1021,7 @@ ParticleControlPoint ObjectParser::parseParticleControlPoint (const JSON& it) {
     };
 }
 
-ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& project) {
+ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& project, const int parentId) {
     std::string particleFile = "";
     const auto particleIt = it.find ("particle");
     if (particleIt != it.end () && particleIt->is_string ()) {
@@ -1038,6 +1038,10 @@ ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& p
     const auto nameIt = it.find ("name");
     if (nameIt != it.end () && nameIt->is_string ()) {
 	name = nameIt->get<std::string> ();
+    }
+    // the editor writes the child's particle file as its name
+    if (particleFile.empty () && name.ends_with (".json")) {
+	particleFile = name;
     }
 
     // Helper lambda to parse vec3 fields that might be strings, arrays, single numbers, or missing
@@ -1060,21 +1064,46 @@ ParticleChild ObjectParser::parseParticleChild (const JSON& it, const Project& p
 	return defaultValue;
     };
 
+    // The child is a particle layer of its own, placed relative to the parent's. Systems that
+    // name each other in a circle stop at a fixed depth.
+    std::shared_ptr<Particle> definition;
+    static int depth = 0;
+    if (!particleFile.empty () && depth < 4) {
+	depth++;
+	try {
+	    const auto triple = [] (const glm::vec3& v) {
+		return std::to_string (v.x) + " " + std::to_string (v.y) + " " + std::to_string (v.z);
+	    };
+	    JSON layer = JSON::object ();
+	    layer["particle"] = particleFile;
+	    layer["name"] = name;
+	    layer["parent"] = parentId;
+	    layer["origin"] = triple (parseVec3 ("origin", glm::vec3 (0.0f)));
+	    layer["angles"] = triple (parseVec3 ("angles", glm::vec3 (0.0f)));
+	    layer["scale"] = triple (parseVec3 ("scale", glm::vec3 (1.0f)));
+	    definition = parseParticle (layer, project, parseBaseData (layer, project));
+	} catch (const std::exception& e) {
+	    sLog.error ("Cannot load child particle system '", particleFile, "': ", e.what ());
+	}
+	depth--;
+    }
+
     return ParticleChild {
 	.type = type,
 	.name = name,
-	.maxCount = it.optional ("maxcount", 20),
+	.maxCount = it.optional ("maxcount", 10),
 	.controlPointStartIndex = it.optional ("controlpointstartindex", 0),
 	.probability = it.optional ("probability", 1.0f),
 	.angles = parseVec3 ("angles", glm::vec3 (0.0f)),
 	.origin = parseVec3 ("origin", glm::vec3 (0.0f)),
 	.scale = parseVec3 ("scale", glm::vec3 (1.0f)),
 	.particleFile = particleFile,
+	.definition = std::move (definition),
     };
 }
 
 ParticleInstanceOverride ObjectParser::parseParticleInstanceOverride (const JSON& it, const Properties& properties) {
-    return ParticleInstanceOverride {
+    ParticleInstanceOverride result {
 	.enabled = it.user ("enabled", properties, true),
 	.alpha = it.user ("alpha", properties, 1.0f),
 	.size = it.user ("size", properties, 1.0f),
@@ -1085,4 +1114,12 @@ ParticleInstanceOverride ObjectParser::parseParticleInstanceOverride (const JSON
 	.color = it.user ("color", properties, glm::vec3 (1.0f)),
 	.colorn = it.user ("colorn", properties, glm::vec3 (1.0f)),
     };
+    // where this layer puts the system's control points
+    for (int point = 0; point < 8; point++) {
+	const std::string key = "controlpoint" + std::to_string (point);
+	if (const auto found = it.find (key); found != it.end () && found->is_string ()) {
+	    result.controlPoints[point] = it.optional (key, glm::vec3 (0.0f));
+	}
+    }
+    return result;
 }

@@ -76,6 +76,8 @@ struct ParticleInstance {
     float random { 0.0f };
     /** Spawn counter value: slots are reused, this keeps the order particles were emitted in */
     uint64_t order { 0 };
+    /** In a system started by events: which running event emitted the particle (-1: none) */
+    int source { -1 };
 
     // Get normalized lifetime position (0.0 to 1.0)
     float getLifetimePos () const { return lifetime > 0.0f ? (age / lifetime) : 1.0f; }
@@ -141,6 +143,20 @@ protected:
     EmitterFunc createEmitter (const ParticleEmitter& emitter);
     /** The first free slot, made ready for a new particle; null when the system is full */
     ParticleInstance* allocate ();
+    // Child systems (see CParticle.cpp, "Child systems")
+    void setupChildren ();
+    /** Starts the children of the given kind for the particle in `slot`, if the odds allow */
+    void startChildren (const std::string& type, uint32_t slot);
+    /** On a child: begins emitting for one particle of the parent; false when its limit is reached */
+    bool startEvent (uint32_t slot, const ParticleInstance& particle, bool follows);
+    void renderChildren ();
+    /** Sizes the particle pool and the vertex buffers for m_maxParticles */
+    void allocatePool ();
+    /** How many particles the emitter running now may still add */
+    [[nodiscard]] uint32_t capacityLeft () const;
+    /** The parent's particle an event was started for (its last values once it has died) */
+    [[nodiscard]] const ParticleInstance* eventParticle (int source) const;
+
     /** Live particles in the order they were emitted */
     [[nodiscard]] std::vector<const ParticleInstance*> emissionOrder () const;
 
@@ -189,6 +205,43 @@ private:
     float m_dt2 { 0.0f };
     float m_previousDt { 1.0f / 30.0f };
     uint64_t m_frame { 0 };
+
+    struct ChildSystem {
+	const ParticleChild* definition = nullptr;
+	std::unique_ptr<CParticle> system;
+    };
+    std::vector<ChildSystem> m_children;
+    /** `ropetrail`: past positions per slot, newest first */
+    std::vector<std::vector<glm::vec3>> m_trailHistory;
+    float m_trailTimer { 0.0f };
+    /** Slots filled and freed during the current step */
+    std::vector<uint32_t> m_born;
+    std::vector<uint32_t> m_died;
+
+    // A system started by events of its parent's particles: one running event per particle, each
+    // with its own emitters, all sharing this system's particles
+    struct EventSource {
+	std::vector<EmitterFunc> emitters;
+	bool active { false };
+	/** `eventfollow`: stays on the parent's particle and stops emitting when it dies */
+	bool follows { false };
+	bool emitting { true };
+	uint32_t slot { 0 };
+	uint64_t order { 0 };
+	/** Where the event is, in the parent's simulation space */
+	glm::vec3 offset { 0.0f };
+	uint32_t live { 0 };
+	uint32_t emitted { 0 };
+	float age { 0.0f };
+    };
+    bool m_eventSystem { false };
+    CParticle* m_eventParent { nullptr };
+    std::vector<EventSource> m_sources;
+    uint32_t m_maxSources { 0 };
+    uint32_t m_perSourceCapacity { 0 };
+    /** The event whose emitters are running (-1: none) */
+    int m_currentSource { -1 };
+    glm::vec3 m_eventOffset { 0.0f };
     uint32_t m_maxParticles { DEFAULT_MAX_PARTICLES };
 
     std::vector<EmitterFunc> m_emitters;

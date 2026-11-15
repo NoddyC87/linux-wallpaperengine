@@ -335,7 +335,7 @@
       "frames": [
         45
       ],
-      "tolerance": 0.002,
+      "tolerance": 0.0002,
       "note": "Particle emitters: ring, cone, kept side, box shell, burst with speed, emitting periods with a cap, capacity, pre-warm (material from the install)"
     },
     {
@@ -344,8 +344,17 @@
       "frames": [
         30
       ],
-      "tolerance": 0.002,
+      "tolerance": 0.0002,
       "note": "Particle operators and initializers: movement, fades and changes, oscillators, turbulence, vortex, ring vortex, attraction with a speed cap, collisions, boids inside the scene edges, remap with a blend envelope, colour list along control points, stepped hues with an initial remap"
+    },
+    {
+      "id": "micro-particle-children",
+      "source": "micro:particle-children",
+      "frames": [
+        90
+      ],
+      "tolerance": 0.0002,
+      "note": "Child particle systems: bursts where particles die (in their colour), trails that follow particles, a flash where they spawn, a static child beside its parent"
     },
     {
       "id": "gallery-blend",
@@ -751,6 +760,486 @@
       ],
       "size": "1024x576",
       "note": "Shipped effect 'xray' with its default settings on the gallery picture (plain picture on the left)"
+    },
+    {
+      "id": "element-alphachange",
+      "source": "element:alphachange",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-alphafade",
+      "source": "element:alphafade",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-alpharandom",
+      "source": "element:alpharandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-angularmovement",
+      "source": "element:angularmovement",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-angularvelocityrandom",
+      "source": "element:angularvelocityrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-boids",
+      "source": "element:boids",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-boxrandom",
+      "source": "element:boxrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-capvelocity",
+      "source": "element:capvelocity",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-collisionbounds",
+      "source": "element:collisionbounds",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-collisionmodel",
+      "source": "element:collisionmodel",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-collisionplane",
+      "source": "element:collisionplane",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-collisionquad",
+      "source": "element:collisionquad",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-collisionsphere",
+      "source": "element:collisionsphere",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-colorchange",
+      "source": "element:colorchange",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-colorlist",
+      "source": "element:colorlist",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-colorrandom",
+      "source": "element:colorrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-controlpointattract",
+      "source": "element:controlpointattract",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-hsvcolorrandom",
+      "source": "element:hsvcolorrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-inheritcontrolpointvelocity",
+      "source": "element:inheritcontrolpointvelocity",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-inheritinitialvaluefromevent",
+      "source": "element:inheritinitialvaluefromevent",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-inheritvaluefromevent",
+      "source": "element:inheritvaluefromevent",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-layerimage",
+      "source": "element:layerimage",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-lifetimerandom",
+      "source": "element:lifetimerandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-maintaindistancebetweencontrolpoints",
+      "source": "element:maintaindistancebetweencontrolpoints",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-maintaindistancetocontrolpoint",
+      "source": "element:maintaindistancetocontrolpoint",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-mapsequencearoundcontrolpoint",
+      "source": "element:mapsequencearoundcontrolpoint",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-mapsequencebetweencontrolpoints",
+      "source": "element:mapsequencebetweencontrolpoints",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-movement",
+      "source": "element:movement",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-oscillatealpha",
+      "source": "element:oscillatealpha",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-oscillateposition",
+      "source": "element:oscillateposition",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-oscillatesize",
+      "source": "element:oscillatesize",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-positionoffsetrandom",
+      "source": "element:positionoffsetrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-reducemovementnearcontrolpoint",
+      "source": "element:reducemovementnearcontrolpoint",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-remapinitialvalue",
+      "source": "element:remapinitialvalue",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-remapvalue",
+      "source": "element:remapvalue",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-rope",
+      "source": "element:rope",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-ropetrail",
+      "source": "element:ropetrail",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-rotationrandom",
+      "source": "element:rotationrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-sizechange",
+      "source": "element:sizechange",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-sizerandom",
+      "source": "element:sizerandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-sphererandom",
+      "source": "element:sphererandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-sprite",
+      "source": "element:sprite",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-spritetrail",
+      "source": "element:spritetrail",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-turbulence",
+      "source": "element:turbulence",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-turbulentvelocityrandom",
+      "source": "element:turbulentvelocityrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-velocityrandom",
+      "source": "element:velocityrandom",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-vortex",
+      "source": "element:vortex",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
+    },
+    {
+      "id": "element-vortex-v2",
+      "source": "element:vortex_v2",
+      "frames": [
+        90
+      ],
+      "size": "960x540",
+      "tolerance": 0.0005,
+      "note": "shipped preview scene of the particle element"
     },
     {
       "id": "builtin-arsenal",

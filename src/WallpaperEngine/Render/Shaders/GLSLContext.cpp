@@ -1,5 +1,6 @@
 #include "GLSLContext.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <map>
 
 #include <cassert>
 #include <memory>
@@ -138,6 +139,20 @@ std::pair<std::string, std::string> GLSLContext::toGlsl (const std::string& vert
 
 GLSLContext::Program
 GLSLContext::toGlsl (const std::string& vertex, const std::string& fragment, const std::string& geometry) {
+    // The same sources always translate to the same result, and scenes build the same shader
+    // many times over (every layer with the same effect, every child particle system).
+    static std::map<std::string, Program> translated;
+    const std::string key = vertex + '\x01' + fragment + '\x01' + geometry;
+    if (const auto found = translated.find (key); found != translated.end ()) {
+	return found->second;
+    }
+    Program result = this->translate (vertex, fragment, geometry);
+    translated.emplace (key, result);
+    return result;
+}
+
+GLSLContext::Program
+GLSLContext::translate (const std::string& vertex, const std::string& fragment, const std::string& geometry) {
     struct Stage {
 	EShLanguage language;
 	const char* name;

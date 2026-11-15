@@ -442,6 +442,66 @@ struct Remap {
     }
 };
 
+const std::vector<const char*> kInheritValues = {
+    "setcolor",           "multiplycolor",      "setopacity",
+    "multiplyopacity",    "setcoloropacity",    "multiplycoloropacity",
+    "setvelocity",        "addvelocity",        "setsize",
+    "multiplysize",       "setrotation",        "addrotation",
+    "setangularvelocity", "addangularvelocity",
+};
+
+/** One value of the parent's particle set on, multiplied into or added to the child's */
+void inherit (ParticleInstance& p, const ParticleInstance& parent, const int input) {
+    switch (input) {
+	case 0:
+	    p.color = parent.color;
+	    break;
+	case 1:
+	    p.color *= parent.color;
+	    break;
+	case 2:
+	    p.alpha = parent.alpha;
+	    break;
+	case 3:
+	    p.alpha *= parent.alpha;
+	    break;
+	case 4:
+	    p.color = parent.color;
+	    p.alpha = parent.alpha;
+	    break;
+	case 5:
+	    p.color *= parent.color;
+	    p.alpha *= parent.alpha;
+	    break;
+	case 6:
+	    p.velocity = parent.velocity;
+	    break;
+	case 7:
+	    p.velocity += parent.velocity;
+	    break;
+	case 8:
+	    p.size = parent.size;
+	    break;
+	case 9:
+	    p.size *= parent.size;
+	    break;
+	case 10:
+	    p.rotation = parent.rotation;
+	    break;
+	case 11:
+	    p.rotation += parent.rotation;
+	    break;
+	case 12:
+	    p.angularVelocity = parent.angularVelocity;
+	    break;
+	case 13:
+	    p.angularVelocity += parent.angularVelocity;
+	    break;
+	default:
+	    break;
+    }
+}
+
 /** Collision response shared by the collision operators; `normal` points away from the surface */
 void collide (
     ParticleInstance& p, const glm::vec3& normal, const float depth, const int behaviour, const float bounce
@@ -1129,6 +1189,22 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 	};
     }
 
+    if (name == "inheritvaluefromevent") {
+	const int input = choice (source, "input", kInheritValues, 0);
+	// every particle takes a value of the parent's particle this system was started for
+	return [this, input] (Particles& particles, const uint32_t count, const Points&, float, float) {
+	    for (uint32_t i = 0; i < count; i++) {
+		auto& p = particles[i];
+		if (!p.alive) {
+		    continue;
+		}
+		if (const ParticleInstance* parent = this->eventParticle (p.source); parent != nullptr) {
+		    inherit (p, *parent, input);
+		}
+	    }
+	};
+    }
+
     if (name == "collisionbox") {
 	// does nothing in Wallpaper Engine either
 	return nullptr;
@@ -1250,6 +1326,15 @@ InitializerFunc CParticle::createGenericInitializer (const ParticleInitializerBa
 	    } else if (u < 0.0f) {
 		step = -step;
 		u = -u;
+	    }
+	};
+    }
+
+    if (name == "inheritinitialvaluefromevent") {
+	const int input = choice (source, "input", kInheritValues, 0);
+	return [this, input] (ParticleInstance& p) {
+	    if (const ParticleInstance* parent = this->eventParticle (p.source); parent != nullptr) {
+		inherit (p, *parent, input);
 	    }
 	};
     }

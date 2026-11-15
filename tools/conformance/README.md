@@ -40,7 +40,7 @@ engines and are not repeatable: they are only checked for starting and drawing s
 | Field | Meaning |
 |---|---|
 | `id` | Name used for goldens, references and reports |
-| `source` | `micro:<folder>` (in `micro/`), `builtin:<name>` (shipped with Wallpaper Engine), `workshop:<id>`, `path:<folder>`, `gallery:<effect>` (see below) |
+| `source` | `micro:<folder>` (in `micro/`), `builtin:<name>` (shipped with Wallpaper Engine), `workshop:<id>`, `path:<folder>`, `gallery:<effect>` (see below), `element:<name>` (the preview scene Wallpaper Engine ships for one particle element) |
 | `kind` | `scene` (compared), `video` or `web` (smoke test) |
 | `frames` | Frame numbers to capture |
 | `expect` | `renders`; `fails` for a wallpaper known not to render yet (reported as `fixed` once it does); `unstable` for one that may or may not draw |
@@ -74,6 +74,12 @@ generated at run time; the effect comes from the installation, so these goldens 
 store. Some effects leave the picture unchanged with default settings (blend, colorkey, fire,
 motionblur, opacity, perspective, shake, shimmer, skew, transform, waterflow): for those the entry
 only shows that the effect compiles and passes the picture through.
+
+## Particle element scenes
+
+`element-<name>` entries render the 48 small scenes Wallpaper Engine ships to preview each particle
+emitter, initializer, operator and renderer in its editor. They come from the installation, so
+their goldens stay in the local store.
 
 ## Test textures
 
