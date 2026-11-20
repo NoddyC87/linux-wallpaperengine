@@ -39,5 +39,8 @@ public:
      * @return The status of the mouse's right click
      */
     [[nodiscard]] virtual MouseClickStatus rightClick () const = 0;
+
+    /** How far the wheel turned since the last call, in notches: x to the right, y away from the user */
+    [[nodiscard]] virtual glm::dvec2 takeScroll () const { return { 0.0, 0.0 }; }
 };
 } // namespace WallpaperEngine::Input

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <filesystem>
+#include <map>
+
 // Matrices manipulation for OpenGL
 #include <glm/ext.hpp>
 #include <glm/glm.hpp>
@@ -37,6 +40,8 @@ public:
     [[nodiscard]] int getHeight () const override { return this->m_height; }
 
     void setSize (int width, int height);
+    [[nodiscard]] int getViewWidth () const { return this->m_viewWidth; }
+    [[nodiscard]] int getViewHeight () const { return this->m_viewHeight; }
 
     /** Pause the page like Wallpaper Engine: wallpaperPropertyListener.setPaused and hidden */
     void setPause (bool newState) override;
@@ -61,6 +66,9 @@ private:
 
     int m_width = 16;
     int m_height = 17;
+    /** The size the page is laid out at: the screen's. The texture has half of it at half resolution */
+    int m_viewWidth = 16;
+    int m_viewHeight = 17;
 
     WallpaperEngine::Input::MouseClickStatus m_leftClick = Input::Released;
     WallpaperEngine::Input::MouseClickStatus m_rightClick = Input::Released;
@@ -73,6 +81,12 @@ private:
     void sendUserProperties (const std::vector<std::string>& names) const;
     void sendMedia (bool properties, bool thumbnail);
     void pushAudio ();
+    /** Tells the page which files the user's folders hold, and what changed in them */
+    void sendFolders ();
+    /** Property name to the files its folder held when last looked at */
+    std::map<std::string, std::map<std::string, std::filesystem::file_time_type>> m_folders;
+    std::chrono::steady_clock::time_point m_lastFolders = {};
+    bool m_audioMuted = false;
     bool m_loaded = false;
     bool m_mediaDirty = true;
     bool m_artDirty = true;

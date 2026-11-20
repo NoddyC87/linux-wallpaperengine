@@ -50,6 +50,8 @@ namespace Output {
 	glm::dvec2 mousePos = { 0, 0 };
 	WallpaperEngine::Input::MouseClickStatus leftClick = WallpaperEngine::Input::MouseClickStatus::Released;
 	WallpaperEngine::Input::MouseClickStatus rightClick = WallpaperEngine::Input::MouseClickStatus::Released;
+	/** Wheel movement not yet handed on, in the compositor's units (about 15 per notch) */
+	mutable glm::dvec2 scroll = { 0.0, 0.0 };
 	wl_cursor* pointer = nullptr;
 	wl_surface* cursorSurface = nullptr;
 	bool callbackInitialized = false;

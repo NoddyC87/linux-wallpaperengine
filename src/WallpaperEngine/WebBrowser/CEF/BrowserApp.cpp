@@ -1,10 +1,10 @@
 #include "BrowserApp.h"
 
+#include "WallpaperEngine/Logging/Log.h"
 #include <cstdlib>
 #include <ranges>
 #include <sstream>
 #include <string>
-#include "WallpaperEngine/Logging/Log.h"
 
 using namespace WallpaperEngine::WebBrowser::CEF;
 
@@ -42,8 +42,15 @@ void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, C
 	command_line->AppendSwitch ("--disable-gpu-compositing");
 	command_line->AppendSwitch ("--disable-software-rasterizer");
     }
-    // LWE_CEF_FLAGS="--switch[=value] ..." appends Chromium switches (for diagnosing GPU setups)
-    if (const char* extra = std::getenv ("LWE_CEF_FLAGS"); extra != nullptr) {
+    // --web-switches and LWE_CEF_FLAGS="--switch[=value] ..." append Chromium switches
+    std::string extra = this->getApplication ().getContext ().settings.render.browserSwitches;
+    if (const char* fromEnvironment = std::getenv ("LWE_CEF_FLAGS"); fromEnvironment != nullptr) {
+	extra += std::string (" ") + fromEnvironment;
+    }
+    if (const int port = this->getApplication ().getContext ().settings.render.browserDevToolsPort; port > 0) {
+	extra += " --remote-debugging-port=" + std::to_string (port);
+    }
+    if (!extra.empty ()) {
 	std::istringstream flags (extra);
 	std::string flag;
 	while (flags >> flag) {

@@ -8,7 +8,18 @@ RenderHandler::RenderHandler (WallpaperEngine::Render::Wallpapers::CWeb* webdata
 
 // Required by CEF
 void RenderHandler::GetViewRect (CefRefPtr<CefBrowser> browser, CefRect& rect) {
-    rect = CefRect (0, 0, this->m_webdata->getWidth (), this->m_webdata->getHeight ());
+    rect = CefRect (0, 0, this->m_webdata->getViewWidth (), this->m_webdata->getViewHeight ());
+}
+
+// "Half resolution": the page is laid out at the full size and drawn with half the pixels
+bool RenderHandler::GetScreenInfo (CefRefPtr<CefBrowser> browser, CefScreenInfo& screen_info) {
+    if (!this->m_webdata->getContext ().getApp ().getContext ().settings.render.halfTextureResolution) {
+	return false;
+    }
+    screen_info.device_scale_factor = 0.5f;
+    screen_info.rect = CefRect (0, 0, this->m_webdata->getViewWidth (), this->m_webdata->getViewHeight ());
+    screen_info.available_rect = screen_info.rect;
+    return true;
 }
 
 // Will be executed in CEF message loop
@@ -21,8 +32,13 @@ void RenderHandler::OnPaint (
 	if (paints++ < 5) {
 	    const auto* px = static_cast<const unsigned char*> (buffer);
 	    unsigned long sum = 0;
-	    for (int i = 0; i < width * height * 4; i += 4 * 97) sum += px[i] + px[i + 1] + px[i + 2] + px[i + 3];
-	    sLog.out ("OnPaint ", paints, ": ", width, "x", height, " type=", static_cast<int> (type), " texture=", this->texture (), " sample-sum=", sum);
+	    for (int i = 0; i < width * height * 4; i += 4 * 97) {
+		sum += px[i] + px[i + 1] + px[i + 2] + px[i + 3];
+	    }
+	    sLog.out (
+		"OnPaint ", paints, ": ", width, "x", height, " type=", static_cast<int> (type),
+		" texture=", this->texture (), " sample-sum=", sum
+	    );
 	}
     }
     glActiveTexture (GL_TEXTURE0);

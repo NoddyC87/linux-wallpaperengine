@@ -267,7 +267,15 @@ ProjectUniquePtr WallpaperApplication::loadBackground (const std::string& bg) {
     JSON json;
     AssetLocatorUniquePtr container;
 
-    if (std::filesystem::is_regular_file (directory)) {
+    const auto isAddress = [] (const std::string& text) {
+	return text.starts_with ("http://") || text.starts_with ("https://") || text.starts_with ("www.");
+    };
+    if (isAddress (bg)) {
+	// a web address: the project is just that page; it has no files of its own
+	json = { { "file", bg }, { "title", bg }, { "workshopid", "address" } };
+	directory = this->m_context.settings.general.assets;
+	container = this->setupAssetLocator (directory.string ());
+    } else if (std::filesystem::is_regular_file (directory)) {
 	// a bare file (a picture, a GIF, a video...): the project is just that file
 	json = { { "file", directory.filename ().string () }, { "title", directory.stem ().string () } };
 	directory = directory.parent_path ();

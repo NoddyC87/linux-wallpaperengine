@@ -43,7 +43,18 @@ static void handlePointerEnter (
 static void
 handlePointerLeave (void* data, struct wl_pointer* wl_pointer, uint32_t serial, struct wl_surface* surface) { }
 
-static void handlePointerAxis (void* data, wl_pointer* wl_pointer, uint32_t time, uint32_t axis, wl_fixed_t value) { }
+static void handlePointerAxis (void* data, wl_pointer* wl_pointer, uint32_t time, uint32_t axis, wl_fixed_t value) {
+    const auto driver = static_cast<WaylandOpenGLDriver*> (data);
+    if (!driver->viewportInFocus) {
+	return;
+    }
+    // collected until the wallpaper asks; web pages scroll with it
+    if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+	driver->viewportInFocus->scroll.y += wl_fixed_to_double (value);
+    } else if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+	driver->viewportInFocus->scroll.x += wl_fixed_to_double (value);
+    }
+}
 
 static void handlePointerMotion (
     void* data, struct wl_pointer* wl_pointer, uint32_t time, wl_fixed_t surface_x, wl_fixed_t surface_y

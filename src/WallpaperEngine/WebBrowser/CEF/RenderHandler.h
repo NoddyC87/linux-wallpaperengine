@@ -20,6 +20,7 @@ public:
 
     //! \brief CefRenderHandler interface
     void GetViewRect (CefRefPtr<CefBrowser> browser, CefRect& rect) override;
+    bool GetScreenInfo (CefRefPtr<CefBrowser> browser, CefScreenInfo& screen_info) override;
 
     //! \brief CefRenderHandler interface
     //! Update the OpenGL texture.

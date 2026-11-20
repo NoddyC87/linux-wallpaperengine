@@ -39,6 +39,8 @@ private:
     const AssetLocator& m_assetLoader;
     ReadStreamSharedPtr m_contents = nullptr;
     std::string m_mimeType;
+    /** The file's text after Wallpaper Engine's corrections for this wallpaper, when it has any */
+    std::string m_patched;
 
     IMPLEMENT_REFCOUNTING (WPSchemeHandler);
     DISALLOW_COPY_AND_ASSIGN (WPSchemeHandler);

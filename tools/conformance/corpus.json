@@ -404,6 +404,16 @@
       "note": "A video as a layer's picture, driven by a script (rate, no loop, restart from its end callback). Started and drawn only: video frames are not repeatable"
     },
     {
+      "id": "micro-web-api",
+      "source": "micro:web-api",
+      "kind": "web",
+      "size": "960x540",
+      "frames": [
+        90
+      ],
+      "note": "A web wallpaper that shows what the page API hands it (properties, general settings, audio, page functions). Started and drawn only: pages are not repeatable"
+    },
+    {
       "id": "gallery-blend",
       "source": "gallery:blend",
       "frames": [

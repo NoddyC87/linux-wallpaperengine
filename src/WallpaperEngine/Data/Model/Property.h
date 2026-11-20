@@ -186,6 +186,10 @@ public:
     explicit PropertyFile (PropertyData data, const std::string& value) : Property (std::move (data)) {
 	this->PropertyFile::update (value, UpdateSource::Initialization);
     }
+    /** A folder the user picks ("directory") instead of one file */
+    bool directory = false;
+    /** For folders: "fetchall" hands the page every file, "ondemand" one at a time when it asks */
+    std::string mode;
 
     void update (const std::string& value, UpdateSource source) override { this->DynamicValue::update (value, source); }
 

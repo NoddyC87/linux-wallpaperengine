@@ -21,6 +21,11 @@ void SyntheticPlaybackRecorder::update () {
 	this->audio64Left[band] = std::min (1.0f, floor * (0.6f + 0.4f * beat) + bump);
 	this->audio64Right[band] = std::min (1.0f, floor * (1.0f - 0.4f * beat) + bump * 0.8f);
     }
+    // web pages get the bands before levelling: here the same numbers
+    for (int band = 0; band < 64; band++) {
+	this->rawBands[band] = this->audio64Left[band];
+	this->rawBands[64 + band] = this->audio64Right[band];
+    }
     // the smaller arrays keep the loudest of the bands they cover, as the real recorder does
     for (int band = 0; band < 32; band++) {
 	this->audio32Left[band] = std::max (this->audio64Left[band * 2], this->audio64Left[band * 2 + 1]);

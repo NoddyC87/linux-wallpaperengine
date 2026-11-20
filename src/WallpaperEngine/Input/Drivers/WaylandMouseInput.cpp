@@ -91,6 +91,17 @@ WallpaperEngine::Input::MouseClickStatus WaylandMouseInput::leftClick () const {
     return MouseClickStatus::Released;
 }
 
+glm::dvec2 WaylandMouseInput::takeScroll () const {
+    const auto* viewport = this->getActiveOutputViewport ();
+    if (viewport == nullptr || !this->m_waylandDriver.getApp ().getContext ().settings.mouse.enabled) {
+	return { 0.0, 0.0 };
+    }
+    // the compositor counts down and right as positive, 15 units to a notch
+    const glm::dvec2 notches = { viewport->scroll.x / 15.0, -viewport->scroll.y / 15.0 };
+    viewport->scroll = { 0.0, 0.0 };
+    return notches;
+}
+
 const WallpaperEngine::Render::Drivers::Output::WaylandOutputViewport*
 WaylandMouseInput::getActiveOutputViewport () const {
     if (this->m_waylandDriver.viewportInFocus && this->m_waylandDriver.viewportInFocus->rendering) {

@@ -10,9 +10,13 @@
 #include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 #include "WallpaperEngine/Media/MediaSource.h"
+#include "WallpaperEngine/WebBrowser/UserDirectory.h"
 
+#include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <nlohmann/json.hpp>
 
 using namespace WallpaperEngine::Render;
@@ -40,8 +44,13 @@ CWeb::CWeb (
 
     this->m_client = new WebBrowser::CEF::BrowserClient (m_renderHandler);
     // use the custom scheme for the wallpaper's files
-    const std::string htmlURL = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId)
-	+ "://root/" + this->getWeb ().filename;
+    // (a wallpaper that is a web address is opened as it is)
+    const std::string& main = this->getWeb ().filename;
+    const bool address = main.starts_with ("http://") || main.starts_with ("https://");
+    const std::string htmlURL = address ? main
+	: main.starts_with ("www.")
+	? "https://" + main
+	: WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId) + "://root/" + main;
     // Hand the page its settings (and media state) once it has loaded, like Wallpaper Engine
     this->m_client->onMainFrameLoaded = [this] () {
 	this->m_loaded = true;
@@ -57,6 +66,8 @@ CWeb::CWeb (
 	);
 	this->m_mediaDirty = true;
 	this->m_artDirty = true;
+	this->m_folders.clear ();
+	this->m_lastFolders = {};
     };
     this->m_removeMetadataListener
 	= this->getContext ().getMediaSource ().addMetadataListener ([this] (const Media::MediaSource::MediaInfo&) {
@@ -141,19 +152,24 @@ bool CWeb::applyUserProperty (const std::string& name) {
 	return false;
     }
     this->sendUserProperties ({ name });
+    // a folder property pointed elsewhere is looked at on the next frame
+    this->m_lastFolders = {};
     return true;
 }
 
 void CWeb::setPause (const bool newState) {
     CWallpaper::setPause (newState);
-    if (this->m_browser != nullptr) {
-	// hidden pages stop requestAnimationFrame and throttle timers and media
-	this->m_browser->GetHost ()->WasHidden (newState);
+    if (!newState && this->m_browser != nullptr) {
+	this->m_browser->GetHost ()->WasHidden (false);
     }
+    // the page is told and everything it runs is held (timers, animation, media, audio contexts)
     this->runJavaScript (
-	std::string ("var l = window.wallpaperPropertyListener; if (l && l.setPaused) l.setPaused(")
-	+ (newState ? "true" : "false") + ");"
+	std::string ("window.__lwe && window.__lwe.setPaused(") + (newState ? "true" : "false") + ");"
     );
+    if (newState && this->m_browser != nullptr) {
+	// a hidden page also stops being drawn
+	this->m_browser->GetHost ()->WasHidden (true);
+    }
 }
 
 void CWeb::pushAudio () {
@@ -172,11 +188,60 @@ void CWeb::pushAudio () {
     values.reserve (128 * 6);
     char buffer[16];
     for (int i = 0; i < 128; i++) {
-	const float v = i < 64 ? recorder.audio64Left[i] : recorder.audio64Right[i - 64];
+	// as Wallpaper Engine sends them: the bands before levelling and smoothing
+	const float v = recorder.rawBands[i];
 	snprintf (buffer, sizeof (buffer), i == 0 ? "%.3g" : ",%.3g", v);
 	values += buffer;
     }
     this->runJavaScript ("if (window.__lwe && window.__lwe.hasAudio()) window.__lwe.audio([" + values + "]);");
+}
+
+void CWeb::sendFolders () {
+    // Folders the user picked for "directory" properties that hand the page all their files: the
+    // page hears what is there when it loads and what changes afterwards (looked at every two
+    // seconds, and at once when the property is pointed elsewhere).
+    const auto now = std::chrono::steady_clock::now ();
+    if (now - this->m_lastFolders < std::chrono::seconds (2)) {
+	return;
+    }
+    this->m_lastFolders = now;
+    const std::string scheme = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId);
+
+    for (const auto& [name, property] : this->getWeb ().project.properties) {
+	if (property == nullptr || !property->is<Data::Model::PropertyFile> ()) {
+	    continue;
+	}
+	const auto* folder = property->as<Data::Model::PropertyFile> ();
+	if (!folder->directory || folder->mode != "fetchall") {
+	    continue;
+	}
+	// with the time each file was last written, so a changed file counts as new
+	std::map<std::string, std::filesystem::file_time_type> found;
+	for (const auto& file : userDirectoryFiles (folder->getString ())) {
+	    std::error_code error;
+	    found[file] = std::filesystem::last_write_time (std::filesystem::path (folder->getString ()) / file, error);
+	}
+	auto& known = this->m_folders[name];
+	nlohmann::json added = nlohmann::json::array (), removed = nlohmann::json::array ();
+	for (const auto& [file, written] : found) {
+	    const auto before = known.find (file);
+	    if (before == known.end () || before->second != written) {
+		added.push_back (userFileUrl (scheme, name, file));
+	    }
+	}
+	for (const auto& file : known | std::views::keys) {
+	    if (!found.contains (file)) {
+		removed.push_back (userFileUrl (scheme, name, file));
+	    }
+	}
+	known = std::move (found);
+	if (!added.empty () || !removed.empty ()) {
+	    this->runJavaScript (
+		"window.__lwe && window.__lwe.files(" + nlohmann::json (name).dump () + ", " + added.dump () + ", "
+		+ removed.dump () + ");"
+	    );
+	}
+    }
 }
 
 void CWeb::sendMedia (const bool properties, const bool thumbnail) {
@@ -234,13 +299,17 @@ void CWeb::sendMedia (const bool properties, const bool thumbnail) {
 }
 
 void CWeb::setSize (const int width, const int height) {
-    this->m_width = width > 0 ? width : this->m_width;
-    this->m_height = height > 0 ? height : this->m_height;
+    this->m_viewWidth = width > 0 ? width : this->m_viewWidth;
+    this->m_viewHeight = height > 0 ? height : this->m_viewHeight;
 
     // do not refresh the texture if any of the sizes are invalid
-    if (this->m_width <= 0 || this->m_height <= 0) {
+    if (this->m_viewWidth <= 0 || this->m_viewHeight <= 0) {
 	return;
     }
+    // "half resolution": the page keeps its size and is drawn with half the pixels
+    const int divide = this->getContext ().getApp ().getContext ().settings.render.halfTextureResolution ? 2 : 1;
+    this->m_width = std::max (1, this->m_viewWidth / divide);
+    this->m_height = std::max (1, this->m_viewHeight / divide);
 
     // reconfigure the texture
     glBindTexture (GL_TEXTURE_2D, this->getWallpaperTexture ());
@@ -254,7 +323,7 @@ void CWeb::setSize (const int width, const int height) {
 
 void CWeb::renderFrame (const glm::ivec4& viewport) {
     // ensure the viewport matches the window size, and resize if needed
-    if (viewport.z != this->getWidth () || viewport.w != this->getHeight ()) {
+    if (viewport.z != this->m_viewWidth || viewport.w != this->m_viewHeight) {
 	this->setSize (viewport.z, viewport.w);
     }
 
@@ -275,8 +344,20 @@ void CWeb::renderFrame (const glm::ivec4& viewport) {
     //  glClear (GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     CefDoMessageLoopWork ();
 
+    // the page's sound follows the audio settings and gives way to other applications
+    if (this->m_browser != nullptr) {
+	const bool muted = !this->getContext ().getApp ().getContext ().settings.audio.enabled
+	    || this->getContext ().getApp ().getContext ().state.audio.volume <= 0
+	    || this->getAudioContext ().getDriver ().getAudioDetector ().anythingPlaying ();
+	if (muted != this->m_audioMuted) {
+	    this->m_audioMuted = muted;
+	    this->m_browser->GetHost ()->SetAudioMuted (muted);
+	}
+    }
+
     if (this->m_loaded) {
 	this->pushAudio ();
+	this->sendFolders ();
 	if (this->m_mediaDirty || this->m_artDirty) {
 	    this->sendMedia (this->m_mediaDirty, this->m_artDirty);
 	    this->m_mediaDirty = this->m_artDirty = false;
@@ -321,6 +402,13 @@ void CWeb::updateMouse (const glm::ivec4& viewport) {
 	this->m_browser->GetHost ()->SendMouseClickEvent (
 	    evt, CefBrowserHost::MouseButtonType::MBT_RIGHT,
 	    rightClick == WallpaperEngine::Input::MouseClickStatus::Released, 1
+	);
+    }
+
+    if (const glm::dvec2 scroll = input.takeScroll (); scroll.x != 0.0 || scroll.y != 0.0) {
+	// one notch is 120 units to a page
+	this->m_browser->GetHost ()->SendMouseWheelEvent (
+	    evt, static_cast<int> (std::lround (-scroll.x * 120.0)), static_cast<int> (std::lround (scroll.y * 120.0))
 	);
     }
 

@@ -1,0 +1,14 @@
+{
+	"file": "index.html",
+	"general": {
+		"supportsaudioprocessing": true,
+		"properties": {
+			"accent": { "order": 1, "text": "Accent", "type": "color", "value": "0.2 0.6 1" },
+			"speed": { "order": 2, "text": "Speed", "type": "slider", "min": 0, "max": 10, "value": 3 },
+			"pictures": { "order": 3, "text": "Pictures", "type": "directory", "mode": "fetchall", "value": "" },
+			"shuffle": { "order": 4, "text": "Shuffle", "type": "directory", "mode": "ondemand", "value": "" }
+		}
+	},
+	"title": "Micro: web page API",
+	"type": "web"
+}

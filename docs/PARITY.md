@@ -894,34 +894,35 @@ the rows are `inferred` until a capture of the same gallery exists.
 |---|---|---|---|
 | Chromium host rendering into the wallpaper | done | R5b | Off-screen rendering |
 | Local files served to the page | done | R5b | Custom scheme handler |
-| File requests limited to the project folder | partial | R5b | unchecked |
+| File requests limited to the project folder | done | R5b | Paths leading out are refused; files of the user's folders are served only for "directory" properties, and never links |
 | `wallpaperPropertyListener.applyUserProperties` | done | R5b | |
-| `wallpaperPropertyListener.applyGeneralProperties` | missing | R5b | |
-| `wallpaperPropertyListener.setPaused` | done | R5b | |
-| `wallpaperPropertyListener.userDirectoryFilesAddedOrChanged` | missing | R5b | |
-| `wallpaperPropertyListener.userDirectoryFilesRemoved` | missing | R5b | |
-| `wallpaperRegisterAudioListener` (128 values) | inferred | R5b | Array layout taken from public documentation |
+| `wallpaperPropertyListener.applyGeneralProperties` | partial | R5b | Sent when the page has loaded, with `fps`; not sent again later |
+| `wallpaperPropertyListener.setPaused` | done | R5b | Told before the page is held, and after it is released |
+| `wallpaperPropertyListener.userDirectoryFilesAddedOrChanged` | done | R5b | For "directory" properties in `fetchall` mode: all files when the page loads, then changes (looked at every two seconds) |
+| `wallpaperPropertyListener.userDirectoryFilesRemoved` | done | R5b |  |
+| `wallpaperRegisterAudioListener` (128 values) | done | R5b | 64 left then 64 right, about 30 times a second, the bands before levelling and smoothing as on Windows |
 | `wallpaperRegisterMediaStatusListener` | done | R5b | |
 | `wallpaperRegisterMediaPropertiesListener` | done | R5b | |
 | `wallpaperRegisterMediaThumbnailListener` | done | R5b | |
 | `wallpaperRegisterMediaPlaybackListener` | done | R5b | |
 | `wallpaperRegisterMediaTimelineListener` | done | R5b | |
 | `wallpaperMediaIntegration` constants | done | R5b | |
-| `wallpaperRequestRandomFileForProperty` | missing | R5b | |
-| `wallpaperRequestTakeScreenshotResponse` | missing | R5b | |
-| `wallpaperOnVideoEnded` | missing | R5b | |
-| `wallpaperGetUtilities` | missing | R5b | |
+| `wallpaperRequestRandomFileForProperty` | done | R5b | `callback (propertyName, file)`; the callback's arguments are inferred |
+| `wallpaperRequestTakeScreenshotResponse` | partial | R5b | Exists and does nothing: it belongs to Wallpaper Engine's own snapshot script |
+| `wallpaperOnVideoEnded` | partial | R5b | Exists and does nothing: it belongs to Wallpaper Engine's own video page |
+| `wallpaperGetUtilities` | partial | R5b | Returns an empty object; what Windows returns is not known |
 | `wallpaperPluginListener.onPluginLoaded` | missing | A5 | LED page API, see section 27 |
-| Full pause (timers, animation frames, CSS animation, media, audio contexts) | missing | R5b | Only `setPaused` and hiding today |
+| Full pause (timers, animation frames, CSS animation, media, audio contexts) | done | R5b | Own script with the same effect: what comes due while paused runs when the page goes on (at most 1000 calls) |
 | Mouse move and click | done | R5b | |
-| Mouse wheel | missing | R5b | |
-| Keyboard input | missing | R5b | |
+| Mouse wheel | done | R5b | On Wayland |
+| Keyboard input | missing | A1a | A wallpaper surface gets no keys from the compositor; Windows forwards keys typed over the desktop to web address wallpapers |
 | Frame rate cap | done | R5b | |
-| Half resolution | missing | R5b | |
-| Extra Chromium command line (`cefcommandline`) | missing | R5b | |
-| Developer tools window | missing | R5b | |
-| Mute | partial | R5b | unchecked |
-| Per-wallpaper compatibility patches | missing | R5b | |
+| Half resolution | done | R5b | `--texture-resolution half`: the page keeps its layout and is drawn with half the pixels |
+| Extra Chromium command line (`cefcommandline`) | done | R5b | `--web-switches` |
+| Developer tools window | partial | R5b | `--web-devtools-port`: the tools are served on localhost for a browser, there is no window of their own |
+| Mute | done | R5b | With `--silent`, at volume 0 and while another application plays audio |
+| Per-wallpaper compatibility patches | done | R5b | The shipped `zcompat/web/<id>.json` text replacements are applied to the files they name |
+| A web address as a wallpaper (`http://`, `https://`, `www.`) | done | R5b | Given instead of a folder; `edge://` addresses are Windows only |
 
 ## 16. 3D and lighting
 
@@ -1588,7 +1589,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 12. SceneScript | 12 | 15 | 92 | 0 | 5 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
-| 15. Web | 15 | 2 | 12 | 0 | 1 | 0 | 30 |
+| 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
 | 16. 3D and lighting | 27 | 1 | 1 | 0 | 0 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
@@ -1603,4 +1604,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **505** | **162** | **456** | **0** | **82** | **40** | **1245** |
+| **Total** | **492** | **165** | **468** | **0** | **81** | **40** | **1246** |

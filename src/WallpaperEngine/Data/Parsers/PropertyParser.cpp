@@ -156,13 +156,16 @@ PropertySharedPtr PropertyParser::parseSceneTexture (const JSON& it, const std::
 }
 
 PropertySharedPtr PropertyParser::parseFile (const JSON& it, const std::string& name) {
-    return std::make_shared<PropertyFile> (
+    auto property = std::make_shared<PropertyFile> (
 	PropertyData {
 	    .name = name,
 	    .text = it.optional<std::string> ("text", ""),
 	},
 	it.optional<std::string> ("value", "")
     );
+    property->directory = it.optional<std::string> ("type", "") == "directory";
+    property->mode = it.optional<std::string> ("mode", "");
+    return property;
 }
 
 PropertySharedPtr PropertyParser::parseTextInput (const JSON& it, const std::string& name) {

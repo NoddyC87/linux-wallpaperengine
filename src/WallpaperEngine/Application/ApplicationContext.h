@@ -124,6 +124,10 @@ public:
 	    int maximumFPS;
 	    /** Load textures one mip level down, halving their resolution */
 	    bool halfTextureResolution = false;
+	    /** Extra switches for the browser that draws web wallpapers */
+	    std::string browserSwitches;
+	    /** Port the browser's developer tools listen on (0: off) */
+	    int browserDevToolsPort = 0;
 	    /** Hardware decoder passed to libmpv */
 	    std::string hwdec;
 	    /** Flip, colour options and playback rate applied to every wallpaper */

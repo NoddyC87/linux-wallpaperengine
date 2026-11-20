@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- Conformance page: shows what the wallpaper page API hands a web wallpaper. Written for this project. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+	html, body { margin: 0; height: 100%; background: #101418; color: #e8e8e8; font: 22px sans-serif; }
+	#lines { padding: 40px; white-space: pre-wrap; line-height: 1.5; }
+	#bar { position: absolute; left: 40px; bottom: 40px; height: 30px; width: 200px; background: #3399ff;
+		animation: slide 2s linear infinite alternate; }
+	@keyframes slide { from { transform: translateX(0); } to { transform: translateX(600px); } }
+</style>
+</head>
+<body>
+<div id="lines"></div>
+<div id="bar"></div>
+<script>
+var state = {
+	user: 'not called', general: 'not called', audio: 'not called', paused: 'never', frames: 0, timers: 0,
+	files: 'none', removed: 'none', random: 'not asked', wheel: 0, clicks: 0, functions: ''
+};
+window.wallpaperPropertyListener = {
+	applyUserProperties: function (properties) {
+		state.user = Object.keys(properties).sort().map(function (key) {
+			return key + '=' + properties[key].value;
+		}).join(', ');
+		if (properties.accent) {
+			var parts = properties.accent.value.split(' ').map(function (c) { return Math.round(c * 255); });
+			document.getElementById('bar').style.background = 'rgb(' + parts.join(',') + ')';
+		}
+	},
+	applyGeneralProperties: function (properties) { state.general = JSON.stringify(properties); },
+	setPaused: function (paused) { state.paused = String(paused); },
+	userDirectoryFilesAddedOrChanged: function (property, files) { state.files = property + ': ' + files.length + ' files'; },
+	userDirectoryFilesRemoved: function (property, files) { state.removed = property + ': ' + files.length + ' files'; }
+};
+window.wallpaperRegisterAudioListener(function (values) {
+	var loudest = 0;
+	for (var i = 0; i < values.length; i++) { loudest = Math.max(loudest, values[i]); }
+	state.audio = values.length + ' values, loudest ' + loudest.toFixed(2);
+});
+state.functions = ['wallpaperRegisterMediaStatusListener', 'wallpaperRegisterMediaPropertiesListener',
+	'wallpaperRegisterMediaThumbnailListener', 'wallpaperRegisterMediaPlaybackListener',
+	'wallpaperRegisterMediaTimelineListener', 'wallpaperRequestRandomFileForProperty', 'wallpaperOnVideoEnded',
+	'wallpaperRequestTakeScreenshotResponse', 'wallpaperGetUtilities'
+].filter(function (name) { return typeof window[name] !== 'function'; }).join(', ') || 'all there';
+window.wallpaperRequestRandomFileForProperty('shuffle', function (property, file) {
+	state.random = property + ' -> ' + file.split('/').pop();
+});
+setInterval(function () { state.timers++; }, 100);
+window.addEventListener('wheel', function (event) { state.wheel += event.deltaY; });
+window.addEventListener('click', function () { state.clicks++; });
+function draw() {
+	state.frames++;
+	document.getElementById('lines').textContent = [
+		'user properties: ' + state.user,
+		'general properties: ' + state.general,
+		'audio: ' + state.audio,
+		'folder with all files: ' + state.files + '   removed: ' + state.removed,
+		'random file: ' + state.random,
+		'paused: ' + state.paused + '   frames ' + state.frames + '   timers ' + state.timers,
+		'wheel ' + state.wheel + '   clicks ' + state.clicks,
+		'missing page functions: ' + state.functions
+	].join('\n');
+	requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

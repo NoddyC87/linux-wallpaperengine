@@ -11,6 +11,7 @@
 #include "WallpaperEngine/Scripting/ScriptEngine.h"
 #include "WallpaperEngine/Scripting/ScriptStorage.h"
 #include "WallpaperEngine/Scripting/ScriptValue.h"
+#include "WallpaperEngine/WebBrowser/UserDirectory.h"
 
 using namespace WallpaperEngine::Scripting;
 using Catch::Approx;
@@ -526,4 +527,30 @@ export function init(value) {
     // one that is not known is ignored
     engine.invokeCallback (9999);
     CHECK (engine.takeMessages ().empty ());
+}
+
+TEST_CASE ("Web wallpapers: the files of a user's folder and their addresses") {
+    using namespace WallpaperEngine::WebBrowser;
+    const auto folder = std::filesystem::temp_directory_path () / "lwe-user-folder-test";
+    std::filesystem::remove_all (folder);
+    std::filesystem::create_directories (folder / "inside");
+    for (const char* name : { "b picture.png", "a.jpg" }) {
+	std::ofstream (folder / name) << "x";
+    }
+    std::filesystem::create_symlink (folder / "a.jpg", folder / "link.jpg");
+
+    // plain files by name: not the folder inside, not the link
+    const auto files = userDirectoryFiles (folder.string ());
+    REQUIRE (files.size () == 2);
+    CHECK (files[0] == "a.jpg");
+    CHECK (files[1] == "b picture.png");
+    CHECK (userDirectoryFiles ((folder / "missing").string ()).empty ());
+    CHECK (userDirectoryFiles ("").empty ());
+
+    CHECK (
+	userFileUrl ("wp123", "my pictures", "b picture.png") == "wp123://root/__lwe/user/my%20pictures/b%20picture.png"
+    );
+    CHECK (decodeUrlPart ("my%20pictures%2Fx%zz") == "my pictures/x%zz");
+    CHECK (decodeUrlPart (encodeUrlPart ("ä ö/ü?&=")) == "ä ö/ü?&=");
+    std::filesystem::remove_all (folder);
 }
