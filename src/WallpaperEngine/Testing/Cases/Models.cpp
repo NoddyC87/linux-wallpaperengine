@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/HdrBloom.h"
 #include "WallpaperEngine/Render/LightBuffer.h"
+#include "WallpaperEngine/Render/PuppetAnimator.h"
 #include "WallpaperEngine/Render/Volumetrics.h"
 
 using namespace WallpaperEngine::Data::Parsers;
@@ -737,4 +739,173 @@ TEST_CASE ("HDR glow: how many halvings, where the glow sets in, and how strong 
     REQUIRE (HdrBloom::gain (2.0f, 1.6f, 1) == Approx (1.0f));
     REQUIRE (HdrBloom::gain (2.0f, 1.6f, 4) == Approx (2.0f / 3.0f));
     REQUIRE (HdrBloom::gain (3.0f, 1.0f, 9) == Approx (0.75f));
+}
+
+namespace {
+/** A puppet file: one triangle hanging on two bones, the second of which turns a quarter in one animation */
+std::vector<uint8_t> puppetFile (const char* skeletonTag, const char* animationTag, const int animationVersion) {
+    Writer file;
+    file.text ("MDLV0017").value<uint32_t> (0).value<uint32_t> (1).value<uint32_t> (1);
+    file.text ("materials/a.json").value<uint32_t> (0);
+    for (int i = 0; i < 6; i++) {
+	file.value<float> (i < 3 ? -1.0f : 1.0f);
+    }
+    // place, bone numbers, weights, texture coordinate
+    file.value<uint32_t> (0x1 | 0x800000 | 0x1000000 | 0x8);
+    Writer vertices;
+    const float places[3][3] = { { 0, 0, 0 }, { 0, 2, 0 }, { 1, 1, 0 } };
+    const uint32_t bones[3][4] = { { 0, 0, 0, 0 }, { 1, 0, 0, 0 }, { 0, 1, 0, 0 } };
+    const float weights[3][4] = { { 1, 0, 0, 0 }, { 1, 0, 0, 0 }, { 0.5f, 0.5f, 0, 0 } };
+    for (int v = 0; v < 3; v++) {
+	for (float n : places[v]) {
+	    vertices.value<float> (n);
+	}
+	for (uint32_t n : bones[v]) {
+	    vertices.value<uint32_t> (n);
+	}
+	for (float n : weights[v]) {
+	    vertices.value<float> (n);
+	}
+	vertices.value<float> (0.5f).value<float> (0.5f);
+    }
+    file.blob (vertices.bytes).blob ({ 0, 0, 1, 0, 2, 0 });
+
+    const auto section = [&file] (const char* tag, const Writer& body) {
+	file.text (tag);
+	// a section says where it ends, counted from the start of the file
+	file.value<uint32_t> (static_cast<uint32_t> (file.bytes.size () + 4 + body.bytes.size ()));
+	file.bytes.insert (file.bytes.end (), body.bytes.begin (), body.bytes.end ());
+    };
+    const auto matrix = [] (Writer& out, const float x, const float y) {
+	const float m[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, 0, 1 };
+	out.value<uint32_t> (64);
+	for (float n : m) {
+	    out.value<float> (n);
+	}
+    };
+    Writer skeleton;
+    skeleton.value<uint32_t> (2);
+    skeleton.text ("root").value<uint32_t> (1).value<uint32_t> (0xffffffff);
+    matrix (skeleton, 0, 0);
+    skeleton.text ("");
+    skeleton.text ("tip").value<uint32_t> (1).value<uint32_t> (0);
+    matrix (skeleton, 0, 1);
+    skeleton.text ("{\"a\":null}");
+    skeleton.value<uint16_t> (0).value<uint8_t> (0).value<uint32_t> (0);
+    section (skeletonTag, skeleton);
+
+    Writer animations;
+    animations.value<uint32_t> (1);
+    animations.value<uint64_t> (77).text ("wave").text ("loop").value<float> (2.0f).value<uint32_t> (2);
+    animations.value<uint32_t> (0).value<uint32_t> (2);
+    for (int bone = 0; bone < 2; bone++) {
+	animations.value<uint32_t> (0).value<uint32_t> (3 * 36);
+	for (int frame = 0; frame < 3; frame++) {
+	    // the tip turns from nothing to a quarter turn and back
+	    const float turn = bone == 1 && frame == 1 ? 1.5707964f : 0.0f;
+	    const float numbers[9] = { 0, bone == 1 ? 1.0f : 0.0f, 0, 0, 0, turn, 1, 1, 1 };
+	    for (float n : numbers) {
+		animations.value<float> (n);
+	    }
+	}
+    }
+    if (animationVersion >= 3) {
+	animations.value<uint32_t> (0).value<uint8_t> (0);
+    }
+    if (animationVersion >= 4) {
+	animations.value<uint8_t> (0);
+    }
+    animations.value<uint32_t> (1).value<uint32_t> (1).text ("step");
+    section (animationTag, animations);
+    file.bytes.push_back (0);
+    return file.bytes;
+}
+} // namespace
+
+TEST_CASE ("Puppet files: the skeleton and the animations") {
+    for (const int version : { 2, 4 }) {
+	const std::string tag = version == 2 ? "MDLA0002" : "MDLA0004";
+	const MdlFile model = MdlParser::parse (puppetFile ("MDLS0002", tag.c_str (), version));
+	REQUIRE (model.meshes.size () == 1);
+	REQUIRE (model.sections == std::vector<std::string> { "MDLS0002", tag });
+	REQUIRE (model.bones.size () == 2);
+	REQUIRE (model.bones[0].name == "root");
+	REQUIRE (model.bones[0].parent == -1);
+	REQUIRE (model.bones[1].parent == 0);
+	REQUIRE (model.bones[1].bind[3] == glm::vec4 (0, 1, 0, 1));
+	REQUIRE (model.bones[1].constraints == "{\"a\":null}");
+	REQUIRE (model.animations.size () == 1);
+	const MdlAnimation& wave = model.animations[0];
+	REQUIRE (wave.id == 77);
+	REQUIRE (wave.name == "wave");
+	REQUIRE (wave.mode == "loop");
+	REQUIRE (wave.fps == 2.0f);
+	REQUIRE (wave.frames == 2);
+	REQUIRE (wave.tracks.size () == 2);
+	REQUIRE (wave.tracks[1].samples.size () == 27);
+	REQUIRE (wave.tracks[1].samples[9 + 5] == Approx (1.5707964f));
+	REQUIRE (wave.events == std::vector<std::pair<uint32_t, std::string>> { { 1, "step" } });
+    }
+    // an animation whose tracks do not fit the skeleton is left out; the rest is kept
+    auto broken = puppetFile ("MDLS0002", "MDLA0004", 4);
+    const MdlFile whole = MdlParser::parse (broken);
+    broken.resize (broken.size () - 60);
+    const MdlFile cut = MdlParser::parse (broken);
+    REQUIRE (cut.bones.size () == 2);
+    REQUIRE (cut.meshes.size () == whole.meshes.size ());
+}
+
+TEST_CASE ("Puppets: frames over time, poses between frames, and the mesh moved by its bones") {
+    using namespace WallpaperEngine::Render;
+    MdlFile model = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4));
+    MdlAnimation& wave = model.animations[0];
+
+    // two frames a second, two steps: one second a round
+    REQUIRE (PuppetAnimator::frameAt (wave, 0.25) == Approx (0.5f));
+    REQUIRE (PuppetAnimator::frameAt (wave, 1.25) == Approx (0.5f));
+    wave.mode = "mirror";
+    REQUIRE (PuppetAnimator::frameAt (wave, 1.25) == Approx (1.5f));
+    wave.mode = "single";
+    REQUIRE (PuppetAnimator::frameAt (wave, 5.0) == Approx (2.0f));
+    wave.mode = "loop";
+
+    // half way to the quarter turn
+    const auto half = PuppetAnimator::sample (wave.tracks[1], wave.frames, 0.5f);
+    REQUIRE (glm::angle (half.rotation) == Approx (0.7853982f));
+    REQUIRE (half.position == glm::vec3 (0, 1, 0));
+
+    // nothing playing: every bone leaves its vertices where they are
+    const auto still = PuppetAnimator::palette (model, {});
+    REQUIRE (still.size () == 2);
+    REQUIRE (glm::vec3 (still[1] * glm::vec4 (0, 2, 0, 1)) == glm::vec3 (0, 2, 0));
+
+    // at the quarter turn the tip's vertex (one above the tip's joint) swings to its left
+    std::vector<PuppetLayer> layers = { { .animation = 77, .time = 0.5 } };
+    auto palette = PuppetAnimator::palette (model, layers);
+    const glm::vec3 swung = glm::vec3 (palette[1] * glm::vec4 (0, 2, 0, 1));
+    REQUIRE (swung.x == Approx (-1.0f));
+    REQUIRE (swung.y == Approx (1.0f));
+    const auto places = PuppetAnimator::skin (model.meshes[0], palette);
+    REQUIRE (places.size () == 9);
+    // the first vertex hangs on the root, the second on the tip, the third half on each
+    REQUIRE (places[0] == Approx (0.0f).margin (1e-5));
+    REQUIRE (places[3] == Approx (-1.0f));
+    REQUIRE (places[4] == Approx (1.0f));
+    REQUIRE (places[6] == Approx (0.5f).margin (1e-5));
+    REQUIRE (places[7] == Approx (1.5f));
+
+    // half shown: half the turn; hidden or unknown: none
+    layers[0].blend = 0.5f;
+    palette = PuppetAnimator::palette (model, layers);
+    REQUIRE (glm::vec3 (palette[1] * glm::vec4 (0, 2, 0, 1)).x == Approx (-std::sin (0.7853982f)));
+    layers[0].visible = false;
+    REQUIRE (glm::vec3 (PuppetAnimator::palette (model, layers)[1] * glm::vec4 (0, 2, 0, 1)) == glm::vec3 (0, 2, 0));
+    layers[0] = { .animation = 5 };
+    REQUIRE (glm::vec3 (PuppetAnimator::palette (model, layers)[1] * glm::vec4 (0, 2, 0, 1)) == glm::vec3 (0, 2, 0));
+
+    // on top of another layer: the turn is added to what is there
+    layers = { { .animation = 77, .time = 0.5 }, { .animation = 77, .additive = true, .time = 0.5 } };
+    const glm::vec3 twice = glm::vec3 (PuppetAnimator::palette (model, layers)[1] * glm::vec4 (0, 2, 0, 1));
+    REQUIRE (twice.x == Approx (0.0f).margin (1e-4));
+    REQUIRE (twice.y == Approx (0.0f).margin (1e-4));
 }

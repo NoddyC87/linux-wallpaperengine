@@ -152,7 +152,11 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "cursorEvents", true },
 	{ "flatPerspective", "inferred" },
     };
-    caps["puppets"] = { { "staticMesh", true }, { "animation", false } };
+    caps["puppets"] = { { "staticMesh", true },
+			{ "animation", true },
+			{ "modelVersions", { 13, 17, 23 } },
+			{ "physics", false },
+			{ "morphs", false } };
     caps["led"] = false;
 
     return caps.dump (2);

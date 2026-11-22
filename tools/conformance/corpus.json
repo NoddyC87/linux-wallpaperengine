@@ -530,6 +530,17 @@
       "note": "An HDR scene: colours brighter than white are kept until the glow is taken from them; the glow grows with brightness, sets in gently around the threshold, and is absent from dim things"
     },
     {
+      "id": "micro-puppet",
+      "source": "micro:puppet",
+      "size": "1280x720",
+      "frames": [
+        8,
+        20
+      ],
+      "tolerance": 0.0005,
+      "note": "Puppets: a mesh moved by a chain of three bones; at rest, swaying, at half the rate, at half the strength, with a second animation added on top, and with a hidden animation and one that plays once and stops"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

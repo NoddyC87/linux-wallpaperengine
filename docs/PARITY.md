@@ -181,7 +181,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows, spot cookies and (point and spot lights) their glow in the air; which way spot and directional lights shine (down their own -z here) is inferred |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts. Skeletons and animation are R7, shadows and reflection R6b |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
-| Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
+| Puppet image layer (`puppet` in the model JSON) | partial | R7 | The mesh moved by its bones with the animations of the layer's `animationlayers`; model versions 13, 17 and 23 checked on Workshop wallpapers. Bone limits and physics, attachments, morph targets and clipping masks are not followed yet |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
 | Solid layer template | partial | R1 | Parsed |
 | Full-screen layer (`fullscreen`) | partial | R1 | |
@@ -240,7 +240,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `solidlayer` | partial | R1 | Parsed |
 | `projectlayer` | inferred | R6b | See the project layer |
 | `instanced` | missing | R6b | No shipped or installed scene found that uses it |
-| `puppet` | partial | R7 | Static mesh only |
+| `puppet` | partial | R7 | See the puppet image layer |
 
 ### 3.5 Effect instance keys on a layer
 
@@ -358,7 +358,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | done | R6b |  |
 | Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | done | R6a | With the `FOG_DIST` / `FOG_HEIGHT` options for materials that have not set `FOG` to 0 |
 | HDR (1): `g_HDRParams` | missing | R6c | What Windows puts there is not decoded; only the editor's and real HDR output seem to need it |
-| Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | missing | R7 | |
+| Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | partial | R7 | Meshes are moved by their bones before they reach the graphics card, so shaders are built without `SKINNING` and need none of the three; `g_BonesAlpha` and `g_BlendMap` have no stand-in |
 | Morph targets (4): `g_MorphOffsets`, `g_MorphWeights`, `g_MorphBoneTransform`, `g_MorphBoneRules` | missing | R7 | |
 
 ## 6. Textures
@@ -963,14 +963,14 @@ the rows are `inferred` until a capture of the same gallery exists.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| Puppet mesh (bind pose) | partial | R7 | Drawn without animation |
-| Skeleton section | missing | R7 | No sample validated yet |
-| Animation section | missing | R7 | |
+| Puppet mesh (bind pose) | done | R7 | One mesh over the picture, drawn into the layer's own picture first; a puppet layer without effects gets a pass that puts it into the scene |
+| Skeleton section | done | R7 | Bones with their parent, rest place and constraint text; versions 1, 2 and 4 checked on Workshop wallpapers. What follows the bones (helpers, constraint curves, physics chains) is passed over |
+| Animation section | done | R7 | Id, name, mode, rate, frames, one track of place, turn and size per bone, events; versions 1, 4 and 6 checked on Workshop wallpapers |
 | Attachment section | missing | R7 | |
 | Morph target section | missing | R7 | |
-| Bone palette upload with `SKINNING` / `BONECOUNT` | missing | R7 | |
-| `animationlayers` on a layer (`id`, `animation`, `rate`, `blend`, `visible`) | partial | R7 | Parsed only |
-| Animation layer blending (additive, blend in, blend out, blend time) | missing | R7 | |
+| Bone palette upload with `SKINNING` / `BONECOUNT` | partial | R7 | The palette is worked out and applied to the vertices here instead of in the shader: the same picture for materials that do not light the mesh; normals are not turned with the bones |
+| `animationlayers` on a layer (`id`, `animation`, `rate`, `blend`, `visible`) | done | R7 | Also `additive`; rate, blend and visible follow user properties and scripts live |
+| Animation layer blending (additive, blend in, blend out, blend time) | partial | R7 | `blend` and `additive`; fading in and out over `blendtime` is missing. How turns are combined when adding is our choice |
 | Animation layer script object (`play`, `pause`, `stop`, `isPlaying`, `setFrame`, `getFrame`, `frameCount`, `duration`, `addEndedCallback`) | missing | R7 | |
 | `createAnimationLayer`, `destroyAnimationLayer`, `getAnimationLayer`, `getAnimationLayerCount`, `playSingleAnimation` | missing | R7 | |
 | Bone constraints and physics | missing | R7 | |
@@ -1580,7 +1580,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 2. Scene and camera | 6 | 10 | 47 | 0 | 10 | 0 | 73 |
 | 3. Layers | 4 | 16 | 34 | 0 | 7 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 5 | 15 | 40 | 0 | 3 | 0 | 63 |
+| 5. Shaders and uniforms | 4 | 16 | 40 | 0 | 3 | 0 | 63 |
 | 6. Textures | 4 | 6 | 29 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
@@ -1592,7 +1592,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
 | 16. 3D and lighting | 1 | 3 | 14 | 0 | 11 | 0 | 29 |
-| 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
+| 17. Puppets | 13 | 2 | 4 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
@@ -1605,4 +1605,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **416** | **165** | **520** | **0** | **105** | **40** | **1246** |
+| **Total** | **411** | **166** | **524** | **0** | **105** | **40** | **1246** |

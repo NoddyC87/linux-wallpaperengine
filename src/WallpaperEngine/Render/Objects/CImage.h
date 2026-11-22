@@ -1,5 +1,6 @@
 #pragma once
 
+#include "WallpaperEngine/Render/PuppetAnimator.h"
 #include <list>
 
 #include "CRenderable.h"
@@ -90,6 +91,8 @@ protected:
 private:
     bool loadPuppetMesh (const glm::vec2& size);
     void updatePuppetPositionBuffer (const glm::vec2& size);
+    /** Moves the puppet's mesh with the animations playing on it; once a frame */
+    void animatePuppet ();
     void setupPuppetGeometryCallback (Effects::CPass* pass) const;
     ResolvedTransform updateGeometryBuffers ();
     [[nodiscard]] glm::vec2 resolveGeometrySize (float sceneWidth, float sceneHeight, glm::vec3& origin) const;
@@ -117,6 +120,9 @@ private:
     GLsizei m_puppetIndexCount = 0;
     bool m_hasPuppetMesh = false;
     std::vector<GLfloat> m_puppetRawPositions = {};
+    /** The puppet's model (mesh, skeleton, animations) and how far each animation layer has played */
+    Data::Parsers::MdlFile m_puppetModel = {};
+    std::vector<PuppetLayer> m_puppetLayers = {};
 
     glm::mat4 m_modelViewProjectionScreen = {};
     glm::mat4 m_modelViewProjectionPass = {};

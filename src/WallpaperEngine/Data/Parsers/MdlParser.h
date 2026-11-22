@@ -38,11 +38,50 @@ struct MdlMesh {
     [[nodiscard]] size_t indexCount () const { return this->indices.size () / (this->wideIndices ? 4 : 2); }
 };
 
+/** A bone of a model's skeleton */
+struct MdlBone {
+    std::string name;
+    uint32_t flags = 0;
+    /** The bone it hangs on; -1 for a bone that hangs on nothing */
+    int parent = -1;
+    /** Where the bone is in its parent while the model is at rest */
+    glm::mat4 bind = glm::mat4 (1.0f);
+    /** How the bone may move (limits, physics), as JSON; often empty */
+    std::string constraints;
+};
+
+/** What one bone does over an animation: a place, a turn and a size for every frame */
+struct MdlTrack {
+    /** Bit 0: the animation leaves the bone alone */
+    uint32_t flags = 0;
+    /** Nine numbers per frame: place x y z, turn about x y z (radians), size x y z */
+    std::vector<float> samples;
+};
+
+struct MdlAnimation {
+    uint64_t id = 0;
+    std::string name;
+    /** "loop", "mirror" (there and back) or "single" */
+    std::string mode;
+    float fps = 0.0f;
+    /** Steps from the first frame to the last: tracks hold one more frame than this */
+    uint32_t frames = 0;
+    uint32_t flags = 0;
+    /** One per bone */
+    std::vector<MdlTrack> tracks;
+    /** Frames at which scripts are told something, with what they are told */
+    std::vector<std::pair<uint32_t, std::string>> events;
+};
+
 struct MdlFile {
     int version = 0;
     std::vector<MdlMesh> meshes;
-    /** The tagged sections after the meshes (skeleton, animations, ...), by name; read in R7 */
+    /** The tagged sections after the meshes (skeleton, animations, ...), by name */
     std::vector<std::string> sections;
+    /** The skeleton ("MDLS"); a bone's parent comes before it in well-formed files */
+    std::vector<MdlBone> bones;
+    /** The animations ("MDLA"); only those whose tracks fit the skeleton and their length */
+    std::vector<MdlAnimation> animations;
     /** The box around the whole model, when a script that built the model gave one */
     bool hasBounds = false;
     glm::vec3 boundsMin = glm::vec3 (0.0f);
@@ -50,7 +89,8 @@ struct MdlFile {
 };
 
 /**
- * Reads Wallpaper Engine's compiled models (`.mdl`, "MDLV" versions 4 to 23): the meshes.
+ * Reads Wallpaper Engine's compiled models (`.mdl`, "MDLV" versions 4 to 23): the meshes, the
+ * skeleton and the animations.
  * Never throws on bad data: what cannot be read is zero or missing, and meshes that make no
  * sense (no stride, vertex data that is not a whole number of vertices, indices past the last
  * vertex) are dropped.

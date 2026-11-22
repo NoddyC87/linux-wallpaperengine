@@ -1,0 +1,154 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.06 0.1",
+		"cameraparallax": false,
+		"orthogonalprojection": {
+			"width": 1280,
+			"height": 720
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "at rest: no animation plays",
+			"image": "models/strip.json",
+			"origin": "140 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": []
+		},
+		{
+			"id": 2,
+			"name": "swaying, starting again every second",
+			"image": "models/strip.json",
+			"origin": "340 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 20,
+					"animation": 7,
+					"name": "sway",
+					"rate": 1.0,
+					"blend": 1.0,
+					"additive": false,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 3,
+			"name": "half as fast",
+			"image": "models/strip.json",
+			"origin": "540 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 21,
+					"animation": 7,
+					"name": "sway",
+					"rate": 0.5,
+					"blend": 1.0,
+					"additive": false,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 4,
+			"name": "half as strong",
+			"image": "models/strip.json",
+			"origin": "740 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 22,
+					"animation": 7,
+					"name": "sway",
+					"rate": 1.0,
+					"blend": 0.5,
+					"additive": false,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 5,
+			"name": "twice: the second on top of the first",
+			"image": "models/strip.json",
+			"origin": "940 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 23,
+					"animation": 7,
+					"name": "sway",
+					"rate": 1.0,
+					"blend": 1.0,
+					"additive": false,
+					"visible": true
+				},
+				{
+					"id": 24,
+					"animation": 7,
+					"name": "sway",
+					"rate": 1.0,
+					"blend": 1.0,
+					"additive": true,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 6,
+			"name": "an animation that is hidden, and one that stops at its end",
+			"image": "models/once.json",
+			"origin": "1140 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 25,
+					"animation": 7,
+					"name": "sway",
+					"rate": 1.0,
+					"blend": 1.0,
+					"additive": false,
+					"visible": false
+				},
+				{
+					"id": 26,
+					"animation": 7,
+					"name": "sway",
+					"rate": 3.0,
+					"blend": 1.0,
+					"additive": false,
+					"visible": true
+				}
+			]
+		}
+	]
+}

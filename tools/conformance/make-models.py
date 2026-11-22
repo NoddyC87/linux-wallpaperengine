@@ -683,13 +683,136 @@ def reflection_scene():
     }, "Conformance: a mirroring floor")
 
 
+PUPPET_VERTEX = """// Conformance probe: a puppet's mesh. Written for this project.
+uniform mat4 g_ModelViewProjectionMatrix;
+
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+
+varying vec2 v_TexCoord;
+
+void main() {
+	gl_Position = mul(vec4(a_Position, 1.0), g_ModelViewProjectionMatrix);
+	v_TexCoord = a_TexCoord;
+}
+"""
+
+PUPPET_FRAGMENT = """// Conformance probe: stripes along a puppet's mesh. Written for this project.
+uniform vec3 g_Tint; // {"material":"tint","default":"1 1 1"}
+
+varying vec2 v_TexCoord;
+
+void main() {
+	float stripe = mix(0.6, 1.0, mod(floor(v_TexCoord.y * 8.0) + floor(v_TexCoord.x * 2.0), 2.0));
+	gl_FragColor = vec4(g_Tint * stripe, 1.0);
+}
+"""
+
+
+def write_puppet(path, mode):
+    """A strip of five rows of vertices on a chain of three bones that sways once a second."""
+    import math
+    width, height, rows = 80.0, 400.0, 9
+    joints = [-200.0, -66.0, 67.0]  # where each bone starts, from the bottom
+    vertices = b""
+    for row in range(rows):
+        y = -height / 2 + height * row / (rows - 1)
+        # every vertex hangs on the bone it lies in and, towards its end, on the next one
+        bone = max(i for i in range(3) if y >= joints[i] - 1e-3)
+        end = joints[bone + 1] if bone < 2 else height / 2
+        share = (y - joints[bone]) / (end - joints[bone]) if bone < 2 else 0.0
+        for x, u in ((-width / 2, 0.0), (width / 2, 1.0)):
+            vertices += struct.pack("<3f", x, y, 0.0)
+            vertices += struct.pack("<4I", bone, min(bone + 1, 2), 0, 0)
+            vertices += struct.pack("<4f", 1.0 - share * 0.5, share * 0.5, 0.0, 0.0)
+            vertices += struct.pack("<2f", u, 1.0 - row / (rows - 1))
+    indices = []
+    for row in range(rows - 1):
+        a = row * 2
+        indices += [a, a + 1, a + 3, a, a + 3, a + 2]
+    index_data = struct.pack(f"<{len(indices)}H", *indices)
+
+    out = b"MDLV0017\0" + struct.pack("<III", 0, 1, 1) + b"materials/puppet.json\0" + struct.pack("<I", 0)
+    out += struct.pack("<6f", -width / 2, -height / 2, 0, width / 2, height / 2, 0)
+    out += struct.pack("<I", 0x1 | 0x800000 | 0x1000000 | 0x8) + blob(vertices) + blob(index_data)
+
+    def section(tag, body):
+        nonlocal out
+        out += tag.encode() + b"\0"
+        out += struct.pack("<I", len(out) + 4 + len(body)) + body
+
+    skeleton = struct.pack("<I", 3)
+    for i, name in enumerate(("root", "middle", "tip")):
+        local = joints[i] - (joints[i - 1] if i else 0.0)
+        matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, local, 0, 1]
+        skeleton += name.encode() + b"\0" + struct.pack("<II", 1, i - 1 if i else 0xffffffff)
+        skeleton += struct.pack("<I", 64) + struct.pack("<16f", *matrix) + b"\0"
+    skeleton += struct.pack("<HBI", 0, 0, 0)
+    section("MDLS0002", skeleton)
+
+    frames = 30
+    animation = struct.pack("<I", 1) + struct.pack("<Q", 7) + b"sway\0" + mode.encode() + b"\0"
+    animation += struct.pack("<fIII", 30.0, frames, 0, 3)
+    for i in range(3):
+        track = b""
+        for frame in range(frames + 1):
+            turn = 0.35 * math.sin(math.pi * frame / frames) * (1 if i else 0)
+            local = joints[i] - (joints[i - 1] if i else 0.0)
+            track += struct.pack("<9f", 0, local, 0, 0, 0, turn, 1, 1, 1)
+        animation += struct.pack("<I", 0) + blob(track)
+    animation += struct.pack("<IBB", 0, 0, 0) + struct.pack("<I", 0)
+    section("MDLA0004", animation)
+    path.write_bytes(out + b"\0")
+
+
+def puppet_scene():
+    """Puppets: a mesh moved by its bones, with animations at different rates and strengths."""
+    for folder in ("models", "materials", "shaders"):
+        (ROOT / folder).mkdir(parents=True, exist_ok=True)
+    (ROOT / "shaders" / "micropuppet.vert").write_text(PUPPET_VERTEX)
+    (ROOT / "shaders" / "micropuppet.frag").write_text(PUPPET_FRAGMENT)
+    material("puppet", {"tint": "0.9 0.75 0.3"}, shader="micropuppet", blending="translucent", cullmode="nocull",
+             depthtest="disabled", depthwrite="disabled")
+    for name, mode in (("strip", "loop"), ("mirror", "mirror"), ("once", "single")):
+        write_puppet(ROOT / "models" / f"{name}_puppet.mdl", mode)
+        (ROOT / "models" / f"{name}.json").write_text(json.dumps(
+            {"material": "materials/puppet.json", "puppet": f"models/{name}_puppet.mdl"}, indent="\t") + "\n")
+
+    def layer(i, name, model, x, layers):
+        return {"id": i, "name": name, "image": f"models/{model}.json", "origin": f"{x} 360 0", "scale": "1 1 1",
+                "angles": "0 0 0", "size": "300 440", "visible": True, "animationlayers": layers}
+
+    def playing(i, **more):
+        return {"id": i, "animation": 7, "name": "sway", "rate": 1.0, "blend": 1.0, "additive": False,
+                "visible": True, **more}
+
+    write_scene({
+        "camera": {"center": "0 0 -1", "eye": "0 0 0", "up": "0 1 0"},
+        "general": {
+            "ambientcolor": "0.3 0.3 0.3", "bloom": False, "clearcolor": "0.05 0.06 0.1", "cameraparallax": False,
+            "orthogonalprojection": {"width": 1280, "height": 720}, "skylightcolor": "0.3 0.3 0.3",
+        },
+        "objects": [
+            layer(1, "at rest: no animation plays", "strip", 140, []),
+            layer(2, "swaying, starting again every second", "strip", 340, [playing(20)]),
+            layer(3, "half as fast", "strip", 540, [playing(21, rate=0.5)]),
+            layer(4, "half as strong", "strip", 740, [playing(22, blend=0.5)]),
+            layer(5, "twice: the second on top of the first", "strip", 940,
+                  [playing(23), playing(24, additive=True)]),
+            layer(6, "an animation that is hidden, and one that stops at its end", "once", 1140,
+                  [playing(25, visible=False), playing(26, rate=3.0)]),
+        ],
+    }, "Conformance: puppets moved by their bones")
+
+
 def main():
     global ROOT
     for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene),
                         ("cursor-3d", cursor_scene), ("script-model", script_scene),
                         ("lights", lights_scene), ("shadows-spot", spot_shadow_scene),
                         ("shadows-sun", sun_shadow_scene), ("shadows-point", point_shadow_scene),
-                        ("volumetrics", volumetrics_scene), ("reflection", reflection_scene)):
+                        ("volumetrics", volumetrics_scene), ("reflection", reflection_scene),
+                        ("puppet", puppet_scene)):
         ROOT = MICRO / name
         build()
 

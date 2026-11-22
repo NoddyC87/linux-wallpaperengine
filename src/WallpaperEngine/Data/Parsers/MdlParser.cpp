@@ -72,15 +72,140 @@ public:
     }
 
     /** A section's length is where it ends, counted from the start of the file */
-    void skipSection () {
+    size_t sectionEnd () {
 	const auto end = this->value<uint32_t> ();
-	this->m_at = std::max (this->m_at, std::min<size_t> (end, this->m_data.size ()));
+	return std::max (this->m_at, std::min<size_t> (end, this->m_data.size ()));
     }
+    void seek (const size_t at) { this->m_at = std::min (at, this->m_data.size ()); }
+    void skip (const size_t bytes) { this->seek (this->m_at + std::min (bytes, this->left ())); }
 
 private:
     std::span<const uint8_t> m_data;
     size_t m_at = 0;
 };
+
+/** The numbers a skeleton section gives that the animations after it are laid out by */
+struct SkeletonCounts {
+    uint32_t records = 0;
+    uint32_t constraints = 0;
+};
+
+/** "MDLS": the bones; what follows them (helpers, constraints, physics chains) is only counted */
+SkeletonCounts readSkeleton (Reader& reader, const int version, MdlFile& file) {
+    SkeletonCounts counts;
+    const auto boneCount = reader.value<uint32_t> ();
+    if (boneCount > 128) {
+	return counts;
+    }
+    for (uint32_t i = 0; i < boneCount && reader.left () > 0; i++) {
+	MdlBone bone;
+	bone.name = reader.text ();
+	bone.flags = reader.value<uint32_t> ();
+	const auto parent = reader.value<uint32_t> ();
+	bone.parent = parent < boneCount ? static_cast<int> (parent) : -1;
+	const auto bytes = reader.value<uint32_t> ();
+	if (bytes >= sizeof (glm::mat4) && bytes <= reader.left ()) {
+	    Reader matrix = reader;
+	    for (int column = 0; column < 4; column++) {
+		for (int row = 0; row < 4; row++) {
+		    bone.bind[column][row] = matrix.value<float> ();
+		}
+	    }
+	}
+	reader.skip (bytes);
+	bone.constraints = reader.text ();
+	file.bones.push_back (std::move (bone));
+    }
+    if (version >= 2) {
+	counts.records = reader.value<uint16_t> ();
+	for (uint32_t i = 0; i < counts.records && reader.left () > 0; i++) {
+	    reader.text ();
+	    reader.skip (8 + sizeof (glm::mat4));
+	}
+	if (reader.value<uint8_t> () != 0) {
+	    reader.skip (sizeof (glm::mat4) * (boneCount + counts.records));
+	}
+	counts.constraints = reader.value<uint32_t> ();
+    }
+    return counts;
+}
+
+/** "MDLA": the animations */
+void readAnimations (
+    Reader& reader, const int version, const SkeletonCounts& skeleton, const uint32_t meshCount, MdlFile& file
+) {
+    const auto count = reader.value<uint32_t> ();
+    for (uint32_t i = 0; i < count && reader.left () > 0; i++) {
+	MdlAnimation animation;
+	animation.id = reader.value<uint64_t> ();
+	animation.name = reader.text ();
+	animation.mode = reader.text ();
+	animation.fps = reader.value<float> ();
+	animation.frames = reader.value<uint32_t> ();
+	animation.flags = reader.value<uint32_t> ();
+	const auto tracks = reader.value<uint32_t> ();
+	const size_t expected = (static_cast<size_t> (animation.frames) + 1) * 9 * sizeof (float);
+	bool sound = tracks == file.bones.size ();
+	for (uint32_t track = 0; track < tracks && reader.left () > 0; track++) {
+	    MdlTrack entry;
+	    entry.flags = reader.value<uint32_t> ();
+	    const auto bytes = reader.blob ();
+	    if (bytes.size () != expected) {
+		sound = false;
+		continue;
+	    }
+	    entry.samples.resize (bytes.size () / sizeof (float));
+	    std::memcpy (entry.samples.data (), bytes.data (), bytes.size ());
+	    animation.tracks.push_back (std::move (entry));
+	}
+	// what newer files add for helpers, constraints, morphs and the like is passed over
+	const auto blobs = [&reader] (const uint32_t many, const bool flagged) {
+	    for (uint32_t n = 0; n < many && reader.left () > 0; n++) {
+		if (flagged) {
+		    reader.value<uint32_t> ();
+		}
+		reader.blob ();
+	    }
+	};
+	if (version >= 2) {
+	    blobs (skeleton.records, true);
+	    blobs (skeleton.constraints, true);
+	}
+	if (version >= 3) {
+	    blobs (reader.value<uint32_t> (), false);
+	    if (reader.value<uint8_t> () != 0) {
+		blobs (tracks, false);
+	    }
+	}
+	if (version >= 4 && reader.value<uint8_t> () != 0) {
+	    for (uint32_t mesh = 0; mesh < meshCount && reader.left () > 0; mesh++) {
+		if ((reader.value<uint32_t> () & 1) == 0) {
+		    continue;
+		}
+		reader.value<uint32_t> ();
+		const auto morphs = reader.value<uint16_t> ();
+		for (uint32_t morph = 0; morph < morphs && reader.left () > 0; morph++) {
+		    reader.value<uint16_t> ();
+		    reader.blob ();
+		}
+	    }
+	}
+	if (version >= 5) {
+	    reader.skip (24);
+	}
+	if (version >= 6 && reader.value<uint8_t> () != 0) {
+	    blobs (tracks, false);
+	}
+	const auto events = reader.value<uint32_t> ();
+	for (uint32_t event = 0; event < events && reader.left () > 0; event++) {
+	    const auto frame = reader.value<uint32_t> ();
+	    animation.events.emplace_back (frame, reader.text ());
+	}
+	if (sound && animation.tracks.size () == file.bones.size () && animation.fps > 0.0f) {
+	    file.animations.push_back (std::move (animation));
+	}
+    }
+}
 
 bool usable (const MdlMesh& mesh) {
     if (mesh.stride == 0 || mesh.vertices.empty () || mesh.vertices.size () % mesh.stride != 0) {
@@ -285,9 +410,17 @@ MdlFile MdlParser::parse (const std::span<const uint8_t> data) {
     }
 
     if (file.version >= 13) {
+	SkeletonCounts skeleton;
 	for (std::string section = reader.text (); !section.empty (); section = reader.text ()) {
 	    file.sections.push_back (section);
-	    reader.skipSection ();
+	    const size_t end = reader.sectionEnd ();
+	    const int sectionVersion = section.size () > 4 ? std::atoi (section.c_str () + 4) : 0;
+	    if (section.compare (0, 4, "MDLS") == 0 && file.bones.empty ()) {
+		skeleton = readSkeleton (reader, sectionVersion, file);
+	    } else if (section.compare (0, 4, "MDLA") == 0 && file.animations.empty ()) {
+		readAnimations (reader, sectionVersion, skeleton, meshCount, file);
+	    }
+	    reader.seek (end);
 	}
     }
     return file;

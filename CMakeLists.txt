@@ -451,6 +451,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/LightBuffer.cpp
     src/WallpaperEngine/Render/Volumetrics.cpp
     src/WallpaperEngine/Render/HdrBloom.cpp
+    src/WallpaperEngine/Render/PuppetAnimator.cpp
     src/WallpaperEngine/Render/CObject.h
     src/WallpaperEngine/Render/CObject.cpp
     src/WallpaperEngine/Render/CTexture.cpp

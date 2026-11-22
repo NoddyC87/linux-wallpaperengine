@@ -115,6 +115,8 @@ struct ImageAnimationLayer {
     UserSettingUniquePtr visible;
     UserSettingUniquePtr blend;
     UserSettingUniquePtr animation;
+    /** Added on top of the layers before it, instead of taking their place */
+    bool additive = false;
 };
 
 struct ImageData {
