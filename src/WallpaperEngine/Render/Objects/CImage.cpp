@@ -193,6 +193,12 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
 	nameB.str (), TextureFormat_ARGB8888, this->getLayerTextureFlags (), 1, { size.x, size.y }, { size.x, size.y }
     );
 
+    if (scene.isHdr ()) {
+	// the layer's own pictures hold colours brighter than white too
+	this->m_mainFBO->makeFloat ();
+	this->m_subFBO->makeFloat ();
+    }
+
     // build a list of vertices, these might need some change later (or maybe invert the camera)
     // the quad in the layer's own space: centred on its origin, y up. The layer's world matrix
     // places it in the scene (updateScreenSpacePosition)
@@ -615,7 +621,11 @@ void CImage::setup () {
 	    // create the effect's targets, leaving out the ones whose conditions do not hold
 	    for (const auto& fbo : cur->effect->fbos) {
 		if (conditionsHold (fbo->conditions, cur->combos)) {
-		    fboProvider->create (*fbo, this->getLayerTextureFlags (), this->getSize ());
+		    const auto made = fboProvider->create (*fbo, this->getLayerTextureFlags (), this->getSize ());
+		    // targets "in the format of the screen" follow an HDR scene
+		    if (this->getScene ().isHdr () && fbo->format.ends_with ("_backbuffer")) {
+			made->makeFloat ();
+		    }
 		}
 	    }
 

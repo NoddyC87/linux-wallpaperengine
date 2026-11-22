@@ -1,6 +1,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstring>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -9,6 +10,7 @@
 
 #include "WallpaperEngine/Data/Parsers/MdlParser.h"
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/HdrBloom.h"
 #include "WallpaperEngine/Render/LightBuffer.h"
 #include "WallpaperEngine/Render/Volumetrics.h"
 
@@ -707,4 +709,32 @@ TEST_CASE ("Volumetric light: the lights that show in the air, with their shadow
     REQUIRE (Volumetrics::samples (9, true) == Volumetrics::samples (4, true));
     REQUIRE (Volumetrics::reduction (2) == 8);
     REQUIRE (Volumetrics::reduction (3) == 4);
+}
+
+TEST_CASE ("HDR glow: how many halvings, where the glow sets in, and how strong it is") {
+    using WallpaperEngine::Render::HdrBloom;
+    // as many halvings as fit into the smaller side, eight at most, never more than asked for
+    REQUIRE (HdrBloom::levels (1920, 1080, 8) == 8);
+    REQUIRE (HdrBloom::levels (1920, 1080, 3) == 3);
+    REQUIRE (HdrBloom::levels (64, 16, 8) == 4);
+    REQUIRE (HdrBloom::levels (1920, 1080, 0) == 1);
+    REQUIRE (HdrBloom::levels (2, 2, 8) == 1);
+
+    // threshold 1 with a gentle start a tenth wide on either side
+    const glm::vec4 knee = HdrBloom::knee (1.0f, 0.1f);
+    REQUIRE (knee.x == 1.0f);
+    REQUIRE (knee.y == Approx (0.9f));
+    REQUIRE (knee.z == Approx (0.2f));
+    REQUIRE (knee.w == Approx (0.25f / 0.10001f));
+    // the curve meets the straight part where the start ends: at 1.1 both give 0.1
+    const float soft = knee.z * knee.z * knee.w;
+    REQUIRE (soft == Approx (1.1f - knee.x).epsilon (0.001));
+    // no feather: a hard threshold, and nothing divides by zero
+    REQUIRE (HdrBloom::knee (0.7f, 0.0f).z == 0.0f);
+    REQUIRE (std::isfinite (HdrBloom::knee (0.7f, 0.0f).w));
+
+    // the strength, less the more halvings add to the glow
+    REQUIRE (HdrBloom::gain (2.0f, 1.6f, 1) == Approx (1.0f));
+    REQUIRE (HdrBloom::gain (2.0f, 1.6f, 4) == Approx (2.0f / 3.0f));
+    REQUIRE (HdrBloom::gain (3.0f, 1.0f, 9) == Approx (0.75f));
 }

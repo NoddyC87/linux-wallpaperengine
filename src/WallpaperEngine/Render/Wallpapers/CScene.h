@@ -3,6 +3,7 @@
 #include <random>
 
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/HdrBloom.h"
 #include "WallpaperEngine/Render/LightBuffer.h"
 #include "WallpaperEngine/Render/Volumetrics.h"
 
@@ -55,6 +56,8 @@ public:
      * for rough surfaces. Made when first asked for; scenes without such surfaces never pay for it.
      */
     [[nodiscard]] std::shared_ptr<const CFBO> getReflectionPicture ();
+    /** An HDR scene: colours may be brighter than white until the glow has been taken from them */
+    [[nodiscard]] bool isHdr () const { return this->m_hdr; }
     /** Fog by distance and by height: colour, and start, length, density at start, density change */
     [[nodiscard]] const glm::vec3* getFogDistanceColour () const { return &this->m_fogDistanceColour; }
     [[nodiscard]] const glm::vec4* getFogDistanceParams () const { return &this->m_fogDistanceParams; }
@@ -184,6 +187,8 @@ private:
     /** What is drawn after the layers and before post-processing: the glow of lights, the copy for reflections */
     void afterLayers ();
     Volumetrics m_volumetrics;
+    bool m_hdr = false;
+    HdrBloom m_hdrBloom;
     std::shared_ptr<const CFBO> m_reflection = nullptr;
     std::shared_ptr<const TextureProvider> m_lightCookie = nullptr;
     ObjectUniquePtr m_bloomObjectData;

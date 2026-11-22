@@ -79,6 +79,16 @@ struct SceneData {
 	    UserSettingUniquePtr strength;
 	    /** Bloom's threshold to pass onto the shader */
 	    UserSettingUniquePtr threshold;
+	    /**
+	     * HDR scenes: how strong the glow is, how bright a pixel must be to glow, how gently
+	     * the glow sets in below that (a fraction of the threshold), how far it spreads, and
+	     * over how many halvings of the picture
+	     */
+	    UserSettingUniquePtr hdrStrength;
+	    UserSettingUniquePtr hdrThreshold;
+	    UserSettingUniquePtr hdrFeather;
+	    UserSettingUniquePtr hdrScatter;
+	    int hdrIterations = 8;
 	    /** Colour the bloom is multiplied by */
 	    UserSettingUniquePtr tint;
 	} bloom;
@@ -175,7 +185,7 @@ struct SceneData {
 
     /** Draw layers by their "sortorder" instead of the order they are listed in */
     bool customSortOrder = false;
-    /** HDR bloom chain requested (not rendered yet) */
+    /** An HDR scene: colours may be brighter than white until the glow has been taken from them */
     bool hdr = false;
     /** Seconds between redraws (not honoured yet) */
     float refreshDelay = 0.0f;

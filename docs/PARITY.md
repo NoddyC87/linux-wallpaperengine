@@ -103,12 +103,12 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `bloomstrength` | done | R2b |  |
 | `bloomthreshold` | done | R2b |  |
 | `bloomtint` | done | R2b | Conformance scene `micro-bloom` |
-| `hdr` | partial | R6c | Parsed; HDR scenes are drawn with the standard chain in 8-bit targets |
-| `bloomhdrstrength` | missing | R6c | Belongs to the HDR chain |
-| `bloomhdrthreshold` | missing | R6c | Belongs to the HDR chain |
-| `bloomhdrfeather` | missing | R6c | Belongs to the HDR chain |
-| `bloomhdrscatter` | missing | R6c | Belongs to the HDR chain |
-| `bloomhdriterations` | missing | R6c | Belongs to the HDR chain |
+| `hdr` | done | R6c | The scene, its layers and effect targets "in the format of the screen" hold 16-bit float colours; materials are built with `HDR`; the glow is the HDR chain; colours are cut off at white when shown |
+| `bloomhdrstrength` | inferred | R6c | Divided by the root of the number of halvings plus one: Windows divides by a number of that kind that is not decoded; this one comes closest to pictures made on Windows |
+| `bloomhdrthreshold` | done | R6c |  |
+| `bloomhdrfeather` | done | R6c | The gentle start below and above the threshold, as decoded |
+| `bloomhdrscatter` | done | R6c |  |
+| `bloomhdriterations` | done | R6c | As many halvings as fit into the picture, eight at most |
 | `zoom` | done | R1 |  |
 | `camerafade` | missing | R1 | Parsed; what it changes is not known yet (needs a capture) |
 | `camerashake` | inferred | R1 | Formula implemented; direction of travel needs a capture |
@@ -357,7 +357,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Directional lights (2): `g_LDirectional_Color`, `g_LDirectional_Direction` | inferred | R6b | Shines down the light's own -z: unchecked. Unused places are dark |
 | Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | done | R6b |  |
 | Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | done | R6a | With the `FOG_DIST` / `FOG_HEIGHT` options for materials that have not set `FOG` to 0 |
-| HDR (1): `g_HDRParams` | missing | R2b | |
+| HDR (1): `g_HDRParams` | missing | R6c | What Windows puts there is not decoded; only the editor's and real HDR output seem to need it |
 | Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | missing | R7 | |
 | Morph targets (4): `g_MorphOffsets`, `g_MorphWeights`, `g_MorphBoneTransform`, `g_MorphBoneRules` | missing | R7 | |
 
@@ -526,9 +526,9 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | Standard bloom chain (quarter downsample, eighth blur, combine) | done | R2b | The shipped materials, with strength, threshold and tint; needs a Windows capture to verify |
-| HDR bloom chain (downsample and upsample mips) | missing | R6b | Needs float scene targets; scenes with `hdr` use the standard chain meanwhile |
-| `postprocessing` levels: disabled / enabled / ultra / displayhdr | partial | R6b | `--post-processing` and `general postprocessing`: disabled switches the bloom off live; ultra is drawn as enabled; our default is enabled |
-| HDR scenes tone-mapped to SDR | missing | R6b | |
+| HDR bloom chain (downsample and upsample mips) | inferred | R6c | Our own passes for the decoded chain: what is brighter than the threshold at half size, halved up to eight times, each halving added into the one above with `scatter`, the result added onto the picture. The two widest steps are not smoothed with the cubic filter Windows uses |
+| `postprocessing` levels: disabled / enabled / ultra / displayhdr | partial | R6c | `--post-processing` and `general postprocessing`: disabled switches the glow off live (both chains); ultra is drawn as enabled; `displayhdr` is excluded |
+| HDR scenes tone-mapped to SDR | done | R6c | As Windows does without an HDR display: colours brighter than white are cut off after the glow |
 | Colour filter lookup table (`wcc_v`, `wcc_amt`) | inferred | R2b | `--lut`, `--lut-amount`, `display lut`, `display lutamount`: a table from `materials/lut`, read as the colour correction shader does; the 0-100 range of the amount needs a capture |
 | Display brightness (`wec_brs`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
 | Display contrast (`wec_con`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
@@ -1149,7 +1149,7 @@ Windows-only keys are listed in section 28 instead.
 | `fps` | Frame limit for scenes (default 15) | partial | A1a |
 | `msaa` | Anti-aliasing level (default x2) | done | R6a |
 | `resolution` | Texture resolution: full, half, auto (default full) | missing | R2a |
-| `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | partial | R6b | disabled and enabled work; ours defaults to enabled |
+| `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | partial | R6c | disabled and enabled work; ours defaults to enabled |
 | `shadows` | Shadow quality (default medium) | done | R6b |
 | `volumetrics` | Volumetric quality (default medium) | missing | R6b |
 | `reflection` | Reflections on or off (default on) | missing | R6b |
@@ -1577,14 +1577,14 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 11 | 11 | 42 | 0 | 9 | 0 | 73 |
+| 2. Scene and camera | 6 | 10 | 47 | 0 | 10 | 0 | 73 |
 | 3. Layers | 4 | 16 | 34 | 0 | 7 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 5 | 15 | 40 | 0 | 3 | 0 | 63 |
 | 6. Textures | 4 | 6 | 29 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
-| 9. Post-processing | 2 | 2 | 7 | 0 | 1 | 0 | 12 |
+| 9. Post-processing | 0 | 2 | 8 | 0 | 2 | 0 | 12 |
 | 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
 | 12. SceneScript | 7 | 16 | 95 | 0 | 6 | 1 | 125 |
@@ -1605,4 +1605,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **423** | **166** | **514** | **0** | **103** | **40** | **1246** |
+| **Total** | **416** | **165** | **520** | **0** | **105** | **40** | **1246** |

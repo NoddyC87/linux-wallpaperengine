@@ -53,6 +53,11 @@ public:
     void enableMipmaps () const;
     void updateMipmaps () const;
     [[nodiscard]] uint32_t getMipmapCount () const override { return this->m_mipmaps; }
+    /**
+     * Lets the target hold colours brighter than white (HDR scenes): 16-bit floats per channel.
+     * What it held is lost. Before `addDepth`, which follows it.
+     */
+    void makeFloat () const;
     /** The framebuffer to read finished pixels from */
     [[nodiscard]] GLuint getReadFramebuffer () const;
     /** Fills the target with one colour */
@@ -81,7 +86,7 @@ private:
     glm::vec4 m_resolution = {};
     float m_scale = 0;
     std::string m_name = "";
-    TextureFormat m_format = TextureFormat_UNKNOWN;
+    mutable TextureFormat m_format = TextureFormat_UNKNOWN;
     uint32_t m_flags = TextureFlags_NoFlags;
     /** Placeholder for frames, FBOs only have ONE */
     std::vector<FrameSharedPtr> m_frames = {};

@@ -117,3 +117,12 @@ Two stills settle what is still inferred about 3D scenes:
   each (`micro-volumetrics.png`, `micro-reflection.png`), with volumetrics on "medium" and
   reflections on. The first shows how bright and how grainy a light's beam and glow are; the
   second how strongly a mirroring floor shows what stands on it.
+
+## HDR scenes
+
+- `tools/conformance/micro/hdr-bloom`: a still (`micro-hdr-bloom.png`) with post-processing
+  enabled and no HDR display mode. It settles how strong the glow of an HDR scene is for a given
+  `bloomhdrstrength` (the one number of the chain that could not be decoded) and how wide it
+  spreads: compare the halo of the middle square and of the blue line.
+- The built-in "Razer Bedroom" wallpaper, a still a few seconds after it is applied
+  (`builtin-razer-bedroom.png`): the same question on a real scene.

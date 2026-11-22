@@ -520,6 +520,16 @@
       "note": "A floor that mirrors the boxes standing on it (from the frame before), through Wallpaper Engine's own lit material"
     },
     {
+      "id": "micro-hdr-bloom",
+      "source": "micro:hdr-bloom",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "An HDR scene: colours brighter than white are kept until the glow is taken from them; the glow grows with brightness, sets in gently around the threshold, and is absent from dim things"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

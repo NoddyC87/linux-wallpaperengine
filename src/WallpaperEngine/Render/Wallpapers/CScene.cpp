@@ -111,6 +111,11 @@ CScene::CScene (
 
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
+    // an HDR scene keeps colours brighter than white until its glow has been taken from them
+    this->m_hdr = scene->hdr;
+    if (this->m_hdr) {
+	this->m_sceneFBO->makeFloat ();
+    }
     if (this->m_perspective) {
 	this->m_sceneFBO->addDepth (this->getContext ().getApp ().getContext ().settings.render.msaa);
     }
@@ -261,7 +266,8 @@ CScene::CScene (
 	      ) } };
 
     // create image for bloom passes
-    if (scene->camera.bloom.enabled->value->getBool ()) {
+    // HDR scenes have a glow of their own (HdrBloom), drawn after the layers
+    if (scene->camera.bloom.enabled->value->getBool () && !this->m_hdr) {
 	this->m_bloomObjectData = ObjectParser::parse (bloom, scene->project);
 	this->m_bloomObject = this->createObject (*this->m_bloomObjectData);
 
@@ -611,6 +617,21 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     }
     if (!finished) {
 	this->afterLayers ();
+    }
+    if (this->m_hdr && this->getScene ().camera.bloom.enabled->value->getBool ()
+	&& this->getContext ().getApp ().getContext ().settings.render.postProcessing) {
+	const auto& bloom = this->getScene ().camera.bloom;
+	this->m_hdrBloom.draw (
+	    this->m_sceneFBO->getTextureID (0), this->m_sceneFBO->getFramebuffer (),
+	    static_cast<int> (this->m_sceneFBO->getRealWidth ()), static_cast<int> (this->m_sceneFBO->getRealHeight ()),
+	    { .strength = bloom.hdrStrength->value->getFloat (),
+	      .threshold = bloom.hdrThreshold->value->getFloat (),
+	      .feather = bloom.hdrFeather->value->getFloat (),
+	      .scatter = bloom.hdrScatter->value->getFloat (),
+	      .iterations = bloom.hdrIterations,
+	      .tint = bloom.tint->value->getVec3 () }
+	);
+	glBindVertexArray (this->m_vaoBuffer);
     }
 
     if (const float fade = this->m_camera->getFade (); fade > 0.0f) {

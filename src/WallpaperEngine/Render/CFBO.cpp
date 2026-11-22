@@ -157,6 +157,19 @@ GLuint CFBO::getFramebuffer () const {
 
 GLuint CFBO::getDepthbuffer () const { return this->m_depthbuffer; }
 
+void CFBO::makeFloat () const {
+    if (this->m_format == TextureFormat_RGBA16161616f) {
+	return;
+    }
+    this->m_format = TextureFormat_RGBA16161616f;
+    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+    glTexImage2D (
+	GL_TEXTURE_2D, 0, GL_RGBA16F, static_cast<GLsizei> (this->m_resolution.x),
+	static_cast<GLsizei> (this->m_resolution.y), 0, GL_RGBA, GL_HALF_FLOAT, nullptr
+    );
+    glBindTexture (GL_TEXTURE_2D, 0);
+}
+
 void CFBO::enableMipmaps () const {
     uint32_t levels = 1;
     for (auto size = static_cast<uint32_t> (std::max (this->m_resolution.x, this->m_resolution.y)); size > 1;
@@ -226,7 +239,10 @@ void CFBO::addDepth (int samples) const {
 	glRenderbufferStorageMultisample (GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT32F, width, height);
 	glGenRenderbuffers (1, &this->m_sampledColour);
 	glBindRenderbuffer (GL_RENDERBUFFER, this->m_sampledColour);
-	glRenderbufferStorageMultisample (GL_RENDERBUFFER, samples, GL_RGBA8, width, height);
+	glRenderbufferStorageMultisample (
+	    GL_RENDERBUFFER, samples, this->m_format == TextureFormat_RGBA16161616f ? GL_RGBA16F : GL_RGBA8, width,
+	    height
+	);
 	glGenFramebuffers (1, &this->m_sampledFramebuffer);
 	glBindFramebuffer (GL_FRAMEBUFFER, this->m_sampledFramebuffer);
 	glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, this->m_sampledColour);

@@ -686,6 +686,10 @@ void CPass::setupShaders () {
 	}
     }
 
+    // HDR scenes: materials may give colours brighter than white
+    if (this->m_renderable.getScene ().isHdr ()) {
+	this->m_combos.insert_or_assign ("HDR", 1);
+    }
     // how many lights of each kind the scene's lit materials read
     LightBuffer::combos (this->m_renderable.getScene ().getLightCounts (), this->m_combos);
 
