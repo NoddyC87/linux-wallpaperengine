@@ -63,7 +63,7 @@ const AssetLocator& CWallpaper::getAssetLocator () const { return *this->m_wallp
 
 const Wallpaper& CWallpaper::getWallpaperData () const { return this->m_wallpaperData; }
 
-GLuint CWallpaper::getWallpaperFramebuffer () const { return this->m_sceneFBO->getFramebuffer (); }
+GLuint CWallpaper::getWallpaperFramebuffer () const { return this->m_sceneFBO->getReadFramebuffer (); }
 
 GLuint CWallpaper::getWallpaperTexture () const { return this->m_sceneFBO->getTextureID (0); }
 

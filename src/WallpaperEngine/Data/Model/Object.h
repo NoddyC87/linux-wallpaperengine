@@ -763,4 +763,31 @@ public:
 	Object (std::move (data)), LightData (std::move (lightData)) { }
     ~Light () override = default;
 };
+
+/** A camera placed in the scene: the last visible one is what the scene is seen through */
+struct CameraLayerData {
+    /** Angle of view in degrees (3D scenes) */
+    UserSettingUniquePtr fov;
+    /** Magnification (2D scenes) */
+    UserSettingUniquePtr zoom;
+};
+
+class CameraLayer : public Object, public CameraLayerData {
+public:
+    explicit CameraLayer (ObjectData data, CameraLayerData cameraData) noexcept :
+	Object (std::move (data)), CameraLayerData (std::move (cameraData)) { }
+    ~CameraLayer () override = default;
+};
+
+/** A picture that always faces the camera and shows only while its place is not hidden (a sun) */
+struct SpriteLayerData {
+    MaterialUniquePtr material;
+};
+
+class SpriteLayer : public Object, public SpriteLayerData {
+public:
+    explicit SpriteLayer (ObjectData data, SpriteLayerData spriteData) noexcept :
+	Object (std::move (data)), SpriteLayerData (std::move (spriteData)) { }
+    ~SpriteLayer () override = default;
+};
 } // namespace WallpaperEngine::Data::Model

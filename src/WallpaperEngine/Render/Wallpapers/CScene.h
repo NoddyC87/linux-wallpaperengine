@@ -43,6 +43,20 @@ public:
     [[nodiscard]] const glm::vec3* getLightPositions () const { return this->m_lightPositions; }
     /** Their colours times their intensities, and their radii (g_LightsColorRadius) */
     [[nodiscard]] const glm::vec4* getLightColours () const { return this->m_lightColours; }
+    /** Fog by distance and by height: colour, and start, length, density at start, density change */
+    [[nodiscard]] const glm::vec3* getFogDistanceColour () const { return &this->m_fogDistanceColour; }
+    [[nodiscard]] const glm::vec4* getFogDistanceParams () const { return &this->m_fogDistanceParams; }
+    [[nodiscard]] const glm::vec3* getFogHeightColour () const { return &this->m_fogHeightColour; }
+    [[nodiscard]] const glm::vec4* getFogHeightParams () const { return &this->m_fogHeightParams; }
+    /** The order to draw layers in this frame */
+    [[nodiscard]] std::vector<CObject*> drawOrder () const;
+    /**
+     * With transparent sorting, the layers that are drawn after the others: `opaque` keep their
+     * order, `blended` are sorted farthest first by where their origin lies along `forward`.
+     * `blended[i]` says whether `origins[i]` belongs to a blended layer; the result lists indices.
+     */
+    [[nodiscard]] static std::vector<size_t>
+    sortTransparent (const std::vector<glm::vec3>& origins, const std::vector<bool>& blended, const glm::vec3& forward);
 
     [[nodiscard]] const Scene& getScene () const;
 
@@ -125,6 +139,11 @@ private:
     Render::CObject* dispatchObjectType (const Object& object);
     void addObjectToRenderOrder (const Object& object);
     void updateLights ();
+    void updateFog ();
+    /** Hands the camera to the last visible camera layer, if there is one */
+    void followCameraLayer ();
+    /** Darkens the finished picture (camera paths fade out and in around a change of path) */
+    void drawFade (float amount);
 
     std::unique_ptr<Scripting::SceneBindings> m_scripts;
     glm::vec2 m_screenSize = { 0.0f, 0.0f };
@@ -135,6 +154,12 @@ private:
     bool m_reverseDepth = false;
     glm::vec3 m_lightPositions[4] = {};
     glm::vec4 m_lightColours[4] = {};
+    glm::vec3 m_fogDistanceColour = {};
+    glm::vec4 m_fogDistanceParams = {};
+    glm::vec3 m_fogHeightColour = {};
+    glm::vec4 m_fogHeightParams = {};
+    GLuint m_fadeProgram = GL_NONE;
+    GLuint m_fadeVao = GL_NONE;
     ObjectUniquePtr m_bloomObjectData;
     CObject* m_bloomObject = nullptr;
     std::map<int, CObject*> m_objects = {};

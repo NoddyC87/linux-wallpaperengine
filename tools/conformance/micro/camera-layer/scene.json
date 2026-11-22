@@ -1,0 +1,80 @@
+{
+	"camera": {
+		"center": "0 0 0",
+		"eye": "0 0 20",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.12 0.12 0.16",
+		"bloom": false,
+		"clearcolor": "0.03 0.04 0.07",
+		"fov": 45,
+		"nearz": 0.1,
+		"farz": 100,
+		"orthogonalprojection": null,
+		"skylightcolor": "0.12 0.12 0.16"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "warm light",
+			"light": "point",
+			"origin": "2 3 2.5",
+			"color": "1 0.9 0.75",
+			"intensity": 1.6,
+			"radius": 9,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "cool light",
+			"light": "point",
+			"origin": "-3 1.5 1",
+			"color": "0.3 0.5 1",
+			"intensity": 1.2,
+			"radius": 7,
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "red box",
+			"model": "models/box.mdl",
+			"origin": "-0.3 0.52 0.2",
+			"angles": "0 0.5 0",
+			"visible": true
+		},
+		{
+			"id": 12,
+			"name": "table",
+			"model": "models/table.mdl",
+			"origin": "0 0 0",
+			"visible": true
+		},
+		{
+			"id": 40,
+			"name": "rig",
+			"origin": "0 0 0",
+			"angles": "0 0.6 0",
+			"visible": true
+		},
+		{
+			"id": 41,
+			"name": "camera on the rig",
+			"camera": "",
+			"parent": 40,
+			"origin": "0 2.2 4",
+			"angles": "-0.45 0 0.1",
+			"fov": 70,
+			"visible": true
+		},
+		{
+			"id": 42,
+			"name": "hidden camera, listed later",
+			"camera": "",
+			"origin": "0 10 0",
+			"angles": "-1.57 0 0",
+			"fov": 20,
+			"visible": false
+		}
+	]
+}

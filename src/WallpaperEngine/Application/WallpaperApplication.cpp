@@ -811,6 +811,12 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    this->m_context.settings.general.stored[key] = value;
 	    return "ok";
 	}
+	if (key == "msaa") {
+	    // none | x2 | x4 | x8; anything else is none, as on Windows. Used when a scene is next loaded.
+	    this->m_context.settings.render.msaa = value == "x2" ? 2 : value == "x4" ? 4 : value == "x8" ? 8 : 1;
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
 	static const std::set<std::string> known
 	    = { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
 	if (!known.contains (key)) {

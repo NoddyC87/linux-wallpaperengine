@@ -87,8 +87,8 @@ their goldens stay in the local store.
 container variant, a mip chain, and a volume, all produced by the script itself. Run it again
 after changing the pattern, then re-record the two `micro-texture-formats` goldens.
 
-`make-models.py` writes the `model-3d` micro-scene the same way: its three small model files, their
-materials and shader, and the scene.
+`make-models.py` writes the 3D micro-scenes (`model-3d`, `camera-path`, `camera-layer`) the same way:
+their small model files, materials, shaders and scenes.
 
 ## Micro-scenes
 

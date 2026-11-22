@@ -14,8 +14,8 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
 	    "screenshot" } },
 	{ "general",
-	  { { "applied", { "fps", "volume", "postprocessing" } },
-	    { "stored", { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" } } } },
+	  { { "applied", { "fps", "volume", "postprocessing", "msaa" } },
+	    { "stored", { "resolution", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" } } } },
 	{ "display",
 	  { "flip", "brightness", "contrast", "saturation", "hue", "lut", "lutamount", "rate", "alignment",
 	    "alignposition", "alignx", "aligny", "alignzoom" } },
@@ -112,9 +112,11 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener" } },
     };
     caps["models3d"] = {
-	{ "meshes", true },       { "perspectiveCamera", true }, { "lights", "four-point" },
-	{ "cameraPaths", false }, { "cameraLayers", false },     { "fog", false },
-	{ "skinning", false },    { "reflection", false },       { "shadows", false },
+	{ "meshes", true },      { "perspectiveCamera", true },  { "lights", "four-point" },
+	{ "cameraPaths", true }, { "cameraLayers", true },       { "cameraFade", "inferred" },
+	{ "fog", true },         { "transparentSorting", true }, { "msaa", { 1, 2, 4, 8 } },
+	{ "sprites", true },     { "skinning", false },          { "reflection", false },
+	{ "shadows", false },
     };
     caps["puppets"] = { { "staticMesh", true }, { "animation", false } };
     caps["led"] = false;

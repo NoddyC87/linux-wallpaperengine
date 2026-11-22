@@ -1,0 +1,110 @@
+{
+	"camera": {
+		"center": "0 0 0",
+		"eye": "0 0 20",
+		"up": "0 1 0",
+		"paths": [
+			"scripts/camera.json"
+		]
+	},
+	"general": {
+		"ambientcolor": "0.12 0.12 0.16",
+		"bloom": false,
+		"clearcolor": "0.03 0.04 0.07",
+		"fov": 45,
+		"nearz": 0.1,
+		"farz": 100,
+		"orthogonalprojection": null,
+		"skylightcolor": "0.12 0.12 0.16",
+		"camerafade": true,
+		"transparentsorting": true,
+		"fogdistance": true,
+		"fogdistancecolor": "0.5 0.55 0.7",
+		"fogdistancestart": 4,
+		"fogdistanceend": 9,
+		"fogdistancestartdensity": 0,
+		"fogdistanceenddensity": 0.9,
+		"fogheight": true,
+		"fogheightcolor": "0.9 0.5 0.2",
+		"fogheightstart": 0.9,
+		"fogheightend": 1.6,
+		"fogheightstartdensity": 0,
+		"fogheightenddensity": 0.7
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "warm light",
+			"light": "point",
+			"origin": "2 3 2.5",
+			"color": "1 0.9 0.75",
+			"intensity": 1.6,
+			"radius": 9,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "cool light",
+			"light": "point",
+			"origin": "-3 1.5 1",
+			"color": "0.3 0.5 1",
+			"intensity": 1.2,
+			"radius": 7,
+			"visible": true
+		},
+		{
+			"id": 20,
+			"name": "near pane",
+			"model": "models/pane.mdl",
+			"origin": "0.2 0.7 1.6",
+			"visible": true
+		},
+		{
+			"id": 21,
+			"name": "far pane",
+			"model": "models/pane.mdl",
+			"skin": 1,
+			"origin": "-0.2 0.7 -1.4",
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "red box",
+			"model": "models/box.mdl",
+			"origin": "-0.3 0.52 0.2",
+			"angles": "0 0.5 0",
+			"visible": true
+		},
+		{
+			"id": 12,
+			"name": "table",
+			"model": "models/table.mdl",
+			"origin": "0 0 0",
+			"visible": true
+		},
+		{
+			"id": 22,
+			"name": "tall box, far away in the fog",
+			"model": "models/box.mdl",
+			"skin": 1,
+			"origin": "-1 1 -5",
+			"scale": "1 2 1",
+			"visible": true
+		},
+		{
+			"id": 30,
+			"name": "sprite behind the red box's edge",
+			"sprite": "materials/disc.json",
+			"origin": "-0.8 0.9 -0.6",
+			"scale": "1.5 1.5 1.5",
+			"visible": true
+		},
+		{
+			"id": 31,
+			"name": "sprite in the open",
+			"sprite": "materials/disc.json",
+			"origin": "1.6 1.3 0",
+			"visible": true
+		}
+	]
+}

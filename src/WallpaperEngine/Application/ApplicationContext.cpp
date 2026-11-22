@@ -670,6 +670,14 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    this->settings.general.stored["postprocessing"] = value;
 	});
 
+    configurationGroup.add_argument ("--msaa")
+	.help ("Anti-aliasing of 3D scenes: none, x2, x4 or x8")
+	.choices ("none", "x2", "x4", "x8")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.msaa = value == "x2" ? 2 : value == "x4" ? 4 : value == "x8" ? 8 : 1;
+	    this->settings.general.stored["msaa"] = value;
+	});
+
     configurationGroup.add_argument ("--control-socket")
 	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });

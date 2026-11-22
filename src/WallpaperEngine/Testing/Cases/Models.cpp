@@ -202,3 +202,112 @@ TEST_CASE ("3D camera: near things get depth 1 and far things depth 0") {
     REQUIRE (corner.x / corner.w == Approx (1.0f));
     REQUIRE (corner.y / corner.w == Approx (1.0f));
 }
+
+TEST_CASE ("Camera paths: paths play in turn and start again") {
+    using WallpaperEngine::Data::Model::CameraPath;
+    using WallpaperEngine::Render::Camera;
+
+    std::vector<CameraPath> paths (2);
+    paths[0].duration = 4.0f;
+    paths[0].keys = { { .time = 0.0f, .eye = { 0.0f, 0.0f, 0.0f } }, { .time = 4.0f, .eye = { 8.0f, 0.0f, 0.0f } } };
+    paths[1].duration = 2.0f;
+    paths[1].keys = { { .time = 0.0f, .eye = { 0.0f, 10.0f, 0.0f }, .zoom = 1.0f },
+		      { .time = 1.0f, .eye = { 0.0f, 20.0f, 0.0f }, .zoom = 3.0f },
+		      { .time = 2.0f, .eye = { 0.0f, 20.0f, 0.0f }, .zoom = 3.0f } };
+
+    Camera::PathPlace place;
+    REQUIRE (Camera::placeOnPaths (paths, 0.0f, place));
+    REQUIRE (place.path == 0);
+    REQUIRE (place.eye.x == Approx (0.0f));
+
+    // half way in time is half way along; a quarter in is behind a steady pace (it eases out)
+    REQUIRE (Camera::placeOnPaths (paths, 2.0f, place));
+    REQUIRE (place.eye.x == Approx (4.0f));
+    REQUIRE (Camera::placeOnPaths (paths, 1.0f, place));
+    // 2u^3-3u^2+1 = 0.84375, u^3-2u^2+u = 0.140625, 3u^2-2u^3 = 0.15625, u^3-u^2 = -0.046875 at u = 0.25
+    REQUIRE (place.eye.x == Approx (8.0f * 0.15625f + 4.0f * (0.140625f - 0.046875f)));
+    REQUIRE (place.eye.x < 2.0f);
+
+    // the second path, between its first two places, and holding its last
+    REQUIRE (Camera::placeOnPaths (paths, 4.5f, place));
+    REQUIRE (place.path == 1);
+    REQUIRE (place.time == Approx (0.5f));
+    REQUIRE (place.eye.y == Approx (15.0f));
+    REQUIRE (place.zoom == Approx (2.0f));
+    REQUIRE (Camera::placeOnPaths (paths, 5.5f, place));
+    REQUIRE (place.eye.y == Approx (20.0f));
+
+    // round again
+    REQUIRE (Camera::placeOnPaths (paths, 6.0f + 2.0f, place));
+    REQUIRE (place.path == 0);
+    REQUIRE (place.eye.x == Approx (4.0f));
+}
+
+TEST_CASE ("Camera paths: the picture fades around a change of path, not when one path repeats") {
+    using WallpaperEngine::Data::Model::CameraPath;
+    using WallpaperEngine::Render::Camera;
+
+    std::vector<CameraPath> paths (2);
+    for (auto& path : paths) {
+	path.duration = 10.0f;
+	path.keys = { { .time = 0.0f }, { .time = 10.0f } };
+    }
+    Camera::PathPlace place;
+    REQUIRE (Camera::placeOnPaths (paths, 0.0f, place));
+    REQUIRE (place.fade == Approx (1.0f));
+    REQUIRE (Camera::placeOnPaths (paths, Camera::FadeSeconds * 0.5f, place));
+    REQUIRE (place.fade == Approx (0.5f));
+    REQUIRE (Camera::placeOnPaths (paths, 5.0f, place));
+    REQUIRE (place.fade == Approx (0.0f));
+    REQUIRE (Camera::placeOnPaths (paths, 10.0f - Camera::FadeSeconds * 0.25f, place));
+    REQUIRE (place.fade == Approx (0.75f));
+
+    paths.pop_back ();
+    REQUIRE (Camera::placeOnPaths (paths, 0.0f, place));
+    REQUIRE (place.fade == Approx (0.0f));
+}
+
+TEST_CASE ("Camera paths: paths that take no time, and none at all") {
+    using WallpaperEngine::Data::Model::CameraPath;
+    using WallpaperEngine::Render::Camera;
+
+    Camera::PathPlace place;
+    REQUIRE_FALSE (Camera::placeOnPaths ({}, 3.0f, place));
+
+    // one place and no duration (a camera that stands still): it is used at any time
+    std::vector<CameraPath> still (1);
+    still[0].keys = { { .time = 0.0f, .eye = { 1.0f, 2.0f, 3.0f } } };
+    REQUIRE (Camera::placeOnPaths (still, 100.0f, place));
+    REQUIRE (place.eye.z == Approx (3.0f));
+    REQUIRE (place.fade == Approx (0.0f));
+
+    // a path without places is passed over
+    std::vector<CameraPath> mixed (2);
+    mixed[0].duration = 5.0f;
+    mixed[1].duration = 2.0f;
+    mixed[1].keys = { { .time = 0.0f, .eye = { 7.0f, 0.0f, 0.0f } }, { .time = 2.0f, .eye = { 7.0f, 0.0f, 0.0f } } };
+    REQUIRE (Camera::placeOnPaths (mixed, 1.0f, place));
+    REQUIRE (place.path == 1);
+    REQUIRE (place.eye.x == Approx (7.0f));
+}
+
+TEST_CASE ("Transparent sorting: blended layers come last, farthest first") {
+    using WallpaperEngine::Render::Wallpapers::CScene;
+
+    // the camera looks down -z: smaller z is farther away
+    const glm::vec3 forward (0.0f, 0.0f, -1.0f);
+    const std::vector<glm::vec3> origins
+	= { { 0, 0, 1 }, { 0, 0, -5 }, { 0, 0, 2 }, { 0, 0, -9 }, { 0, 0, 0 }, { 0, 0, -9 } };
+    //                      near pane       solid         near pane      far pane    solid       far pane (later)
+    const std::vector<bool> blended = { true, false, true, true, false, true };
+
+    const auto order = CScene::sortTransparent (origins, blended, forward);
+    // solids in their own order, then panes from far to near; equal distances keep their order
+    REQUIRE ((order == std::vector<size_t> { 1, 4, 3, 5, 0, 2 }));
+
+    // nothing blended: nothing moves
+    REQUIRE (
+	(CScene::sortTransparent (origins, std::vector<bool> (6, false), forward)
+	 == std::vector<size_t> { 0, 1, 2, 3, 4, 5 })
+    );
+}

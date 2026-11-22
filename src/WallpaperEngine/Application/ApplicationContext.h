@@ -118,6 +118,8 @@ public:
 	struct {
 	    /** Post-processing (the scene bloom) on or off, the app's setting of that name */
 	    bool postProcessing = true;
+	    /** Samples per pixel 3D scenes are drawn with (1, 2, 4 or 8) */
+	    int msaa = 2;
 	    /** The mode to run the background in */
 	    WINDOW_MODE mode;
 	    /** Maximum FPS */

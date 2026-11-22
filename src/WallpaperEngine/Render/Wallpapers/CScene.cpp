@@ -2,6 +2,7 @@
 #include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
+#include "WallpaperEngine/Render/Objects/CSprite.h"
 #include "WallpaperEngine/Render/Objects/CText.h"
 
 #include "WallpaperEngine/Render/WallpaperState.h"
@@ -111,7 +112,7 @@ CScene::CScene (
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
     if (this->m_perspective) {
-	this->m_sceneFBO->addDepth ();
+	this->m_sceneFBO->addDepth (this->getContext ().getApp ().getContext ().settings.render.msaa);
     }
 
     // the four lights older shaders know: a light takes the first free place, a fifth the first
@@ -410,6 +411,8 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
 	}
 
 	renderObject = new Objects::CParticle (*this, particleData);
+    } else if (object.is<SpriteLayer> ()) {
+	renderObject = new Objects::CSprite (*this, *object.as<SpriteLayer> ());
     } else if (object.is<ModelLayer> () && Objects::CModel::firstMaterial (*object.as<ModelLayer> ()) != nullptr) {
 	renderObject = new Objects::CModel (*this, *object.as<ModelLayer> ());
     } else {
@@ -481,9 +484,11 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     this->m_frametime = glm::clamp (g_Time - g_TimeLast, 0.0001f, 0.25f);
 
-    // zoom and camera shake
+    // camera layers and paths, zoom and camera shake
+    this->followCameraLayer ();
     this->m_camera->update (g_Time);
     this->updateLights ();
+    this->updateFog ();
 
     // update the parallax position if required
     if (this->getScene ().camera.parallax.enabled->value->getBool ()
@@ -525,7 +530,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
     // bind the vertex array
     glBindVertexArray (this->m_vaoBuffer);
     // use the scene's framebuffer by default
-    glBindFramebuffer (GL_FRAMEBUFFER, this->getWallpaperFramebuffer ());
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_sceneFBO->getFramebuffer ());
     // ensure we render over the whole framebuffer
     glViewport (0, 0, this->m_sceneFBO->getRealWidth (), this->m_sceneFBO->getRealHeight ());
 
@@ -547,7 +552,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	glClear (GL_DEPTH_BUFFER_BIT);
     }
 
-    for (const auto& cur : this->m_objectsByRenderOrder) {
+    for (const auto& cur : this->drawOrder ()) {
 	const auto& debug = this->getContext ().getApp ().getContext ().settings.render.debug;
 	if (debug.objectFilter.has_value () && cur->getId () != debug.objectFilter.value ()) {
 	    continue;
@@ -564,6 +569,10 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	cur->render ();
     }
 
+    if (const float fade = this->m_camera->getFade (); fade > 0.0f) {
+	this->drawFade (fade);
+    }
+
     if (this->m_perspective) {
 	// what follows (other wallpapers, the picture on screen) expects the usual state
 	if (this->m_reverseDepth) {
@@ -576,6 +585,143 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	glDisable (GL_CULL_FACE);
 	glDepthMask (GL_FALSE);
     }
+}
+
+std::vector<size_t> CScene::sortTransparent (
+    const std::vector<glm::vec3>& origins, const std::vector<bool>& blended, const glm::vec3& forward
+) {
+    std::vector<size_t> order;
+    std::vector<size_t> late;
+    for (size_t i = 0; i < origins.size (); i++) {
+	(i < blended.size () && blended[i] ? late : order).push_back (i);
+    }
+    std::ranges::stable_sort (late, [&] (const size_t a, const size_t b) {
+	return glm::dot (origins[a], forward) > glm::dot (origins[b], forward);
+    });
+    order.insert (order.end (), late.begin (), late.end ());
+    return order;
+}
+
+std::vector<CObject*> CScene::drawOrder () const {
+    // only 3D scenes sort; the bloom, last in the list, stays last
+    if (!this->m_perspective || !this->getScene ().transparentSorting) {
+	return this->m_objectsByRenderOrder;
+    }
+    std::vector<CObject*> layers;
+    std::vector<glm::vec3> origins;
+    std::vector<bool> blended;
+    for (CObject* object : this->m_objectsByRenderOrder) {
+	if (object == this->m_bloomObject) {
+	    continue;
+	}
+	const Object& data = object->getObject ();
+	// blended: particle systems, and layers whose material mixes with what is behind it
+	bool mixes = data.is<Particle> ();
+	const Material* material = nullptr;
+	if (data.is<Image> ()) {
+	    material = data.as<Image> ()->model->material.get ();
+	} else if (data.is<ModelLayer> ()) {
+	    material = Objects::CModel::firstMaterial (*data.as<ModelLayer> ());
+	} else if (data.is<SpriteLayer> ()) {
+	    material = data.as<SpriteLayer> ()->material.get ();
+	}
+	if (material != nullptr && !material->passes.empty ()) {
+	    const BlendingMode mode = material->passes.front ()->blending;
+	    mixes = mode == BlendingMode_Translucent || mode == BlendingMode_Additive;
+	}
+	layers.push_back (object);
+	// the layer's own origin, not its place in the scene, as Wallpaper Engine sorts
+	origins.push_back (data.origin->value->getVec3 ());
+	blended.push_back (mixes);
+    }
+    std::vector<CObject*> result;
+    for (const size_t index : sortTransparent (origins, blended, *this->m_camera->getViewForward ())) {
+	result.push_back (layers[index]);
+    }
+    if (this->m_bloomObject != nullptr) {
+	result.push_back (this->m_bloomObject);
+    }
+    return result;
+}
+
+void CScene::followCameraLayer () {
+    this->m_camera->release ();
+    // the last camera layer of the list that is visible
+    const auto& objects = this->getScene ().objects;
+    for (auto it = objects.rbegin (); it != objects.rend (); ++it) {
+	if (!(*it)->is<CameraLayer> ()) {
+	    continue;
+	}
+	const auto* layer = (*it)->as<CameraLayer> ();
+	const CObject* drawn = this->getObject (layer->id);
+	if (drawn == nullptr || !drawn->isEffectivelyVisible ()) {
+	    continue;
+	}
+	// it looks down its own -z, with its own y up
+	const glm::mat4 world = this->getWorldMatrix (*layer);
+	const glm::vec3 eye (world[3]);
+	this->m_camera->follow (
+	    eye, eye - glm::normalize (glm::vec3 (world[2])), glm::normalize (glm::vec3 (world[1])),
+	    layer->fov->value->getFloat (), layer->zoom->value->getFloat ()
+	);
+	return;
+    }
+}
+
+void CScene::updateFog () {
+    const auto fill = [] (const SceneData::Fog& fog, glm::vec3& colour, glm::vec4& params) {
+	colour = fog.color->value->getVec3 ();
+	const float start = fog.start->value->getFloat ();
+	const float startDensity = fog.startDensity->value->getFloat ();
+	params = { start, fog.end->value->getFloat () - start, startDensity,
+		   fog.endDensity->value->getFloat () - startDensity };
+    };
+    fill (this->getScene ().fogDistance, this->m_fogDistanceColour, this->m_fogDistanceParams);
+    fill (this->getScene ().fogHeight, this->m_fogHeightColour, this->m_fogHeightParams);
+}
+
+void CScene::drawFade (const float amount) {
+    if (this->m_fadeProgram == GL_NONE) {
+	// one triangle over the whole picture, in one colour
+	const char* vertex = "#version 330 core\n"
+			     "void main () {\n"
+			     "    vec2 corner = vec2 (float ((gl_VertexID << 1) & 2), float (gl_VertexID & 2));\n"
+			     "    gl_Position = vec4 (corner * 2.0 - 1.0, 0.5, 1.0);\n"
+			     "}\n";
+	const char* fragment = "#version 330 core\n"
+			       "uniform float u_Amount;\n"
+			       "out vec4 colour;\n"
+			       "void main () { colour = vec4 (0.0, 0.0, 0.0, u_Amount); }\n";
+	const auto compile = [] (const GLenum type, const char* source) {
+	    const GLuint shader = glCreateShader (type);
+	    glShaderSource (shader, 1, &source, nullptr);
+	    glCompileShader (shader);
+	    return shader;
+	};
+	const GLuint vertexShader = compile (GL_VERTEX_SHADER, vertex);
+	const GLuint fragmentShader = compile (GL_FRAGMENT_SHADER, fragment);
+	this->m_fadeProgram = glCreateProgram ();
+	glAttachShader (this->m_fadeProgram, vertexShader);
+	glAttachShader (this->m_fadeProgram, fragmentShader);
+	glLinkProgram (this->m_fadeProgram);
+	glDeleteShader (vertexShader);
+	glDeleteShader (fragmentShader);
+	glGenVertexArrays (1, &this->m_fadeVao);
+    }
+
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_sceneFBO->getFramebuffer ());
+    glViewport (0, 0, this->m_sceneFBO->getRealWidth (), this->m_sceneFBO->getRealHeight ());
+    glDisable (GL_DEPTH_TEST);
+    glDisable (GL_CULL_FACE);
+    glDepthMask (GL_FALSE);
+    glEnable (GL_BLEND);
+    glBlendFuncSeparate (GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+    glUseProgram (this->m_fadeProgram);
+    glUniform1f (glGetUniformLocation (this->m_fadeProgram, "u_Amount"), glm::clamp (amount, 0.0f, 1.0f));
+    glBindVertexArray (this->m_fadeVao);
+    glDrawArrays (GL_TRIANGLES, 0, 3);
+    glBindVertexArray (this->m_vaoBuffer);
+    glUseProgram (0);
 }
 
 void CScene::updateLights () {

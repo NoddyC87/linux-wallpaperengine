@@ -467,6 +467,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Objects/CParticleOperators.cpp
     src/WallpaperEngine/Render/Objects/CModel.cpp
     src/WallpaperEngine/Render/Objects/CModel.h
+    src/WallpaperEngine/Render/Objects/CSprite.cpp
+    src/WallpaperEngine/Render/Objects/CSprite.h
     src/WallpaperEngine/Render/Objects/CText.h
     src/WallpaperEngine/Render/Objects/CText.cpp
     src/WallpaperEngine/Render/Text/TextLayout.h

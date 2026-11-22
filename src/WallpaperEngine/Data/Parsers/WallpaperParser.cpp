@@ -1,5 +1,7 @@
 #include "WallpaperParser.h"
 
+#include <algorithm>
+
 #include "ObjectParser.h"
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
@@ -38,6 +40,56 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
     const int height = hasProjection && !isAuto ? static_cast<int> (projection->optional ("height", 0.0f)) : 0;
 
     const bool perspective = !isAuto && (width == 0 || height == 0);
+
+    // camera paths: files listing moves, each a list of timed places
+    std::vector<CameraPath> paths;
+    if (const auto files = camera.optional ("paths"); files.has_value () && files->is_array ()) {
+	for (const auto& file : *files) {
+	    if (!file.is_string ()) {
+		continue;
+	    }
+	    try {
+		const auto json = JSON::parse (project.assetLocator->readString (file.get<std::string> ()));
+		const auto list = json.optional ("paths");
+		if (!list.has_value () || !list->is_array ()) {
+		    continue;
+		}
+		for (const auto& entry : *list) {
+		    CameraPath path { .duration = entry.optional ("duration", 0.0f) };
+		    if (const auto keys = entry.optional ("transforms"); keys.has_value () && keys->is_array ()) {
+			for (const auto& key : *keys) {
+			    path.keys.push_back (
+				{
+				    .time = key.optional ("timestamp", 0.0f),
+				    .eye = key.optional<glm::vec3> ("eye", glm::vec3 (0.0f)),
+				    .center = key.optional<glm::vec3> ("center", glm::vec3 (0.0f, 0.0f, -1.0f)),
+				    .up = key.optional<glm::vec3> ("up", glm::vec3 (0.0f, 1.0f, 0.0f)),
+				    .zoom = key.optional ("zoom", 1.0f),
+				}
+			    );
+			}
+		    }
+		    if (!path.keys.empty ()) {
+			std::ranges::stable_sort (path.keys, {}, &CameraKey::time);
+			path.duration = std::max (path.duration, path.keys.back ().time);
+			paths.push_back (std::move (path));
+		    }
+		}
+	    } catch (const std::exception& error) {
+		sLog.error ("Cannot read the camera path ", file.get<std::string> (), ": ", error.what ());
+	    }
+	}
+    }
+    const auto fog = [&general, &properties] (const std::string& kind, const float end) {
+	return SceneData::Fog {
+	    .enabled = general.user ("fog" + kind, properties, false),
+	    .color = general.user ("fog" + kind + "color", properties, glm::vec3 (0.0f)),
+	    .start = general.user ("fog" + kind + "start", properties, 1.0f),
+	    .end = general.user ("fog" + kind + "end", properties, end),
+	    .startDensity = general.user ("fog" + kind + "startdensity", properties, 0.0f),
+	    .endDensity = general.user ("fog" + kind + "enddensity", properties, 1.0f),
+	};
+    };
 
     // defaults are Wallpaper Engine's own, used when a key is missing
 
@@ -79,6 +131,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                     .eye = camera.optional <glm::vec3> ("eye", glm::vec3 (2.0f, 2.0f, 2.0f)),
                     .up = camera.optional <glm::vec3> ("up", glm::vec3 (0.0f, 1.0f, 0.0f)),
                 },
+                .paths = std::move (paths),
                 .projection = {
                     .width  = width,
                     .height = height,
@@ -96,6 +149,10 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                 .windDirection = general.user ("winddirection", properties, glm::vec3 (0.7071f, 0.7071f, 0.0f)),
                 .windStrength = general.user ("windstrength", properties, 1.0f),
             },
+            .fogDistance = fog ("distance", 5.0f),
+            .fogHeight = fog ("height", -3.0f),
+            .transparentSorting = general.optional ("transparentsorting", false),
+            .perspectiveOverrideFov = general.optional ("perspectiveoverridefov", 95.0f),
             .customSortOrder = general.optional ("customsortorder", false),
             .hdr = general.optional ("hdr", false),
             .refreshDelay = general.optional ("refreshdelay", 0.0f),

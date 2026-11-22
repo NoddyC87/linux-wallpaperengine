@@ -114,6 +114,14 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	return parseImage (it, project, std::move (basedata), it["image"]);
     } else if (isString ("sprite")) {
 	basedata.placeholderKind = "sprite";
+	try {
+	    SpriteLayerData sprite { .material = MaterialParser::load (project, it["sprite"].get<std::string> ()) };
+	    if (!sprite.material->passes.empty ()) {
+		return std::make_unique<SpriteLayer> (std::move (basedata), std::move (sprite));
+	    }
+	} catch (const std::exception& error) {
+	    sLog.error ("Cannot read the sprite of layer ", basedata.id, ": ", error.what ());
+	}
     } else if (has ("text")) {
 	return parseText (it, project, std::move (basedata));
     } else if (isString ("light")) {
@@ -136,6 +144,13 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	}
     } else if (isString ("camera")) {
 	basedata.placeholderKind = "camera";
+	return std::make_unique<CameraLayer> (
+	    std::move (basedata),
+	    CameraLayerData {
+		.fov = it.user ("fov", project.properties, 50.0f),
+		.zoom = it.user ("zoom", project.properties, 1.0f),
+	    }
+	);
     } else if (isString ("shape")) {
 	// Volume light: a "quad" shape carrying effects. The common one ("lightshafts") draws its
 	// rays with DIRECTDRAW, ignoring the layer underneath, so it renders correctly as a solid

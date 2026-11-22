@@ -72,6 +72,90 @@ void Camera::setPerspectiveProjection (const float width, const float height, co
     this->update (0.0f);
 }
 
+bool Camera::placeOnPaths (const std::vector<CameraPath>& paths, float time, PathPlace& place) {
+    float total = 0.0f;
+    for (const auto& path : paths) {
+	total += path.keys.empty () ? 0.0f : std::max (path.duration, 0.0f);
+    }
+    const CameraPath* current = nullptr;
+    size_t index = 0;
+    if (total > 0.0f) {
+	time = std::fmod (std::max (time, 0.0f), total);
+	for (; index < paths.size (); index++) {
+	    const float length = paths[index].keys.empty () ? 0.0f : std::max (paths[index].duration, 0.0f);
+	    if (length > 0.0f && time < length) {
+		current = &paths[index];
+		break;
+	    }
+	    time -= length;
+	}
+    }
+    if (current == nullptr) {
+	// no path takes any time: the camera stands at the first place there is
+	for (index = 0; index < paths.size () && paths[index].keys.empty (); index++) { }
+	if (index == paths.size ()) {
+	    return false;
+	}
+	current = &paths[index];
+	time = 0.0f;
+    }
+
+    const auto& keys = current->keys;
+    size_t next = 1;
+    while (next < keys.size () && keys[next].time <= time) {
+	next++;
+    }
+    const CameraKey& from = keys[next - 1];
+    place.path = index;
+    place.time = time;
+    if (next >= keys.size () || keys[next].time <= from.time) {
+	place.eye = from.eye;
+	place.center = from.center;
+	place.up = from.up;
+	place.zoom = from.zoom;
+    } else {
+	const CameraKey& to = keys[next];
+	const float u = glm::clamp ((time - from.time) / (to.time - from.time), 0.0f, 1.0f);
+	// a cubic through both places whose speed at each end is half the straight-line speed
+	const float h00 = 2 * u * u * u - 3 * u * u + 1;
+	const float h10 = u * u * u - 2 * u * u + u;
+	const float h01 = 3 * u * u - 2 * u * u * u;
+	const float h11 = u * u * u - u * u;
+	const auto mix = [&] (const auto& a, const auto& b) {
+	    const auto tangent = (b - a) * 0.5f;
+	    return a * h00 + tangent * h10 + b * h01 + tangent * h11;
+	};
+	place.eye = mix (from.eye, to.eye);
+	place.center = mix (from.center, to.center);
+	place.up = mix (from.up, to.up);
+	place.zoom = mix (from.zoom, to.zoom);
+    }
+
+    // only a change of path is hidden: one path on its own just starts again
+    size_t timed = 0;
+    for (const auto& path : paths) {
+	timed += !path.keys.empty () && path.duration > 0.0f ? 1 : 0;
+    }
+    place.fade = 0.0f;
+    if (timed > 1) {
+	const float span = std::min (FadeSeconds, current->duration * 0.5f);
+	const float edge = std::min (time, current->duration - time);
+	place.fade = span > 0.0f ? 1.0f - glm::clamp (edge / span, 0.0f, 1.0f) : 0.0f;
+    }
+    return true;
+}
+
+void Camera::follow (
+    const glm::vec3& eye, const glm::vec3& center, const glm::vec3& up, const float fov, const float zoom
+) {
+    this->m_following = true;
+    this->m_followed.eye = eye;
+    this->m_followed.center = center;
+    this->m_followed.up = up;
+    this->m_followed.zoom = zoom;
+    this->m_followedFov = fov;
+}
+
 glm::vec2 Camera::shakeOffset (
     const float time, const float speed, const float amplitude, const float roughness, const float sceneHeight
 ) {
@@ -94,6 +178,23 @@ void Camera::update (const float time) {
 	glm::vec3 eye = this->m_camera.configuration.eye;
 	glm::vec3 center = this->m_camera.configuration.center;
 	glm::vec3 up = this->m_camera.configuration.up;
+	float fov = this->getFov ();
+
+	// a camera layer comes first, then the scene's paths, then the place the scene file gives
+	this->m_fade = 0.0f;
+	if (this->m_following) {
+	    eye = this->m_followed.eye;
+	    center = this->m_followed.center;
+	    up = this->m_followed.up;
+	    fov = this->m_followedFov;
+	} else if (PathPlace place; placeOnPaths (this->m_camera.paths, time, place)) {
+	    eye = place.eye;
+	    center = place.center;
+	    up = place.up;
+	    if (this->m_camera.fade->value->getBool ()) {
+		this->m_fade = place.fade;
+	    }
+	}
 
 	if (this->m_camera.shake.enabled->value->getBool ()) {
 	    const float rough = std::pow (this->m_camera.shake.roughness->value->getFloat (), 3.0f);
@@ -117,7 +218,8 @@ void Camera::update (const float time) {
 	    up = glm::vec3 (0.0f, 1.0f, 0.0f);
 	}
 
-	const float fov = glm::clamp (this->getFov (), 0.1f, 179.9f);
+	fov = glm::clamp (fov, 0.1f, 179.9f);
+	this->m_currentFov = fov;
 	const float aspect = this->m_height > 0.0f ? this->m_width / this->m_height : 1.0f;
 	const float nearz = std::max (this->getNearZ (), 1e-4f);
 	const float farz = std::max (this->getFarZ (), nearz + 1e-3f);
@@ -138,7 +240,8 @@ void Camera::update (const float time) {
     }
 
     // zoom magnifies about the centre of the scene, which is the origin of this space
-    const float zoom = this->m_camera.zoom->value->getFloat ();
+    // a camera layer's zoom multiplies the scene's
+    const float zoom = this->m_camera.zoom->value->getFloat () * (this->m_following ? this->m_followed.zoom : 1.0f);
     this->m_projection
 	= zoom == 1.0f ? this->m_baseProjection : glm::scale (this->m_baseProjection, glm::vec3 (zoom, zoom, 1.0f));
 

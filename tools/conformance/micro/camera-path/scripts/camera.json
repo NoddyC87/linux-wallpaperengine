@@ -1,0 +1,46 @@
+{
+	"paths": [
+		{
+			"duration": 4,
+			"name": "round the front",
+			"transforms": [
+				{
+					"timestamp": 0,
+					"eye": "-3 1.5 4.5",
+					"center": "0 0.4 0",
+					"up": "0 1 0"
+				},
+				{
+					"timestamp": 4,
+					"eye": "3 2.5 4.5",
+					"center": "0 0.4 0",
+					"up": "0 1 0"
+				}
+			]
+		},
+		{
+			"duration": 3,
+			"name": "from above, three places",
+			"transforms": [
+				{
+					"timestamp": 0,
+					"eye": "0 5 3",
+					"center": "0 0 0",
+					"up": "0 1 0"
+				},
+				{
+					"timestamp": 1,
+					"eye": "1 5 2",
+					"center": "0.3 0 0",
+					"up": "0 1 0"
+				},
+				{
+					"timestamp": 3,
+					"eye": "2 3 1",
+					"center": "0.3 0.3 0",
+					"up": "0.2 1 0"
+				}
+			]
+		}
+	]
+}

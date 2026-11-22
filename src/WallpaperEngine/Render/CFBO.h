@@ -34,8 +34,14 @@ public:
     [[nodiscard]] uint32_t getSpritesheetFrames () const override;
     [[nodiscard]] float getSpritesheetDuration () const override;
 
-    /** Gives the target a depth buffer (3D scenes draw into one); once is enough */
-    void addDepth () const;
+    /**
+     * Gives the target a depth buffer (3D scenes draw into one); once is enough. With more than
+     * one sample per pixel, drawing goes to a multisampled buffer that is brought into the
+     * target's texture whenever the texture is asked for.
+     */
+    void addDepth (int samples = 1) const;
+    /** The framebuffer to read finished pixels from */
+    [[nodiscard]] GLuint getReadFramebuffer () const;
     /** Fills the target with one colour */
     void clear (const glm::vec4& colour) const;
     /**
@@ -52,6 +58,11 @@ public:
 private:
     GLuint m_framebuffer = GL_NONE;
     mutable GLuint m_depthbuffer = GL_NONE;
+    /** Multisampled drawing: its framebuffer and colour buffer, and whether the texture is behind */
+    mutable GLuint m_sampledFramebuffer = GL_NONE;
+    mutable GLuint m_sampledColour = GL_NONE;
+    mutable bool m_sampledAhead = false;
+    void resolve () const;
     GLuint m_texture = GL_NONE;
     glm::vec4 m_resolution = {};
     float m_scale = 0;

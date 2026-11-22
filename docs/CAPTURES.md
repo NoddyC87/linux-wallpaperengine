@@ -88,3 +88,7 @@ Two stills settle what is still inferred about 3D scenes:
   strength and reach assumed here (the scene does not move). Name it `micro-model-3d.png`.
 - The built-in "Techno" wallpaper, which has a camera that stands still. A still at any time,
   named `builtin-techno.png`.
+- A recording of the built-in "Arsenal" wallpaper from the moment it is applied until a few
+  seconds after its camera first jumps to a new view (the first move takes 30 seconds). It shows
+  whether the picture fades around the jump and for how long, and whether the move starts and
+  ends gently. Name it `builtin-arsenal-path.mp4`.

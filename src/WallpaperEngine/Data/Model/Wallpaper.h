@@ -37,6 +37,21 @@ public:
     ~Web () override = default;
 };
 
+/** One place of the camera on a path */
+struct CameraKey {
+    float time = 0.0f;
+    glm::vec3 eye = glm::vec3 (0.0f);
+    glm::vec3 center = glm::vec3 (0.0f, 0.0f, -1.0f);
+    glm::vec3 up = glm::vec3 (0.0f, 1.0f, 0.0f);
+    float zoom = 1.0f;
+};
+
+/** A move of the camera; the paths of a scene play one after the other, for ever */
+struct CameraPath {
+    float duration = 0.0f;
+    std::vector<CameraKey> keys;
+};
+
 struct SceneData {
     struct {
 	UserSettingUniquePtr ambient;
@@ -99,6 +114,9 @@ struct SceneData {
 	    glm::vec3 up;
 	} configuration;
 
+	/** The camera follows these when there are any, and `configuration` is not used */
+	std::vector<CameraPath> paths;
+
 	/**
 	 * Projection information
 	 */
@@ -122,6 +140,22 @@ struct SceneData {
 	UserSettingUniquePtr windDirection;
 	UserSettingUniquePtr windStrength;
     } environment;
+
+    /** Fog by distance from the camera and by height; the shaders that have fog apply it */
+    struct Fog {
+	UserSettingUniquePtr enabled;
+	UserSettingUniquePtr color;
+	UserSettingUniquePtr start;
+	UserSettingUniquePtr end;
+	UserSettingUniquePtr startDensity;
+	UserSettingUniquePtr endDensity;
+    };
+    Fog fogDistance;
+    Fog fogHeight;
+    /** 3D scenes: blended layers are drawn after the others, farthest first */
+    bool transparentSorting = false;
+    /** The angle of view while a 2D scene is shown in perspective (not used yet) */
+    float perspectiveOverrideFov = 0.0f;
 
     /** Draw layers by their "sortorder" instead of the order they are listed in */
     bool customSortOrder = false;

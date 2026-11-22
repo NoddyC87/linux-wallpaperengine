@@ -404,6 +404,33 @@
       "note": "3D scene: perspective camera, compiled models of two file versions, skins, depth between models whatever their order, a blended pane that does not hide what is behind it, a parented model, hidden models and lights, two point lights"
     },
     {
+      "id": "micro-camera-path",
+      "source": "micro:camera-path",
+      "size": "960x540",
+      "frames": [
+        45,
+        105,
+        126,
+        180
+      ],
+      "tolerance": 0.0005,
+      "note": "3D scene: a camera on two paths (eased between timed places), the fade out and in around the change of path, fog by distance and by height, blended panes drawn far to near whatever their order, sprites facing the camera and dimmed by what hides them, anti-aliasing"
+    },
+    {
+      "id": "micro-camera-layer",
+      "source": "micro:camera-layer",
+      "size": "960x540",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "args": [
+        "--msaa",
+        "none"
+      ],
+      "note": "3D scene seen through a camera layer on a turned parent, with its own angle of view; a hidden camera layer is passed over; no anti-aliasing"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",
@@ -1315,7 +1342,7 @@
       "frames": [
         60
       ],
-      "note": "3D: lightmapped models with four point lights (camera path and reflection not yet)"
+      "note": "3D: lightmapped models with four point lights, camera path (reflection not yet)"
     },
     {
       "id": "builtin-audiophile",
@@ -1367,7 +1394,7 @@
       "frames": [
         60
       ],
-      "note": "3D: models, a light and particles (camera path not yet)"
+      "note": "3D: models, a light and particles, camera path"
     },
     {
       "id": "builtin-dino-run",
@@ -1384,7 +1411,7 @@
       "frames": [
         60
       ],
-      "note": "3D: models and particles (camera path not yet)"
+      "note": "3D: models and particles, camera path"
     },
     {
       "id": "builtin-eagleflag",
@@ -1401,7 +1428,7 @@
       "frames": [
         60
       ],
-      "note": "3D: a car of six meshes (camera path and reflection not yet)"
+      "note": "3D: a car of six meshes, camera path (reflection not yet)"
     },
     {
       "id": "builtin-neon-sunset",
@@ -1410,7 +1437,7 @@
       "frames": [
         60
       ],
-      "note": "3D: models between two full-screen image layers (camera path not yet)"
+      "note": "3D: models between two full-screen image layers, a camera that stands on its path"
     },
     {
       "id": "builtin-razer-bedroom",
@@ -1444,7 +1471,7 @@
       "frames": [
         60
       ],
-      "note": "3D: models, particles (camera path and the sun sprite not yet)"
+      "note": "3D: models, particles, a sprite, camera path with shake"
     },
     {
       "id": "builtin-sheep",

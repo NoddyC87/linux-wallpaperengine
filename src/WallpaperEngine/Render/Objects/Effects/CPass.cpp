@@ -657,6 +657,17 @@ void CPass::setupShaders () {
     // copy the combos from the pass
     this->m_combos.insert (this->m_pass.combos.begin (), this->m_pass.combos.end ());
 
+    // the scene's fog, for shaders that have fog and materials that have not switched it off
+    if (const auto fog = this->m_pass.combos.find ("FOG"); fog == this->m_pass.combos.end () || fog->second != 0) {
+	const auto& sceneData = this->m_renderable.getScene ().getScene ();
+	if (sceneData.fogDistance.enabled->value->getBool ()) {
+	    this->m_combos.insert_or_assign ("FOG_DIST", 1);
+	}
+	if (sceneData.fogHeight.enabled->value->getBool ()) {
+	    this->m_combos.insert_or_assign ("FOG_HEIGHT", 1);
+	}
+    }
+
     // TODO: THE VALUES ARE THE SAME AS THE ENUMERATION, SO MAYBE IT HAS TO BE SPECIFIED FOR THE TEXTURE 0 OF ALL
     // ELEMENTS?
     if (texture0 != nullptr) {
@@ -936,6 +947,10 @@ void CPass::setupUniforms () {
     this->addUniform ("g_ViewUp", scene.getCamera ().getViewUp ());
     this->addUniformArray ("g_LightsPosition", scene.getLightPositions (), 4);
     this->addUniformArray ("g_LightsColorRadius", scene.getLightColours (), 4);
+    this->addUniform ("g_FogDistanceColor", scene.getFogDistanceColour ());
+    this->addUniform ("g_FogDistanceParams", scene.getFogDistanceParams ());
+    this->addUniform ("g_FogHeightColor", scene.getFogHeightColour ());
+    this->addUniform ("g_FogHeightParams", scene.getFogHeightParams ());
     this->addUniform ("g_OrientationForward", glm::vec3 (0.0f, 0.0f, 1.0f));
     this->addUniform ("g_OrientationRight", glm::vec3 (1.0f, 0.0f, 0.0f));
     this->addUniform ("g_OrientationUp", glm::vec3 (0.0f, 1.0f, 0.0f));

@@ -130,22 +130,22 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `winddirection` | partial | R1 | Parsed; used by particles in R4 |
 | `windstrength` | partial | R1 | Parsed; used by particles in R4 |
 | `fov` | done | R6a | Vertical angle of a 3D scene, kept between 0.1 and 179.9 degrees |
-| `perspectiveoverridefov` | missing | R6a | |
+| `perspectiveoverridefov` | partial | R6a | Parsed (default 95). Nothing shows a 2D scene in perspective yet |
 | `nearz` | done | R6a | 3D scenes; 2D scenes have a fixed range, as on Windows |
 | `farz` | done | R6a | 3D scenes; 2D scenes have a fixed range, as on Windows |
-| `transparentsorting` | missing | R6a | |
-| `fogdistance` | missing | R6a | |
-| `fogdistancecolor` | missing | R6a | |
-| `fogdistancestart` | missing | R6a | |
-| `fogdistanceend` | missing | R6a | |
-| `fogdistancestartdensity` | missing | R6a | |
-| `fogdistanceenddensity` | missing | R6a | |
-| `fogheight` | missing | R6a | |
-| `fogheightcolor` | missing | R6a | |
-| `fogheightstart` | missing | R6a | |
-| `fogheightend` | missing | R6a | |
-| `fogheightstartdensity` | missing | R6a | |
-| `fogheightenddensity` | missing | R6a | |
+| `transparentsorting` | inferred | R6a | 3D scenes: blended layers (particles, translucent or additive materials) after the others, farthest first by their own origin. That "farthest first" is the direction, and which layers count as blended, are inferred |
+| `fogdistance` | done | R6a | On or off is read when a layer is loaded; the other values follow user properties live |
+| `fogdistancecolor` | done | R6a |  |
+| `fogdistancestart` | done | R6a |  |
+| `fogdistanceend` | done | R6a |  |
+| `fogdistancestartdensity` | done | R6a |  |
+| `fogdistanceenddensity` | done | R6a |  |
+| `fogheight` | done | R6a | On or off is read when a layer is loaded; the other values follow user properties live |
+| `fogheightcolor` | done | R6a |  |
+| `fogheightstart` | done | R6a |  |
+| `fogheightend` | done | R6a |  |
+| `fogheightstartdensity` | done | R6a |  |
+| `fogheightenddensity` | done | R6a |  |
 | `lightconfig` | missing | R6b | |
 | Orthographic near/far fixed at plus and minus 2000 | done | R1 |  |
 | Fit mode: cover | done | R1 | `--scaling cover`, control `display alignment` |
@@ -176,10 +176,10 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Sound object (`sound`) | partial | R5b | See section 13 |
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
-| Sprite layer (`sprite`, occlusion test) | missing | R6a | Parsed as a placeholder so its children still position; the occlusion test is R6a |
+| Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
 | Light layer (`light`) | partial | R6a | Point lights fill the four lights older materials use (place by order in the scene, a fifth light takes the first place). The newer light kinds, shadows and cookies are R6b |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes. Skeletons and animation are R7, shadows and reflection R6b |
-| Camera paths layer (`camera` + `path`) | missing | R6a | Placeholder |
+| Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
 | Solid layer template | partial | R1 | Parsed |
@@ -355,7 +355,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | missing | R6b | |
 | Directional lights (2): `g_LDirectional_Color`, `g_LDirectional_Direction` | missing | R6b | |
 | Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | missing | R6b | |
-| Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | missing | R6a | |
+| Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | done | R6a | With the `FOG_DIST` / `FOG_HEIGHT` options for materials that have not set `FOG` to 0 |
 | HDR (1): `g_HDRParams` | missing | R2b | |
 | Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | missing | R7 | |
 | Morph targets (4): `g_MorphOffsets`, `g_MorphWeights`, `g_MorphBoneTransform`, `g_MorphBoneRules` | missing | R7 | |
@@ -454,7 +454,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `blending: normal` | done | R2b | |
 | `blending: translucent` | done | R2b | |
 | `blending: additive` | done | R2b | |
-| `blending: alphatocoverage` | partial | R6a | Parsed and set; it only changes anything on multisampled targets, which arrive with 3D |
+| `blending: alphatocoverage` | done | R6a | Has an effect where the target is multisampled: 3D scenes with anti-aliasing |
 | `alphawriting` | done | R2b | `default` writes alpha into a layer's own buffers and not into the scene |
 | `depthtest` | done | R2b | A material that does not name it: on when drawing into a 3D scene, off elsewhere |
 | `depthwrite` | done | R2b | As `depthtest`; blended passes (translucent, additive) never write depth in 3D scenes, as on Windows |
@@ -534,7 +534,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Display saturation (`wec_sa`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
 | Display hue shift (`wec_hue`) | done | R2b | The colour correction shader's maths (contrast around mid grey, then HSV); needs a Windows capture to verify |
 | Display colour options enable switch (`wec_e`) | partial | R2b | unchecked |
-| MSAA x2 / x4 / x8 (model layers) | missing | R6a | |
+| MSAA x2 / x4 / x8 (model layers) | done | R6a | The whole of a 3D scene is drawn multisampled (default x2), not only its models |
 | Screenshot of the rendered wallpaper | done | F0b | `--screenshot` |
 
 ## 10. Text
@@ -930,12 +930,12 @@ the rows are `inferred` until a capture of the same gallery exists.
 |---|---|---|---|
 | Perspective camera | done | R6a | Right-handed look-at and projection as decoded; camera shake moves eye and centre |
 | Depth buffer with reverse-Z | done | R6a | 32-bit float depth on the scene target; "greater" comparison |
-| Scene camera paths (`camera.paths`) | missing | R6a | |
-| Camera path layers (`options`, `eye`, `center`, `up`, `zoom`, `fov` tracks) | missing | R6a | |
-| Camera fade at the start and end of each path | missing | R6a | |
-| Transparent layer sorting | missing | R6a | |
-| Distance fog | missing | R6a | |
-| Height fog | missing | R6a | |
+| Scene camera paths (`camera.paths`) | done | R6a | Paths play in turn and start again; eased between timed places as decoded. That each path starts at its own time 0 is assumed |
+| Camera path layers (`options`, `eye`, `center`, `up`, `zoom`, `fov` tracks) | partial | R6a | The layer's own place, `fov` and `zoom`; no tracks |
+| Camera fade at the start and end of each path | inferred | R6a | To black over one second at each end of a path when there is more than one. The length and shape are guesses: Windows code for it was not found |
+| Transparent layer sorting | inferred | R6a | See `transparentsorting` |
+| Distance fog | done | R6a |  |
+| Height fog | done | R6a |  |
 | Model file reader (versions 4, 14, 17, 23) | done | R6a | Meshes of every version up to 23, 16- and 32-bit indices. Sections after the meshes (skeleton, animation) are skipped until R7. Bad data is dropped, where Windows stops the program |
 | Model layers with materials | done | R6a | One pass per material pass and mesh; vertex values wired by name |
 | Instanced models | missing | R6a | |
@@ -1146,7 +1146,7 @@ Windows-only keys are listed in section 28 instead.
 | `playbacksleep` | What to do when the display sleeps (default stop) | missing | A1a |
 | `apprules` | Per-application playback rules | missing | A1a |
 | `fps` | Frame limit for scenes (default 15) | partial | A1a |
-| `msaa` | Anti-aliasing level (default x2) | missing | R6a |
+| `msaa` | Anti-aliasing level (default x2) | done | R6a |
 | `resolution` | Texture resolution: full, half, auto (default full) | missing | R2a |
 | `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | partial | R6b | disabled and enabled work; ours defaults to enabled |
 | `shadows` | Shadow quality (default medium) | missing | R6b |
@@ -1576,26 +1576,26 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 26 | 11 | 29 | 0 | 7 | 0 | 73 |
-| 3. Layers | 10 | 15 | 34 | 0 | 2 | 2 | 63 |
+| 2. Scene and camera | 12 | 12 | 41 | 0 | 8 | 0 | 73 |
+| 3. Layers | 8 | 16 | 34 | 0 | 3 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 11 | 17 | 35 | 0 | 0 | 0 | 63 |
+| 5. Shaders and uniforms | 10 | 17 | 36 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
-| 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
+| 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
-| 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
+| 9. Post-processing | 2 | 2 | 7 | 0 | 1 | 0 | 12 |
 | 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
 | 12. SceneScript | 12 | 15 | 92 | 0 | 5 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
-| 16. 3D and lighting | 23 | 0 | 5 | 0 | 1 | 0 | 29 |
+| 16. 3D and lighting | 17 | 1 | 8 | 0 | 3 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
-| 21. Configuration keys | 72 | 14 | 1 | 0 | 0 | 0 | 87 |
+| 21. Configuration keys | 71 | 14 | 2 | 0 | 0 | 0 | 87 |
 | 22. App: Installed | 39 | 4 | 2 | 0 | 0 | 0 | 45 |
 | 23. App: property panel and presets | 22 | 6 | 11 | 0 | 0 | 0 | 39 |
 | 24. App: Workshop and Discover | 37 | 4 | 2 | 0 | 0 | 0 | 43 |
@@ -1604,4 +1604,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **482** | **163** | **479** | **0** | **82** | **40** | **1246** |
+| **Total** | **457** | **165** | **498** | **0** | **86** | **40** | **1246** |

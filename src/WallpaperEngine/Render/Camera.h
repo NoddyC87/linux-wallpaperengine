@@ -42,6 +42,35 @@ public:
     [[nodiscard]] static glm::vec2
     shakeOffset (float time, float speed, float amplitude, float roughness, float sceneHeight);
 
+    /** Where a camera is on its paths at some time */
+    struct PathPlace {
+	glm::vec3 eye = glm::vec3 (0.0f);
+	glm::vec3 center = glm::vec3 (0.0f, 0.0f, -1.0f);
+	glm::vec3 up = glm::vec3 (0.0f, 1.0f, 0.0f);
+	float zoom = 1.0f;
+	/** Which path, and seconds into it */
+	size_t path = 0;
+	float time = 0.0f;
+	/** How far the picture is faded to black around a change of path: 0 not at all, 1 black */
+	float fade = 0.0f;
+    };
+    /**
+     * Paths play one after the other and start again after the last. Between two timed places
+     * the camera eases out of the first and into the second. False when there is no path.
+     */
+    [[nodiscard]] static bool placeOnPaths (const std::vector<CameraPath>& paths, float time, PathPlace& place);
+    /** How long the picture takes to fade in at the start of a path and out at its end */
+    static constexpr float FadeSeconds = 1.0f;
+
+    /** A camera layer takes the camera over this frame; `fov` in degrees */
+    void follow (const glm::vec3& eye, const glm::vec3& center, const glm::vec3& up, float fov, float zoom);
+    /** Back to the scene's own camera */
+    void release () { this->m_following = false; }
+    /** How far the picture is faded to black this frame (camera paths with "camerafade") */
+    [[nodiscard]] float getFade () const { return this->m_fade; }
+    /** The angle of view of a 3D scene this frame, in degrees */
+    [[nodiscard]] float getCurrentFov () const { return this->m_currentFov; }
+
     [[nodiscard]] const glm::vec3& getCenter () const;
     [[nodiscard]] const glm::vec3& getEye () const;
     [[nodiscard]] const glm::vec3& getUp () const;
@@ -66,6 +95,11 @@ private:
     float m_height;
     bool m_isOrthogonal = false;
     bool m_reverseDepth = false;
+    bool m_following = false;
+    PathPlace m_followed = {};
+    float m_followedFov = 50.0f;
+    float m_fade = 0.0f;
+    float m_currentFov = 50.0f;
     glm::vec3 m_eyePosition = { 0.0f, 0.0f, 2000.0f };
     glm::vec3 m_viewRight = { 1.0f, 0.0f, 0.0f };
     glm::vec3 m_viewUp = { 0.0f, 1.0f, 0.0f };

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the model-3d micro-scene: two small compiled models, their materials and shader, and
-the scene that places them in front of a perspective camera.
+"""Writes the 3D micro-scenes (model-3d, camera-path, camera-layer): small compiled models, their
+materials and shaders, and the scenes that place them in front of a perspective camera.
 
 The model files are written by this script (a box and a plate; the container layout is simple
 enough to write by hand); nothing here comes from Wallpaper Engine. Run it again after changing
@@ -10,7 +10,8 @@ import json
 import struct
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent / "micro" / "model-3d"
+MICRO = Path(__file__).resolve().parent / "micro"
+ROOT = MICRO / "model-3d"
 POSITION, NORMAL, TEXCOORD = 1, 2, 8
 
 
@@ -68,9 +69,9 @@ def write_v23(path, meshes):
     path.write_bytes(out + b"\0")
 
 
-def material(name, values, **state):
+def material(name, values, shader="microlit", **state):
     path = ROOT / "materials" / f"{name}.json"
-    path.write_text(json.dumps({"passes": [{"shader": "microlit", "constantshadervalues": values, **state}]},
+    path.write_text(json.dumps({"passes": [{"shader": shader, "constantshadervalues": values, **state}]},
                                indent="\t") + "\n")
 
 
@@ -104,6 +105,14 @@ uniform vec3 g_LightAmbientColor;
 uniform vec3 g_EyePosition;
 uniform vec3 g_Tint; // {"material":"tint","default":"1 1 1"}
 uniform float g_Opacity; // {"material":"opacity","default":1}
+#if FOG_DIST
+uniform vec3 g_FogDistanceColor;
+uniform vec4 g_FogDistanceParams;
+#endif
+#if FOG_HEIGHT
+uniform vec3 g_FogHeightColor;
+uniform vec4 g_FogHeightParams;
+#endif
 
 varying vec3 v_Normal;
 varying vec3 v_World;
@@ -124,12 +133,51 @@ void main() {
 	}
 	vec2 cell = floor(v_TexCoord * 4.0);
 	float checker = mix(0.7, 1.0, mod(cell.x + cell.y, 2.0));
-	gl_FragColor = vec4(g_Tint * checker * light, g_Opacity);
+	vec3 colour = g_Tint * checker * light;
+#if FOG_HEIGHT
+	float high = saturate((v_World.y - g_FogHeightParams.x) / g_FogHeightParams.y);
+	colour = mix(colour, g_FogHeightColor, g_FogHeightParams.z + g_FogHeightParams.w * high * high);
+#endif
+#if FOG_DIST
+	float far = saturate((length(g_EyePosition - v_World) - g_FogDistanceParams.x) / g_FogDistanceParams.y);
+	colour = mix(colour, g_FogDistanceColor, g_FogDistanceParams.z + g_FogDistanceParams.w * far * far);
+#endif
+	gl_FragColor = vec4(colour, g_Opacity);
 }
 """
 
 
-def main():
+SPRITE_VERTEX = """// Conformance probe: a sprite that faces the camera. Written for this project.
+uniform mat4 g_ModelViewProjectionMatrix;
+uniform vec3 g_ViewUp;
+uniform vec3 g_ViewRight;
+
+attribute vec3 a_Position;
+attribute vec2 a_TexCoord;
+
+varying vec2 v_TexCoord;
+
+void main() {
+	vec3 position = a_Position + (g_ViewRight * (a_TexCoord.x - 0.5) + g_ViewUp * (a_TexCoord.y - 0.5)) * 0.5;
+	gl_Position = mul(vec4(position, 1.0), g_ModelViewProjectionMatrix);
+	v_TexCoord = a_TexCoord;
+}
+"""
+
+SPRITE_FRAGMENT = """// Conformance probe: a disc as strong as the layer's alpha. Written for this project.
+uniform float g_Alpha;
+
+varying vec2 v_TexCoord;
+
+void main() {
+	float disc = step(length(v_TexCoord - 0.5), 0.5);
+	gl_FragColor = vec4(1.0, 0.85, 0.3, disc * g_Alpha);
+}
+"""
+
+
+def write_assets():
+    """The models, materials and shaders every 3D micro-scene uses, into ROOT."""
     for folder in ("models", "materials", "shaders"):
         (ROOT / folder).mkdir(parents=True, exist_ok=True)
 
@@ -141,7 +189,8 @@ def main():
         (["materials/grey.json"], *plate),
         (["materials/green.json"], *post),
     ])
-    write_v14(ROOT / "models" / "pane.mdl", [(["materials/glass.json"], *box((0.9, 0.6, 0.01)))])
+    write_v14(ROOT / "models" / "pane.mdl",
+              [(["materials/glass.json", "materials/amber.json"], *box((0.9, 0.6, 0.01)))])
 
     material("red", {"tint": "0.9 0.25 0.2"})
     material("blue", {"tint": "0.2 0.4 0.95"})
@@ -149,22 +198,45 @@ def main():
     material("green", {"tint": "0.3 0.8 0.35"})
     # blended: it is tested against depth but never writes it
     material("glass", {"tint": "0.6 0.9 1.0", "opacity": 0.45}, blending="translucent", cullmode="nocull")
+    material("amber", {"tint": "1.0 0.6 0.1", "opacity": 0.6}, blending="translucent", cullmode="nocull")
+    material("disc", {}, shader="microsprite", blending="translucent", depthtest="disabled",
+             depthwrite="disabled", cullmode="nocull")
 
     (ROOT / "shaders" / "microlit.vert").write_text(VERTEX)
     (ROOT / "shaders" / "microlit.frag").write_text(FRAGMENT)
+    (ROOT / "shaders" / "microsprite.vert").write_text(SPRITE_VERTEX)
+    (ROOT / "shaders" / "microsprite.frag").write_text(SPRITE_FRAGMENT)
 
-    scene = {
+
+LIGHTS = [
+    {"id": 1, "name": "warm light", "light": "point", "origin": "2 3 2.5", "color": "1 0.9 0.75",
+     "intensity": 1.6, "radius": 9, "visible": True},
+    {"id": 2, "name": "cool light", "light": "point", "origin": "-3 1.5 1", "color": "0.3 0.5 1",
+     "intensity": 1.2, "radius": 7, "visible": True},
+]
+
+
+def general(**more):
+    return {
+        "ambientcolor": "0.12 0.12 0.16", "bloom": False, "clearcolor": "0.03 0.04 0.07",
+        "fov": 45, "nearz": 0.1, "farz": 100, "orthogonalprojection": None,
+        "skylightcolor": "0.12 0.12 0.16", **more,
+    }
+
+
+def write_scene(scene, title):
+    (ROOT / "scene.json").write_text(json.dumps(scene, indent="\t") + "\n")
+    (ROOT / "project.json").write_text(json.dumps({
+        "file": "scene.json", "general": {"properties": {}}, "title": title, "type": "scene",
+    }, indent="\t") + "\n")
+
+
+def model_scene():
+    write_assets()
+    write_scene({
         "camera": {"center": "0 0.35 0", "eye": "2.6 2.0 4.2", "up": "0 1 0"},
-        "general": {
-            "ambientcolor": "0.12 0.12 0.16", "bloom": False, "clearcolor": "0.03 0.04 0.07",
-            "fov": 45, "nearz": 0.1, "farz": 100, "orthogonalprojection": None,
-            "skylightcolor": "0.12 0.12 0.16",
-        },
-        "objects": [
-            {"id": 1, "name": "warm light", "light": "point", "origin": "2 3 2.5", "color": "1 0.9 0.75",
-             "intensity": 1.6, "radius": 9, "visible": True},
-            {"id": 2, "name": "cool light", "light": "point", "origin": "-3 1.5 1", "color": "0.3 0.5 1",
-             "intensity": 1.2, "radius": 7, "visible": True},
+        "general": general(),
+        "objects": LIGHTS + [
             {"id": 3, "name": "hidden light", "light": "point", "origin": "0 2 0", "color": "0 1 0",
              "intensity": 5, "radius": 20, "visible": False},
             # listed before the table it stands on and the box behind it: depth, not order, decides
@@ -181,12 +253,77 @@ def main():
             {"id": 16, "name": "missing model: a group", "model": "models/none.mdl", "origin": "0 0 0",
              "visible": True},
         ],
-    }
-    (ROOT / "scene.json").write_text(json.dumps(scene, indent="\t") + "\n")
-    (ROOT / "project.json").write_text(json.dumps({
-        "file": "scene.json", "general": {"properties": {}},
-        "title": "Conformance: models, lights and depth in a 3D scene", "type": "scene",
-    }, indent="\t") + "\n")
+    }, "Conformance: models, lights and depth in a 3D scene")
+
+
+def path_scene():
+    """A camera that follows two paths, fog, panes sorted by distance and a sprite half hidden."""
+    write_assets()
+    (ROOT / "scripts").mkdir(exist_ok=True)
+    (ROOT / "scripts" / "camera.json").write_text(json.dumps({"paths": [
+        {"duration": 4, "name": "round the front", "transforms": [
+            {"timestamp": 0, "eye": "-3 1.5 4.5", "center": "0 0.4 0", "up": "0 1 0"},
+            {"timestamp": 4, "eye": "3 2.5 4.5", "center": "0 0.4 0", "up": "0 1 0"},
+        ]},
+        {"duration": 3, "name": "from above, three places", "transforms": [
+            {"timestamp": 0, "eye": "0 5 3", "center": "0 0 0", "up": "0 1 0"},
+            {"timestamp": 1, "eye": "1 5 2", "center": "0.3 0 0", "up": "0 1 0"},
+            {"timestamp": 3, "eye": "2 3 1", "center": "0.3 0.3 0", "up": "0.2 1 0"},
+        ]},
+    ]}, indent="\t") + "\n")
+    write_scene({
+        # not used: the paths place the camera
+        "camera": {"center": "0 0 0", "eye": "0 0 20", "up": "0 1 0", "paths": ["scripts/camera.json"]},
+        "general": general(
+            camerafade=True, transparentsorting=True,
+            fogdistance=True, fogdistancecolor="0.5 0.55 0.7", fogdistancestart=4, fogdistanceend=9,
+            fogdistancestartdensity=0, fogdistanceenddensity=0.9,
+            fogheight=True, fogheightcolor="0.9 0.5 0.2", fogheightstart=0.9, fogheightend=1.6,
+            fogheightstartdensity=0, fogheightenddensity=0.7,
+        ),
+        "objects": LIGHTS + [
+            # the near pane is listed before the far one: sorting draws the far one first
+            {"id": 20, "name": "near pane", "model": "models/pane.mdl", "origin": "0.2 0.7 1.6", "visible": True},
+            {"id": 21, "name": "far pane", "model": "models/pane.mdl", "skin": 1, "origin": "-0.2 0.7 -1.4",
+             "visible": True},
+            {"id": 10, "name": "red box", "model": "models/box.mdl", "origin": "-0.3 0.52 0.2",
+             "angles": "0 0.5 0", "visible": True},
+            {"id": 12, "name": "table", "model": "models/table.mdl", "origin": "0 0 0", "visible": True},
+            {"id": 22, "name": "tall box, far away in the fog", "model": "models/box.mdl", "skin": 1,
+             "origin": "-1 1 -5", "scale": "1 2 1", "visible": True},
+            {"id": 30, "name": "sprite behind the red box's edge", "sprite": "materials/disc.json",
+             "origin": "-0.8 0.9 -0.6", "scale": "1.5 1.5 1.5", "visible": True},
+            {"id": 31, "name": "sprite in the open", "sprite": "materials/disc.json", "origin": "1.6 1.3 0",
+             "visible": True},
+        ],
+    }, "Conformance: camera paths, fade, fog, sorted panes and sprites")
+
+
+def layer_scene():
+    """A camera layer takes the camera over; another, hidden one, does not."""
+    write_assets()
+    write_scene({
+        "camera": {"center": "0 0 0", "eye": "0 0 20", "up": "0 1 0"},
+        "general": general(),
+        "objects": LIGHTS + [
+            {"id": 10, "name": "red box", "model": "models/box.mdl", "origin": "-0.3 0.52 0.2",
+             "angles": "0 0.5 0", "visible": True},
+            {"id": 12, "name": "table", "model": "models/table.mdl", "origin": "0 0 0", "visible": True},
+            {"id": 40, "name": "rig", "origin": "0 0 0", "angles": "0 0.6 0", "visible": True},
+            # looks down its own -z: from above and behind the rig's turn, tilted down, a wide view
+            {"id": 41, "name": "camera on the rig", "camera": "", "parent": 40, "origin": "0 2.2 4",
+             "angles": "-0.45 0 0.1", "fov": 70, "visible": True},
+            {"id": 42, "name": "hidden camera, listed later", "camera": "", "origin": "0 10 0",
+             "angles": "-1.57 0 0", "fov": 20, "visible": False},
+        ],
+    }, "Conformance: a camera layer")
+
+
+def main():
+    global ROOT
+    for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene)):
+        ROOT = MICRO / name
+        build()
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 #include "CFBO.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <algorithm>
 
 using namespace WallpaperEngine::Render;
 
@@ -131,6 +132,10 @@ CFBO::~CFBO () {
     if (this->m_depthbuffer != GL_NONE) {
 	glDeleteRenderbuffers (1, &this->m_depthbuffer);
     }
+    if (this->m_sampledFramebuffer != GL_NONE) {
+	glDeleteRenderbuffers (1, &this->m_sampledColour);
+	glDeleteFramebuffers (1, &this->m_sampledFramebuffer);
+    }
 }
 
 const std::string& CFBO::getName () const { return this->m_name; }
@@ -141,23 +146,43 @@ TextureFormat CFBO::getFormat () const { return this->m_format; }
 
 uint32_t CFBO::getFlags () const { return this->m_flags; }
 
-GLuint CFBO::getFramebuffer () const { return this->m_framebuffer; }
+GLuint CFBO::getFramebuffer () const {
+    if (this->m_sampledFramebuffer != GL_NONE) {
+	// whoever asks is about to draw (or to copy from it, which brings the samples together too)
+	this->m_sampledAhead = true;
+	return this->m_sampledFramebuffer;
+    }
+    return this->m_framebuffer;
+}
 
 GLuint CFBO::getDepthbuffer () const { return this->m_depthbuffer; }
 
-void CFBO::addDepth () const {
+void CFBO::addDepth (int samples) const {
     if (this->m_depthbuffer != GL_NONE) {
 	return;
     }
+    GLint limit = 1;
+    glGetIntegerv (GL_MAX_SAMPLES, &limit);
+    samples = std::clamp (samples, 1, std::max (limit, 1));
+    const auto width = static_cast<GLsizei> (this->m_resolution.x);
+    const auto height = static_cast<GLsizei> (this->m_resolution.y);
+
     GLint previous = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previous);
     glGenRenderbuffers (1, &this->m_depthbuffer);
     glBindRenderbuffer (GL_RENDERBUFFER, this->m_depthbuffer);
-    glRenderbufferStorage (
-	GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, static_cast<GLsizei> (this->m_resolution.x),
-	static_cast<GLsizei> (this->m_resolution.y)
-    );
-    glBindFramebuffer (GL_FRAMEBUFFER, this->m_framebuffer);
+    if (samples > 1) {
+	glRenderbufferStorageMultisample (GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT32F, width, height);
+	glGenRenderbuffers (1, &this->m_sampledColour);
+	glBindRenderbuffer (GL_RENDERBUFFER, this->m_sampledColour);
+	glRenderbufferStorageMultisample (GL_RENDERBUFFER, samples, GL_RGBA8, width, height);
+	glGenFramebuffers (1, &this->m_sampledFramebuffer);
+	glBindFramebuffer (GL_FRAMEBUFFER, this->m_sampledFramebuffer);
+	glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, this->m_sampledColour);
+    } else {
+	glRenderbufferStorage (GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, width, height);
+	glBindFramebuffer (GL_FRAMEBUFFER, this->m_framebuffer);
+    }
     glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, this->m_depthbuffer);
     if (glCheckFramebufferStatus (GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
 	sLog.error ("Cannot give ", this->m_name, " a depth buffer");
@@ -166,7 +191,41 @@ void CFBO::addDepth () const {
     glBindRenderbuffer (GL_RENDERBUFFER, 0);
 }
 
-GLuint CFBO::getTextureID (uint32_t imageIndex) const { return this->m_texture; }
+void CFBO::resolve () const {
+    if (this->m_sampledFramebuffer == GL_NONE || !this->m_sampledAhead) {
+	return;
+    }
+    this->m_sampledAhead = false;
+    const auto width = static_cast<GLint> (this->m_resolution.x);
+    const auto height = static_cast<GLint> (this->m_resolution.y);
+    GLint previousRead = 0, previousDraw = 0;
+    glGetIntegerv (GL_READ_FRAMEBUFFER_BINDING, &previousRead);
+    glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &previousDraw);
+    GLboolean mask[4] = {};
+    glGetBooleanv (GL_COLOR_WRITEMASK, mask);
+    const GLboolean scissor = glIsEnabled (GL_SCISSOR_TEST);
+    glColorMask (GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDisable (GL_SCISSOR_TEST);
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, this->m_sampledFramebuffer);
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, this->m_framebuffer);
+    glBlitFramebuffer (0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glColorMask (mask[0], mask[1], mask[2], mask[3]);
+    if (scissor) {
+	glEnable (GL_SCISSOR_TEST);
+    }
+    glBindFramebuffer (GL_READ_FRAMEBUFFER, static_cast<GLuint> (previousRead));
+    glBindFramebuffer (GL_DRAW_FRAMEBUFFER, static_cast<GLuint> (previousDraw));
+}
+
+GLuint CFBO::getReadFramebuffer () const {
+    this->resolve ();
+    return this->m_framebuffer;
+}
+
+GLuint CFBO::getTextureID (uint32_t imageIndex) const {
+    this->resolve ();
+    return this->m_texture;
+}
 
 uint32_t CFBO::getTextureWidth (uint32_t imageIndex) const { return this->m_resolution.x; }
 
