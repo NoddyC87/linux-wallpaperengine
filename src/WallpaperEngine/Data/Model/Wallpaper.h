@@ -106,6 +106,8 @@ struct SceneData {
 	    int width;
 	    int height;
 	    bool isAuto;
+	    /** A 3D scene: no fixed size, drawn with a perspective camera */
+	    bool perspective;
 	    UserSettingUniquePtr nearz;
 	    UserSettingUniquePtr farz;
 	    UserSettingUniquePtr fov;

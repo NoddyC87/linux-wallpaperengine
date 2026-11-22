@@ -1,4 +1,5 @@
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/Render/Objects/CParticle.h"
 #include "WallpaperEngine/Render/Objects/CSound.h"
 #include "WallpaperEngine/Render/Objects/CText.h"
@@ -93,13 +94,42 @@ CScene::CScene (
 	}
     }
 
-    this->m_parallaxPosition = { width / 2.0f, height / 2.0f };
+    this->m_perspective = scene->camera.projection.perspective;
+    if (this->m_perspective) {
+	// a 3D scene has no size of its own: it is drawn at the size of the screen
+	width = this->getContext ().getOutput ().getFullWidth ();
+	height = this->getContext ().getOutput ().getFullHeight ();
+	// depth as Wallpaper Engine has it needs a clip space from 0 to 1 (OpenGL 4.5)
+	this->m_reverseDepth = GLEW_VERSION_4_5 || GLEW_ARB_clip_control;
+	this->m_camera->setPerspectiveProjection (width, height, this->m_reverseDepth);
+    } else {
+	this->m_camera->setOrthogonalProjection (width, height);
+    }
 
-    // TODO: CONVERSION
-    this->m_camera->setOrthogonalProjection (width, height);
+    this->m_parallaxPosition = { width / 2.0f, height / 2.0f };
 
     // setup framebuffers here as they're required for the scene setup
     this->setupFramebuffers ();
+    if (this->m_perspective) {
+	this->m_sceneFBO->addDepth ();
+    }
+
+    // the four lights older shaders know: a light takes the first free place, a fifth the first
+    {
+	int taken = 0;
+	for (const auto& object : scene->objects) {
+	    if (!object->is<Light> ()) {
+		continue;
+	    }
+	    int slot = 0;
+	    while (slot < 4 && (taken & (1 << slot)) != 0) {
+		slot++;
+	    }
+	    slot = slot < 4 ? slot : 0;
+	    taken |= 1 << slot;
+	    const_cast<Light*> (object->as<Light> ())->slot = slot;
+	}
+    }
 
     const uint32_t sceneWidth = this->m_camera->getWidth ();
     const uint32_t sceneHeight = this->m_camera->getHeight ();
@@ -380,8 +410,10 @@ Render::CObject* CScene::dispatchObjectType (const Object& object) {
 	}
 
 	renderObject = new Objects::CParticle (*this, particleData);
+    } else if (object.is<ModelLayer> () && Objects::CModel::firstMaterial (*object.as<ModelLayer> ()) != nullptr) {
+	renderObject = new Objects::CModel (*this, *object.as<ModelLayer> ());
     } else {
-	sLog.error ("Unknown object type, creating placeholder, empty object: ", object.id);
+	// groups, lights and the kinds of layer nothing draws yet: they still place their children
 	renderObject = new CObject (*this, object);
     }
 
@@ -451,6 +483,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     // zoom and camera shake
     this->m_camera->update (g_Time);
+    this->updateLights ();
 
     // update the parallax position if required
     if (this->getScene ().camera.parallax.enabled->value->getBool ()
@@ -498,6 +531,14 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     // the clear colour can be bound to a user property, so it is read every frame; with
     // "clearenabled" off the previous frame stays and layers leave trails
+    if (this->m_perspective) {
+	// the far end of the depth range is what an empty scene holds
+	if (this->m_reverseDepth) {
+	    glClipControl (GL_LOWER_LEFT, GL_ZERO_TO_ONE);
+	}
+	glClearDepth (this->m_reverseDepth ? 0.0 : 1.0);
+	glDepthMask (GL_TRUE);
+    }
     if (this->getScene ().colors.clearEnabled->value->getBool ()) {
 	const glm::vec3 clearColor = this->getScene ().colors.clear->value->getVec3 ();
 	glClearColor (clearColor.r, clearColor.g, clearColor.b, 1.0f);
@@ -521,6 +562,42 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	}
 
 	cur->render ();
+    }
+
+    if (this->m_perspective) {
+	// what follows (other wallpapers, the picture on screen) expects the usual state
+	if (this->m_reverseDepth) {
+	    glClipControl (GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+	}
+	glClearDepth (1.0);
+	glDepthFunc (GL_LEQUAL);
+	glFrontFace (GL_CCW);
+	glDisable (GL_DEPTH_TEST);
+	glDisable (GL_CULL_FACE);
+	glDepthMask (GL_FALSE);
+    }
+}
+
+void CScene::updateLights () {
+    for (int slot = 0; slot < 4; slot++) {
+	this->m_lightPositions[slot] = glm::vec3 (0.0f);
+	this->m_lightColours[slot] = glm::vec4 (0.0f);
+    }
+    for (const auto& object : this->getScene ().objects) {
+	if (!object->is<Light> ()) {
+	    continue;
+	}
+	const auto* light = object->as<Light> ();
+	const CObject* drawn = this->getObject (light->id);
+	if (drawn == nullptr || !drawn->isEffectivelyVisible () || light->slot < 0 || light->slot > 3) {
+	    continue;
+	}
+	// in the space layers are drawn in, which is the scene's own space in 3D scenes
+	this->m_lightPositions[light->slot]
+	    = glm::vec3 (this->getSceneToDraw (*light) * this->getWorldMatrix (*light)[3]);
+	this->m_lightColours[light->slot] = glm::vec4 (
+	    light->color->value->getVec3 () * light->intensity->value->getFloat (), light->radius->value->getFloat ()
+	);
     }
 }
 
@@ -666,6 +743,10 @@ glm::mat4 CScene::getWorldMatrix (const Object& object) const {
 }
 
 glm::mat4 CScene::getSceneToDraw (const Object& object) const {
+    if (this->m_perspective) {
+	// layers of a 3D scene are drawn where they are
+	return glm::mat4 (1.0f);
+    }
     const glm::vec2 parallax = this->getParallaxOffset (object);
     glm::mat4 matrix = glm::translate (
 	glm::mat4 (1.0f),

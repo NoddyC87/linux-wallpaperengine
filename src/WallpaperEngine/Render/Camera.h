@@ -20,6 +20,16 @@ public:
     ~Camera ();
 
     void setOrthogonalProjection (const float width, const float height);
+    /**
+     * A 3D scene's camera, for a picture `width` by `height` pixels.
+     * @param reverseDepth near things get depth 1 and far things 0, as Wallpaper Engine draws
+     */
+    void setPerspectiveProjection (float width, float height, bool reverseDepth);
+    /**
+     * Wallpaper Engine's perspective projection (near is depth 1, far is depth 0), for a camera
+     * looking down -z. `fov` is the vertical angle in degrees.
+     */
+    [[nodiscard]] static glm::mat4 reversePerspective (float fov, float aspect, float nearz, float farz);
     /** Applies the scene's zoom and camera shake for this frame; `time` is scene time in seconds */
     void update (float time);
     /** Moves the view of an orthographic scene: scene units, y up (scripts move the camera) */
@@ -39,6 +49,12 @@ public:
     [[nodiscard]] const glm::mat4& getLookAt () const;
     [[nodiscard]] Wallpapers::CScene& getScene () const;
     [[nodiscard]] bool isOrthogonal () const;
+    /** Where the camera is, for shaders (g_EyePosition) */
+    [[nodiscard]] const glm::vec3* getEyePosition () const { return &this->m_eyePosition; }
+    [[nodiscard]] const glm::vec3* getViewRight () const { return &this->m_viewRight; }
+    [[nodiscard]] const glm::vec3* getViewUp () const { return &this->m_viewUp; }
+    [[nodiscard]] const glm::vec3* getViewForward () const { return &this->m_viewForward; }
+    [[nodiscard]] const glm::mat4* getViewProjection () const { return &this->m_viewProjection; }
     [[nodiscard]] float getWidth () const;
     [[nodiscard]] float getHeight () const;
     [[nodiscard]] float getFov () const;
@@ -49,6 +65,12 @@ private:
     float m_width;
     float m_height;
     bool m_isOrthogonal = false;
+    bool m_reverseDepth = false;
+    glm::vec3 m_eyePosition = { 0.0f, 0.0f, 2000.0f };
+    glm::vec3 m_viewRight = { 1.0f, 0.0f, 0.0f };
+    glm::vec3 m_viewUp = { 0.0f, 1.0f, 0.0f };
+    glm::vec3 m_viewForward = { 0.0f, 0.0f, -1.0f };
+    glm::mat4 m_viewProjection = glm::mat4 (1.0f);
     glm::mat4 m_projection = {};
     /** The projection without zoom */
     glm::mat4 m_baseProjection = {};

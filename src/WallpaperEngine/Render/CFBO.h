@@ -34,6 +34,8 @@ public:
     [[nodiscard]] uint32_t getSpritesheetFrames () const override;
     [[nodiscard]] float getSpritesheetDuration () const override;
 
+    /** Gives the target a depth buffer (3D scenes draw into one); once is enough */
+    void addDepth () const;
     /** Fills the target with one colour */
     void clear (const glm::vec4& colour) const;
     /**
@@ -49,7 +51,7 @@ public:
 
 private:
     GLuint m_framebuffer = GL_NONE;
-    GLuint m_depthbuffer = GL_NONE;
+    mutable GLuint m_depthbuffer = GL_NONE;
     GLuint m_texture = GL_NONE;
     glm::vec4 m_resolution = {};
     float m_scale = 0;

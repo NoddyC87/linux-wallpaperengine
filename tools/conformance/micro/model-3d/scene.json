@@ -1,0 +1,108 @@
+{
+	"camera": {
+		"center": "0 0.35 0",
+		"eye": "2.6 2.0 4.2",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.12 0.12 0.16",
+		"bloom": false,
+		"clearcolor": "0.03 0.04 0.07",
+		"fov": 45,
+		"nearz": 0.1,
+		"farz": 100,
+		"orthogonalprojection": null,
+		"skylightcolor": "0.12 0.12 0.16"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "warm light",
+			"light": "point",
+			"origin": "2 3 2.5",
+			"color": "1 0.9 0.75",
+			"intensity": 1.6,
+			"radius": 9,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "cool light",
+			"light": "point",
+			"origin": "-3 1.5 1",
+			"color": "0.3 0.5 1",
+			"intensity": 1.2,
+			"radius": 7,
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "hidden light",
+			"light": "point",
+			"origin": "0 2 0",
+			"color": "0 1 0",
+			"intensity": 5,
+			"radius": 20,
+			"visible": false
+		},
+		{
+			"id": 10,
+			"name": "red box",
+			"model": "models/box.mdl",
+			"origin": "-0.3 0.52 0.2",
+			"angles": "0 0.5 0",
+			"scale": "1 1 1",
+			"visible": true
+		},
+		{
+			"id": 11,
+			"name": "blue box (second skin), behind",
+			"model": "models/box.mdl",
+			"skin": 1,
+			"origin": "0.5 0.42 -0.5",
+			"angles": "0 -0.3 0",
+			"scale": "0.8 0.8 0.8",
+			"visible": true
+		},
+		{
+			"id": 12,
+			"name": "table",
+			"model": "models/table.mdl",
+			"origin": "0 0 0",
+			"visible": true
+		},
+		{
+			"id": 13,
+			"name": "small box on the red one",
+			"model": "models/box.mdl",
+			"skin": 1,
+			"parent": 10,
+			"origin": "0 0.75 0",
+			"angles": "0.4 0.4 0",
+			"scale": "0.4 0.4 0.4",
+			"visible": true
+		},
+		{
+			"id": 14,
+			"name": "hidden box",
+			"model": "models/box.mdl",
+			"origin": "0 2 0",
+			"visible": false
+		},
+		{
+			"id": 15,
+			"name": "pane in front",
+			"model": "models/pane.mdl",
+			"origin": "0.9 0.7 1.2",
+			"angles": "0 0.35 0",
+			"visible": true
+		},
+		{
+			"id": 16,
+			"name": "missing model: a group",
+			"model": "models/none.mdl",
+			"origin": "0 0 0",
+			"visible": true
+		}
+	]
+}

@@ -92,8 +92,8 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 |---|---|---|---|
 | `orthogonalprojection` `width` / `height` | done | R1 | |
 | `orthogonalprojection` `auto` | done | R1 | First image layer gives the size and is centred |
-| `orthogonalprojection` absent means perspective | partial | R6a | Detected (also `null` and zero sizes) and reported; rendering is R6a |
-| `camera` `center` / `eye` / `up` | partial | R6a | Parsed. Not applied to 2D scenes: a reference capture shows the stored eye does not move them |
+| `orthogonalprojection` absent means perspective | done | R6a | Also `null` and zero sizes. A 3D scene is drawn at the size of the screen |
+| `camera` `center` / `eye` / `up` | done | R6a | The camera of a 3D scene. Not applied to 2D scenes: a reference capture shows the stored eye does not move them |
 | `clearcolor` | done | R1 | Read every frame, so a bound colour changes live |
 | `clearenabled` | done | R1 |  |
 | `ambientcolor` | done | R1 | Passed to shaders |
@@ -129,10 +129,10 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `windenabled` | partial | R1 | Parsed; used by particles in R4 |
 | `winddirection` | partial | R1 | Parsed; used by particles in R4 |
 | `windstrength` | partial | R1 | Parsed; used by particles in R4 |
-| `fov` | missing | R6a | Parsed, unused |
+| `fov` | done | R6a | Vertical angle of a 3D scene, kept between 0.1 and 179.9 degrees |
 | `perspectiveoverridefov` | missing | R6a | |
-| `nearz` | partial | R6a | Parsed; orthographic range is our own |
-| `farz` | partial | R6a | Parsed; orthographic range is our own |
+| `nearz` | done | R6a | 3D scenes; 2D scenes have a fixed range, as on Windows |
+| `farz` | done | R6a | 3D scenes; 2D scenes have a fixed range, as on Windows |
 | `transparentsorting` | missing | R6a | |
 | `fogdistance` | missing | R6a | |
 | `fogdistancecolor` | missing | R6a | |
@@ -177,8 +177,8 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
 | Sprite layer (`sprite`, occlusion test) | missing | R6a | Parsed as a placeholder so its children still position; the occlusion test is R6a |
-| Light layer (`light`) | missing | R6b | Placeholder |
-| Model layer (`model`) | missing | R6a | Placeholder |
+| Light layer (`light`) | partial | R6a | Point lights fill the four lights older materials use (place by order in the scene, a fifth light takes the first place). The newer light kinds, shadows and cookies are R6b |
+| Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes. Skeletons and animation are R7, shadows and reflection R6b |
 | Camera paths layer (`camera` + `path`) | missing | R6a | Placeholder |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
@@ -293,7 +293,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Fragment stage | done | R2a | |
 | Geometry stage | partial | R4 | The translator accepts one; the shipped particle geometry shaders are used from R4 |
 | OpenGL 4.5 core context | done | F0b | Asks for 4.6, then 4.5, then 3.3 |
-| Zero-to-one depth range and reverse-Z support | missing | R6a | Clip control is available with the 4.5 context; switched on with the perspective camera |
+| Zero-to-one depth range and reverse-Z support | done | R6a | 3D scenes, when the driver has clip control (OpenGL 4.5); otherwise the usual depth range |
 | Dialect translation to GLSL (`mul`, `frac`, `lerp`, `texSample2D`, casts) | partial | R2a | Full helper set. 125 of 127 shipped programs compile, 290 of 298 with each option flipped (`tools/conformance/shaders.py`). Code that leans on Direct3D's silent conversions (a number assigned to a vector) still needs the narrow/wide varying rewrites and can fail |
 | `#include` | done | R2a | Spliced where it stands, includes of includes too |
 | Include-once rule | done | R2a |  |
@@ -331,8 +331,8 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Matrices (5): `g_ModelMatrix`, `g_ViewProjectionMatrix`, `g_ModelViewProjectionMatrix`, `g_ModelViewProjectionMatrixInverse`, `g_ModelMatrixInverse` | done | R2a |  |
 | Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | partial | R2b | `g_NormalModelMatrix` is real; the effect matrices are still the layer matrices or identity |
 | Matrices (6): `g_AltModelMatrix`, `g_AltNormalModelMatrix`, `g_AltViewProjectionMatrix`, `g_ViewportViewProjectionMatrices`, `g_EffectModelViewProjectionMatrixInverse`, `g_LayerModelMatrix` | partial | R6a | `g_EffectModelViewProjectionMatrixInverse` and `g_LayerModelMatrix` are set; the `Alt` and viewport matrices are 3D |
-| View vectors (6): `g_EyePosition`, `g_ViewRight`, `g_ViewUp`, `g_OrientationForward`, `g_OrientationRight`, `g_OrientationUp` | done | R2a | Defaults for a flat scene; particle systems set their own |
-| View vectors (1): `g_ViewForward` | done | R6a | Default for a flat scene |
+| View vectors (6): `g_EyePosition`, `g_ViewRight`, `g_ViewUp`, `g_OrientationForward`, `g_OrientationRight`, `g_OrientationUp` | done | R2a | From the camera in 3D scenes (particles get the camera in their own space); defaults for a flat scene |
+| View vectors (1): `g_ViewForward` | done | R6a | From the camera in 3D scenes |
 | Texture samplers (8): `g_Texture0` to `g_Texture7` | done | R2a | |
 | Texture samplers (2): `g_Texture8`, `g_Texture9` | done | R2a |  |
 | Texture resolution (8): `g_Texture0Resolution` to `g_Texture7Resolution` | done | R2a | Refreshed for every draw from what is bound; (2, 2, 2, 2) for an empty slot |
@@ -349,7 +349,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Render variables (2): `g_RenderVar0`, `g_RenderVar1` | partial | R2a | Zero outside particle systems; what Windows puts there for other layers is not known |
 | Render variables (3): `g_RenderVar2`, `g_RenderVar3`, `g_RenderVar4` | partial | R2a | Zero; meaning not known |
 | Scene light colours (2): `g_LightAmbientColor`, `g_LightSkylightColor` | done | R2a | |
-| Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | missing | R6a | |
+| Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | partial | R6a | Position, and colour times intensity with the radius: inferred from the shipped shaders, not decoded. `g_LightsColorPremultiplied` is missing |
 | Point lights (2): `g_LPoint_Color`, `g_LPoint_Origin` | missing | R6b | |
 | Spot lights (4): `g_LSpot_Color`, `g_LSpot_Origin`, `g_LSpot_Direction`, `g_LSpot_Exponent` | missing | R6b | |
 | Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | missing | R6b | |
@@ -456,9 +456,9 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `blending: additive` | done | R2b | |
 | `blending: alphatocoverage` | partial | R6a | Parsed and set; it only changes anything on multisampled targets, which arrive with 3D |
 | `alphawriting` | done | R2b | `default` writes alpha into a layer's own buffers and not into the scene |
-| `depthtest` | done | R2b | |
-| `depthwrite` | done | R2b | |
-| `cullmode` | done | R2b | |
+| `depthtest` | done | R2b | A material that does not name it: on when drawing into a 3D scene, off elsewhere |
+| `depthwrite` | done | R2b | As `depthtest`; blended passes (translucent, additive) never write depth in 3D scenes, as on Windows |
+| `cullmode` | done | R2b | A material that does not name it: back faces are culled in 3D scenes, nothing elsewhere |
 | Implicit combos from blending (`ADDITIVE`, `ALPHATOCOVERAGE`) | done | R2b |  |
 | Instance pass overrides merged over the material | partial | R2b | Options, constants and textures; render-state keys in an instance pass are not read (the editor does not write them) |
 | Multiply, minimum and maximum blend states | missing | R7 | Raised by the executor around child draws and masks |
@@ -569,7 +569,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `outline`, `outlinethickness`, `outlinecolor` | inferred | R3 | Shader path with the engine's scaling (thickness in text pixels, limit 5.1 atlas pixels); needs a capture |
 | `dropshadow`, `dropshadowsize`, `dropshadowopacity`, `dropshadowcolor`, `dropshadowoffset` | inferred | R3 | Shader path; positive offset is right and down; needs a capture |
 | `blur`, `blursize` | inferred | R3 | Shader path; needs a capture |
-| `depthtest` | missing | R6a | Only matters in 3D scenes |
+| `depthtest` | done | R6a | On in 3D scenes unless the material says otherwise; nearer wins |
 | Style keys bindable to properties and scripts | partial | R3 | Outline, blur, shadow and background keys follow user properties live; scripts reach the background keys and the layout keys (font, alignment, limits), not outline, blur and shadow, which the script API does not list |
 | Effects on text layers | done | R3 | The text draws into a target of its box plus padding and an image layer runs the effects; Audi F1's Perspective clock matches a Windows capture within a few pixels |
 | Relayout when text or style changes | partial | R3 | Text, point size and switching styles on or off; layout keys are fixed at load |
@@ -928,18 +928,18 @@ the rows are `inferred` until a capture of the same gallery exists.
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| Perspective camera | missing | R6a | |
-| Depth buffer with reverse-Z | missing | R6a | |
+| Perspective camera | done | R6a | Right-handed look-at and projection as decoded; camera shake moves eye and centre |
+| Depth buffer with reverse-Z | done | R6a | 32-bit float depth on the scene target; "greater" comparison |
 | Scene camera paths (`camera.paths`) | missing | R6a | |
 | Camera path layers (`options`, `eye`, `center`, `up`, `zoom`, `fov` tracks) | missing | R6a | |
 | Camera fade at the start and end of each path | missing | R6a | |
 | Transparent layer sorting | missing | R6a | |
 | Distance fog | missing | R6a | |
 | Height fog | missing | R6a | |
-| Model file reader (versions 4, 14, 17, 23) | partial | R6a | Static puppet mesh from versions 21 and 23 only |
-| Model layers with materials | missing | R6a | |
+| Model file reader (versions 4, 14, 17, 23) | done | R6a | Meshes of every version up to 23, 16- and 32-bit indices. Sections after the meshes (skeleton, animation) are skipped until R7. Bad data is dropped, where Windows stops the program |
+| Model layers with materials | done | R6a | One pass per material pass and mesh; vertex values wired by name |
 | Instanced models | missing | R6a | |
-| Legacy four-light uniforms | missing | R6a | |
+| Legacy four-light uniforms | inferred | R6a | Values inferred from the shipped shaders |
 | Light type `point` | missing | R6b | |
 | Light type `spot` | missing | R6b | |
 | Light type `tube` | missing | R6b | |
@@ -1576,21 +1576,21 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 27 | 15 | 24 | 0 | 7 | 0 | 73 |
-| 3. Layers | 12 | 13 | 34 | 0 | 2 | 2 | 63 |
+| 2. Scene and camera | 26 | 11 | 29 | 0 | 7 | 0 | 73 |
+| 3. Layers | 10 | 15 | 34 | 0 | 2 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 13 | 16 | 34 | 0 | 0 | 0 | 63 |
+| 5. Shaders and uniforms | 11 | 17 | 35 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 7 | 34 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 3 | 2 | 6 | 0 | 1 | 0 | 12 |
-| 10. Text | 1 | 3 | 23 | 0 | 6 | 0 | 33 |
+| 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
 | 12. SceneScript | 12 | 15 | 92 | 0 | 5 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
-| 16. 3D and lighting | 27 | 1 | 1 | 0 | 0 | 0 | 29 |
+| 16. 3D and lighting | 23 | 0 | 5 | 0 | 1 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
@@ -1604,4 +1604,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **492** | **165** | **468** | **0** | **81** | **40** | **1246** |
+| **Total** | **482** | **163** | **479** | **0** | **82** | **40** | **1246** |

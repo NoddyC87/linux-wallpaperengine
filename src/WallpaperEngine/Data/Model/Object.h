@@ -15,6 +15,7 @@
 #include "Model.h"
 #include "Types.h"
 #include "UserSetting.h"
+#include "WallpaperEngine/Data/Parsers/MdlParser.h"
 #include "WallpaperEngine/Data/Utils/TypeCaster.h"
 #include <memory>
 
@@ -722,5 +723,44 @@ public:
     explicit Text (ObjectData data, TextData textData) noexcept :
 	Object (std::move (data)), TextData (std::move (textData)) { };
     ~Text () override = default;
+};
+
+/** A 3D model placed in the scene */
+struct ModelLayerData {
+    /** The compiled model file */
+    std::string filename;
+    /** Which of the model's material sets is used */
+    int skin = 0;
+    Parsers::MdlFile mesh;
+    /** One per mesh of `mesh`, for the chosen skin; null when the material cannot be read */
+    std::vector<MaterialUniquePtr> materials;
+};
+
+class ModelLayer : public Object, public ModelLayerData {
+public:
+    explicit ModelLayer (ObjectData data, ModelLayerData modelData) noexcept :
+	Object (std::move (data)), ModelLayerData (std::move (modelData)) { }
+    ~ModelLayer () override = default;
+};
+
+/** A light of a 3D scene */
+struct LightData {
+    /** "point" (the kind older scenes have), "lpoint", "lspot", "ltube" or "ldirectional" */
+    std::string kind;
+    UserSettingUniquePtr color;
+    UserSettingUniquePtr intensity;
+    UserSettingUniquePtr radius;
+    UserSettingUniquePtr exponent;
+    UserSettingUniquePtr innerCone;
+    UserSettingUniquePtr outerCone;
+    /** Which of the four lights older shaders know this one is */
+    int slot = 0;
+};
+
+class Light : public Object, public LightData {
+public:
+    explicit Light (ObjectData data, LightData lightData) noexcept :
+	Object (std::move (data)), LightData (std::move (lightData)) { }
+    ~Light () override = default;
 };
 } // namespace WallpaperEngine::Data::Model

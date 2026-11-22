@@ -111,7 +111,11 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "wallpaperRegisterMediaPropertiesListener", "wallpaperRegisterMediaThumbnailListener",
 	    "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener" } },
     };
-    caps["models3d"] = false;
+    caps["models3d"] = {
+	{ "meshes", true },       { "perspectiveCamera", true }, { "lights", "four-point" },
+	{ "cameraPaths", false }, { "cameraLayers", false },     { "fog", false },
+	{ "skinning", false },    { "reflection", false },       { "shadows", false },
+    };
     caps["puppets"] = { { "staticMesh", true }, { "animation", false } };
     caps["led"] = false;
 

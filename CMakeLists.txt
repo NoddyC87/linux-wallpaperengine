@@ -465,6 +465,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Objects/CParticle.h
     src/WallpaperEngine/Render/Objects/CParticle.cpp
     src/WallpaperEngine/Render/Objects/CParticleOperators.cpp
+    src/WallpaperEngine/Render/Objects/CModel.cpp
+    src/WallpaperEngine/Render/Objects/CModel.h
     src/WallpaperEngine/Render/Objects/CText.h
     src/WallpaperEngine/Render/Objects/CText.cpp
     src/WallpaperEngine/Render/Text/TextLayout.h
@@ -525,6 +527,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Data/Parsers/ObjectParser.h
     src/WallpaperEngine/Data/Parsers/MaterialParser.cpp
     src/WallpaperEngine/Data/Parsers/MaterialParser.h
+    src/WallpaperEngine/Data/Parsers/MdlParser.cpp
+    src/WallpaperEngine/Data/Parsers/MdlParser.h
     src/WallpaperEngine/Data/Parsers/ModelParser.cpp
     src/WallpaperEngine/Data/Parsers/ModelParser.h
     src/WallpaperEngine/Data/Parsers/ShaderConstantParser.cpp
@@ -585,7 +589,8 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/MouseCoordinates.cpp
         src/WallpaperEngine/Testing/Cases/PropertyParser.cpp
         src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp
-        src/WallpaperEngine/Testing/Cases/Scripting.cpp)
+        src/WallpaperEngine/Testing/Cases/Scripting.cpp
+        src/WallpaperEngine/Testing/Cases/Models.cpp)
 endif()
 
 add_library(

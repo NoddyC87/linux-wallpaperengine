@@ -53,6 +53,25 @@ void Camera::setOrthogonalProjection (const float width, const float height) {
     this->m_isOrthogonal = true;
 }
 
+glm::mat4 Camera::reversePerspective (const float fov, const float aspect, const float nearz, const float farz) {
+    const float cot = 1.0f / std::tan (glm::radians (fov) * 0.5f);
+    glm::mat4 projection (0.0f);
+    projection[0][0] = cot / aspect;
+    projection[1][1] = cot;
+    projection[2][2] = nearz / (farz - nearz);
+    projection[2][3] = -1.0f;
+    projection[3][2] = nearz * farz / (farz - nearz);
+    return projection;
+}
+
+void Camera::setPerspectiveProjection (const float width, const float height, const bool reverseDepth) {
+    this->m_width = width;
+    this->m_height = height;
+    this->m_isOrthogonal = false;
+    this->m_reverseDepth = reverseDepth;
+    this->update (0.0f);
+}
+
 glm::vec2 Camera::shakeOffset (
     const float time, const float speed, const float amplitude, const float roughness, const float sceneHeight
 ) {
@@ -72,6 +91,49 @@ glm::vec2 Camera::shakeOffset (
 
 void Camera::update (const float time) {
     if (!this->m_isOrthogonal) {
+	glm::vec3 eye = this->m_camera.configuration.eye;
+	glm::vec3 center = this->m_camera.configuration.center;
+	glm::vec3 up = this->m_camera.configuration.up;
+
+	if (this->m_camera.shake.enabled->value->getBool ()) {
+	    const float rough = std::pow (this->m_camera.shake.roughness->value->getFloat (), 3.0f);
+	    const float amplitude = this->m_camera.shake.amplitude->value->getFloat () * 0.1f;
+	    const float speed = this->m_camera.shake.speed->value->getFloat ();
+	    const float phase = speed * speed * time;
+	    glm::vec3 direction = { std::cos (phase), std::sin (phase * 1.333f), std::sin (phase) };
+	    if (rough > 0.001f && rough != 1.0f) {
+		const float length = glm::length (direction);
+		if (length > 0.0f) {
+		    direction *= std::pow (length, rough) / length;
+		}
+	    }
+	    eye += direction * amplitude;
+	    center += direction * amplitude;
+	}
+	if (glm::length (center - eye) < 1e-6f) {
+	    center = eye + glm::vec3 (0.0f, 0.0f, -1.0f);
+	}
+	if (glm::length (glm::cross (center - eye, up)) < 1e-6f) {
+	    up = glm::vec3 (0.0f, 1.0f, 0.0f);
+	}
+
+	const float fov = glm::clamp (this->getFov (), 0.1f, 179.9f);
+	const float aspect = this->m_height > 0.0f ? this->m_width / this->m_height : 1.0f;
+	const float nearz = std::max (this->getNearZ (), 1e-4f);
+	const float farz = std::max (this->getFarZ (), nearz + 1e-3f);
+
+	this->m_baseProjection = this->m_reverseDepth ? reversePerspective (fov, aspect, nearz, farz)
+						      : glm::perspective (glm::radians (fov), aspect, nearz, farz);
+	// scenes are drawn with the top of the picture in the first row of the target
+	this->m_baseProjection[1][1] = -this->m_baseProjection[1][1];
+	this->m_projection = this->m_baseProjection;
+	this->m_lookat = glm::lookAt (eye, center, up);
+
+	this->m_eyePosition = eye;
+	this->m_viewForward = glm::normalize (center - eye);
+	this->m_viewRight = glm::normalize (glm::cross (this->m_viewForward, up));
+	this->m_viewUp = glm::cross (this->m_viewRight, this->m_viewForward);
+	this->m_viewProjection = this->m_projection * this->m_lookat;
 	return;
     }
 
@@ -90,4 +152,5 @@ void Camera::update (const float time) {
 	// the camera moves by `offset`, so the scene moves the other way; this space has y down
 	this->m_lookat = glm::translate (this->m_lookat, glm::vec3 (-offset.x, offset.y, 0.0f));
     }
+    this->m_viewProjection = this->m_projection * this->m_lookat;
 }

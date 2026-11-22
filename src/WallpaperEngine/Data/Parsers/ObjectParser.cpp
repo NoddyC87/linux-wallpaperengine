@@ -102,8 +102,12 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
     ObjectData basedata = parseBaseData (it, project);
 
     if (has ("model")) {
-	// 3D model or puppet layer: nothing draws it yet, but its children still hang off it
 	basedata.placeholderKind = "model";
+	if (isString ("model")) {
+	    if (auto model = parseModelLayer (it, project, basedata); model != nullptr) {
+		return model;
+	    }
+	}
     } else if (hasParticle) {
 	return parseParticle (it, project, std::move (basedata));
     } else if (isString ("image")) {
@@ -114,6 +118,18 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	return parseText (it, project, std::move (basedata));
     } else if (isString ("light")) {
 	basedata.placeholderKind = "light";
+	return std::make_unique<Light> (
+	    std::move (basedata),
+	    LightData {
+		.kind = it["light"].get<std::string> (),
+		.color = it.user ("color", project.properties, glm::vec3 (0.0f)),
+		.intensity = it.user ("intensity", project.properties, 0.0f),
+		.radius = it.user ("radius", project.properties, 1.0f),
+		.exponent = it.user ("exponent", project.properties, 2.0f),
+		.innerCone = it.user ("innercone", project.properties, 20.0f),
+		.outerCone = it.user ("outercone", project.properties, 30.0f),
+	    }
+	);
     } else if (has ("sound")) {
 	if (it["sound"].is_array ()) {
 	    return parseSound (it, project, std::move (basedata));
@@ -140,10 +156,52 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
     // everything else is a group: a node that only positions (and hides) its children
     if (!basedata.placeholderKind.empty ()) {
 	sLog.out (
-	    "Layer ", basedata.id, " (", basedata.name, ") is a ", basedata.placeholderKind, " layer, not drawn yet"
+	    "Layer ", basedata.id, " (", basedata.name, ") is a ", basedata.placeholderKind,
+	    " layer that is not drawn; it still places its children"
 	);
     }
     return std::make_unique<Object> (std::move (basedata));
+}
+
+ObjectUniquePtr ObjectParser::parseModelLayer (const JSON& it, const Project& project, ObjectData& base) {
+    ModelLayerData data { .filename = it["model"].get<std::string> (), .skin = it.optional ("skin", 0) };
+
+    try {
+	const auto stream = project.assetLocator->read (data.filename);
+	const std::vector<uint8_t> bytes { std::istreambuf_iterator<char> (*stream),
+					   std::istreambuf_iterator<char> () };
+	data.mesh = MdlParser::parse (bytes);
+    } catch (const std::exception& error) {
+	sLog.error ("Cannot read the model ", data.filename, " of layer ", base.id, ": ", error.what ());
+	return nullptr;
+    }
+    if (data.mesh.meshes.empty ()) {
+	sLog.error ("The model ", data.filename, " of layer ", base.id, " has no meshes that can be drawn");
+	return nullptr;
+    }
+    if (!data.mesh.sections.empty ()) {
+	sLog.out ("The model ", data.filename, " has a skeleton or animations: drawn in its rest pose for now");
+    }
+
+    for (const auto& mesh : data.mesh.meshes) {
+	MaterialUniquePtr material;
+	if (!mesh.materials.empty ()) {
+	    // a skin the model does not have is its first one
+	    const size_t skin = data.skin >= 0 && static_cast<size_t> (data.skin) < mesh.materials.size ()
+		? static_cast<size_t> (data.skin)
+		: 0;
+	    try {
+		material = MaterialParser::load (project, mesh.materials[skin]);
+	    } catch (const std::exception& error) {
+		sLog.error (
+		    "Cannot read the material ", mesh.materials[skin], " of ", data.filename, ": ", error.what ()
+		);
+	    }
+	}
+	data.materials.push_back (std::move (material));
+    }
+
+    return std::make_unique<ModelLayer> (std::move (base), std::move (data));
 }
 
 std::vector<int> ObjectParser::parseDependencies (const JSON& it) {

@@ -37,9 +37,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
     const int width = hasProjection && !isAuto ? static_cast<int> (projection->optional ("width", 0.0f)) : 0;
     const int height = hasProjection && !isAuto ? static_cast<int> (projection->optional ("height", 0.0f)) : 0;
 
-    if (!isAuto && (width == 0 || height == 0)) {
-	sLog.exception ("Perspective (3D) scenes are not supported yet");
-    }
+    const bool perspective = !isAuto && (width == 0 || height == 0);
 
     // defaults are Wallpaper Engine's own, used when a key is missing
 
@@ -85,6 +83,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
                     .width  = width,
                     .height = height,
                     .isAuto = isAuto,
+                    .perspective = perspective,
                     .nearz = general.user ("nearz", properties, 0.1f),
                     .farz = general.user ("farz", properties, 10000.0f),
                     .fov = general.user ("fov", properties, 50.0f)

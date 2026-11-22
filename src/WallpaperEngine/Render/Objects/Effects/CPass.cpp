@@ -152,37 +152,33 @@ void CPass::setupRenderFramebuffer () const {
 	    break;
     }
 
-    switch (this->m_pass.depthtest) {
-	case DepthtestMode_Enabled:
-	    glEnable (GL_DEPTH_TEST);
-	    glDepthFunc (GL_LEQUAL);
-	    break;
-	case DepthtestMode_Disabled:
-	default:
-	    glDisable (GL_DEPTH_TEST);
-	    break;
+    // Drawing into a 3D scene (the only target with depth): the states a material does not name
+    // are on, nearer wins, and blended passes never write depth. Elsewhere they are off.
+    const bool spatial = this->m_drawTo->getDepthbuffer () != GL_NONE;
+    const bool reverseDepth = this->m_renderable.getScene ().usesReverseDepth ();
+
+    if (this->m_pass.depthtest == DepthtestMode_Enabled
+	|| (spatial && this->m_pass.depthtest == DepthtestMode_Unknown)) {
+	glEnable (GL_DEPTH_TEST);
+	glDepthFunc (!spatial ? GL_LEQUAL : reverseDepth ? GL_GREATER : GL_LESS);
+    } else {
+	glDisable (GL_DEPTH_TEST);
     }
 
-    switch (this->m_pass.cullmode) {
-	case CullingMode_Normal:
-	    glEnable (GL_CULL_FACE);
-	    break;
-
-	case CullingMode_Disable:
-	default:
-	    glDisable (GL_CULL_FACE);
-	    break;
+    if (this->m_pass.cullmode == CullingMode_Normal || (spatial && this->m_pass.cullmode == CullingMode_Unknown)) {
+	glEnable (GL_CULL_FACE);
+    } else {
+	glDisable (GL_CULL_FACE);
     }
+    // the picture of a 3D scene is drawn upside down into its target, which turns triangles round
+    glFrontFace (spatial ? GL_CW : GL_CCW);
 
-    switch (this->m_pass.depthwrite) {
-	case DepthwriteMode_Enabled:
-	    glDepthMask (true);
-	    break;
-
-	case DepthwriteMode_Disabled:
-	default:
-	    glDepthMask (false);
-	    break;
+    const bool blended
+	= this->getBlendingMode () == BlendingMode_Translucent || this->getBlendingMode () == BlendingMode_Additive;
+    if (spatial) {
+	glDepthMask (this->m_pass.depthwrite != DepthwriteMode_Disabled && !blended);
+    } else {
+	glDepthMask (this->m_pass.depthwrite == DepthwriteMode_Enabled);
     }
 }
 
@@ -427,12 +423,11 @@ void CPass::setupRenderUniforms () {
 	    case Integer:
 		glUniform1iv (value->id, value->count, static_cast<const int*> (value->value));
 		break;
-	    // TODO: THESE MIGHT NEED SPECIAL TREATMENT? IDK ONLY SUPPORT 1 FOR NOW
 	    case Vector4:
-		glUniform4fv (value->id, 1, glm::value_ptr (*static_cast<const glm::vec4*> (value->value)));
+		glUniform4fv (value->id, value->count, glm::value_ptr (*static_cast<const glm::vec4*> (value->value)));
 		break;
 	    case Vector3:
-		glUniform3fv (value->id, 1, glm::value_ptr (*static_cast<const glm::vec3*> (value->value)));
+		glUniform3fv (value->id, value->count, glm::value_ptr (*static_cast<const glm::vec3*> (value->value)));
 		break;
 	    case Vector2:
 		glUniform2fv (value->id, 1, glm::value_ptr (*static_cast<const glm::vec2*> (value->value)));
@@ -934,10 +929,13 @@ void CPass::setupUniforms () {
     this->addUniform ("g_LayerModelMatrix", &this->m_modelMatrix);
     this->addUniform ("g_EffectModelViewProjectionMatrixInverse", &this->m_modelViewProjectionMatrixInverse);
     // a flat scene is looked at straight on; particle systems replace these with their own
-    this->addUniform ("g_EyePosition", glm::vec3 (0.0f, 0.0f, 2000.0f));
-    this->addUniform ("g_ViewForward", glm::vec3 (0.0f, 0.0f, -1.0f));
-    this->addUniform ("g_ViewRight", glm::vec3 (1.0f, 0.0f, 0.0f));
-    this->addUniform ("g_ViewUp", glm::vec3 (0.0f, 1.0f, 0.0f));
+    // 2D scenes are seen from in front; 3D scenes from wherever their camera is this frame
+    this->addUniform ("g_EyePosition", scene.getCamera ().getEyePosition ());
+    this->addUniform ("g_ViewForward", scene.getCamera ().getViewForward ());
+    this->addUniform ("g_ViewRight", scene.getCamera ().getViewRight ());
+    this->addUniform ("g_ViewUp", scene.getCamera ().getViewUp ());
+    this->addUniformArray ("g_LightsPosition", scene.getLightPositions (), 4);
+    this->addUniformArray ("g_LightsColorRadius", scene.getLightColours (), 4);
     this->addUniform ("g_OrientationForward", glm::vec3 (0.0f, 0.0f, 1.0f));
     this->addUniform ("g_OrientationRight", glm::vec3 (1.0f, 0.0f, 0.0f));
     this->addUniform ("g_OrientationUp", glm::vec3 (0.0f, 1.0f, 0.0f));
@@ -1150,6 +1148,14 @@ void CPass::addUniform (const std::string& name, glm::vec3 value) {
 
 void CPass::addUniform (const std::string& name, const glm::vec3* value) {
     this->addUniform (name, UniformType::Vector3, value, 1);
+}
+
+void CPass::addUniformArray (const std::string& name, const glm::vec3* value, const int count) {
+    this->addUniform (name, UniformType::Vector3, value, count);
+}
+
+void CPass::addUniformArray (const std::string& name, const glm::vec4* value, const int count) {
+    this->addUniform (name, UniformType::Vector4, value, count);
 }
 
 void CPass::addUniform (const std::string& name, const glm::vec3** value) {

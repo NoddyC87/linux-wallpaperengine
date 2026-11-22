@@ -1,5 +1,6 @@
 #include "GLSLContext.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <cstdlib>
 #include <map>
 
 #include <cassert>
@@ -185,6 +186,10 @@ GLSLContext::translate (const std::string& vertex, const std::string& fragment, 
 
 	if (!shader.parse (&BuiltInResource, 100, false, EShMsgDefault)) {
 	    sLog.error ("GLSL ", stage.name, " unit parsing Failed: ", shader.getInfoLog ());
+	    if (std::getenv ("LWE_SHADER_DUMP") != nullptr) {
+		// for whoever is working on the shader translation: the source that failed
+		sLog.error (*stage.source);
+	    }
 	    return {};
 	}
 	program.addShader (&shader);

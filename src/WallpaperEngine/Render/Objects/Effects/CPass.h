@@ -69,6 +69,9 @@ public:
     void addUniform (const std::string& name, const glm::vec3* value);
     void addUniform (const std::string& name, const glm::vec4* value);
     void addUniform (const std::string& name, const glm::mat4* value);
+    /** Arrays of vectors, read every frame */
+    void addUniformArray (const std::string& name, const glm::vec3* value, int count);
+    void addUniformArray (const std::string& name, const glm::vec4* value, int count);
 
 private:
     struct TextureChainEntry {

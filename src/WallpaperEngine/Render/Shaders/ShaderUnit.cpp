@@ -273,6 +273,10 @@ std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) con
 	if (!std::regex_search (source, vertexVec2Decl)) {
 	    continue;
 	}
+	// a shader that declares the value both ways (one per option) fills each itself
+	if (std::regex_search (source, std::regex ("\\bvarying\\s+vec4\\s+" + name + "\\s*;"))) {
+	    continue;
+	}
 
 	source = std::regex_replace (source, vertexVec2Decl, "varying vec4 " + name + ";");
 

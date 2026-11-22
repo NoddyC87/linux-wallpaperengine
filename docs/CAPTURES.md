@@ -77,3 +77,14 @@ it, and note what its text shows.
 A photo of the screen is enough; write the lines down if they differ from what this renderer
 shows for the same scene.
 
+
+## 3D scenes
+
+Two stills settle what is still inferred about 3D scenes:
+
+- `tools/conformance/micro/model-3d` (copy the folder into `projects/myprojects` and open it).
+  Its models are files written by this project, so the first question is whether Wallpaper
+  Engine draws them at all. If it does, a still at any time shows whether the lights have the
+  strength and reach assumed here (the scene does not move). Name it `micro-model-3d.png`.
+- The built-in "Techno" wallpaper, which has a camera that stands still. A still at any time,
+  named `builtin-techno.png`.

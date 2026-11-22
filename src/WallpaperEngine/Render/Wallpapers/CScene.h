@@ -35,6 +35,14 @@ public:
     /** The name of that screen; empty before the first frame */
     [[nodiscard]] const std::string& getScreenName () const { return this->m_screenName; }
     [[nodiscard]] Camera& getCamera () const;
+    /** A 3D scene: layers are placed in space and seen through a perspective camera */
+    [[nodiscard]] bool isPerspective () const { return this->m_perspective; }
+    /** 3D scenes give near things depth 1 and far things 0 when the graphics driver allows */
+    [[nodiscard]] bool usesReverseDepth () const { return this->m_reverseDepth; }
+    /** The four lights older shaders know: positions in the scene (g_LightsPosition) */
+    [[nodiscard]] const glm::vec3* getLightPositions () const { return this->m_lightPositions; }
+    /** Their colours times their intensities, and their radii (g_LightsColorRadius) */
+    [[nodiscard]] const glm::vec4* getLightColours () const { return this->m_lightColours; }
 
     [[nodiscard]] const Scene& getScene () const;
 
@@ -116,12 +124,17 @@ private:
     Render::CObject* createObject (const Object& object);
     Render::CObject* dispatchObjectType (const Object& object);
     void addObjectToRenderOrder (const Object& object);
+    void updateLights ();
 
     std::unique_ptr<Scripting::SceneBindings> m_scripts;
     glm::vec2 m_screenSize = { 0.0f, 0.0f };
     bool m_pointerDown = false;
     std::string m_screenName;
     std::unique_ptr<Camera> m_camera;
+    bool m_perspective = false;
+    bool m_reverseDepth = false;
+    glm::vec3 m_lightPositions[4] = {};
+    glm::vec4 m_lightColours[4] = {};
     ObjectUniquePtr m_bloomObjectData;
     CObject* m_bloomObject = nullptr;
     std::map<int, CObject*> m_objects = {};

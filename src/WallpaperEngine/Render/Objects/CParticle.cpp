@@ -1443,6 +1443,18 @@ void CParticle::updateMatrices () {
     m_viewUp = glm::vec3 (0.0f, 1.0f, 0.0f);
     m_viewRight = glm::vec3 (1.0f, 0.0f, 0.0f);
 
+    if (getScene ().isPerspective () && (m_particle.flags & 4) == 0) {
+	// in a 3D scene sprites face the camera wherever it is: its axes, in the layer's own space
+	const auto& camera = getScene ().getCamera ();
+	const glm::mat3 toLocal (m_modelMatrixInverse);
+	m_orientationRight = glm::normalize (toLocal * *camera.getViewRight ());
+	m_orientationUp = glm::normalize (toLocal * *camera.getViewUp ());
+	m_orientationForward = glm::normalize (toLocal * -*camera.getViewForward ());
+	m_viewRight = *camera.getViewRight ();
+	m_viewUp = *camera.getViewUp ();
+	m_eyePosition = *camera.getEyePosition ();
+    }
+
     this->updateParticleRenderVars ();
 }
 

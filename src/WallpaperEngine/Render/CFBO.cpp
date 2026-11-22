@@ -128,6 +128,9 @@ CFBO::~CFBO () {
     // free opengl texture and framebuffer
     glDeleteTextures (1, &this->m_texture);
     glDeleteFramebuffers (1, &this->m_framebuffer);
+    if (this->m_depthbuffer != GL_NONE) {
+	glDeleteRenderbuffers (1, &this->m_depthbuffer);
+    }
 }
 
 const std::string& CFBO::getName () const { return this->m_name; }
@@ -141,6 +144,27 @@ uint32_t CFBO::getFlags () const { return this->m_flags; }
 GLuint CFBO::getFramebuffer () const { return this->m_framebuffer; }
 
 GLuint CFBO::getDepthbuffer () const { return this->m_depthbuffer; }
+
+void CFBO::addDepth () const {
+    if (this->m_depthbuffer != GL_NONE) {
+	return;
+    }
+    GLint previous = 0;
+    glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previous);
+    glGenRenderbuffers (1, &this->m_depthbuffer);
+    glBindRenderbuffer (GL_RENDERBUFFER, this->m_depthbuffer);
+    glRenderbufferStorage (
+	GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, static_cast<GLsizei> (this->m_resolution.x),
+	static_cast<GLsizei> (this->m_resolution.y)
+    );
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_framebuffer);
+    glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, this->m_depthbuffer);
+    if (glCheckFramebufferStatus (GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+	sLog.error ("Cannot give ", this->m_name, " a depth buffer");
+    }
+    glBindFramebuffer (GL_FRAMEBUFFER, static_cast<GLuint> (previous));
+    glBindRenderbuffer (GL_RENDERBUFFER, 0);
+}
 
 GLuint CFBO::getTextureID (uint32_t imageIndex) const { return this->m_texture; }
 
