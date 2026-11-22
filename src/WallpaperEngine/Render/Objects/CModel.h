@@ -19,6 +19,19 @@ public:
     void render () override;
 
     [[nodiscard]] const ModelLayer& getModel () const { return this->m_model; }
+    /** The layer's meshes or materials were replaced: everything that draws them is made again */
+    void rebuild ();
+    /** Lets go of everything that draws the model (before its meshes or materials are replaced) */
+    void release ();
+    /**
+     * The numbers of one mesh changed and nothing else: they are sent to the graphics card.
+     * A mesh that grew, or whose layout changed, needs `rebuild`.
+     */
+    void meshChanged (size_t mesh, bool vertices, bool indices);
+    /** The pass of the model's materials in the order they are drawn (mesh by mesh); null past the last */
+    [[nodiscard]] Effects::CPass* findPass (int index) const;
+    /** The box around the model in the layer's own space; false when the model has none */
+    [[nodiscard]] static bool bounds (const ModelLayer& model, glm::vec3& boxMin, glm::vec3& boxMax);
     /** The first material of the model that could be read; null when none could */
     [[nodiscard]] static const Material* firstMaterial (const ModelLayer& model);
 
@@ -35,14 +48,22 @@ private:
 	Effects::CPass* pass = nullptr;
 	GLuint vao = GL_NONE;
 	GLint previousVao = 0;
+	GLsizei indexCount = 0;
+	GLenum indexType = GL_UNSIGNED_SHORT;
     };
     struct Part {
+	/** Which mesh of the model */
+	size_t mesh = 0;
+	size_t vertexBytes = 0;
+	size_t indexBytes = 0;
 	GLuint vertices = GL_NONE;
 	GLuint indices = GL_NONE;
 	GLsizei indexCount = 0;
 	GLenum indexType = GL_UNSIGNED_SHORT;
 	std::vector<std::unique_ptr<Draw>> draws;
     };
+
+    void build ();
 
     const ModelLayer& m_model;
     std::shared_ptr<FBOProvider> m_passFBOProvider;

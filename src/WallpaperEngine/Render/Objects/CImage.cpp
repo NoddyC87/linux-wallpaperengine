@@ -1177,8 +1177,11 @@ void CImage::updateScreenSpacePosition () {
 	);
     }
 
-    const glm::mat4 mvp = this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ()
-	* this->getScene ().getSceneToDraw (this->getImage ()) * world;
+    // "perspective" in a flat scene: a layer turned about x or y is seen with depth
+    const glm::mat4 view = this->getImage ().perspective && !this->getScene ().isPerspective ()
+	? this->getScene ().getCamera ().getFlatPerspective (this->getScene ().getScene ().perspectiveOverrideFov)
+	: this->getScene ().getCamera ().getProjection () * this->getScene ().getCamera ().getLookAt ();
+    const glm::mat4 mvp = view * this->getScene ().getSceneToDraw (this->getImage ()) * world;
 
     this->m_modelViewProjectionScreen = mvp;
     this->m_modelViewProjectionScreenInverse = glm::inverse (mvp);

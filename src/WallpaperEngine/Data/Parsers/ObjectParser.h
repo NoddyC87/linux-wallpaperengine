@@ -16,6 +16,8 @@ using namespace WallpaperEngine::Data::Model;
 class ObjectParser {
 public:
     static ObjectUniquePtr parse (const JSON& it, const Project& project);
+    /** Reads the material of every mesh of a model layer, for the layer's skin (again after the meshes changed) */
+    static void loadModelMaterials (const Project& project, ModelLayerData& data);
 
 private:
     static std::vector<int> parseDependencies (const JSON& it);

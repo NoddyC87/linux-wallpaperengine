@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the 3D micro-scenes (model-3d, camera-path, camera-layer): small compiled models, their
+"""Writes the 3D micro-scenes (model-3d, camera-path, camera-layer, cursor-3d, script-model): small compiled models, their
 materials and shaders, and the scenes that place them in front of a perspective camera.
 
 The model files are written by this script (a box and a plate; the container layout is simple
@@ -319,9 +319,226 @@ def layer_scene():
     }, "Conformance: a camera layer")
 
 
+CURSOR_BOX = """'use strict';
+// the box under the pointer turns yellow and puts a marker where the pointer meets it
+export function cursorEnter(event) {
+	thisLayer.setMaterialProperty('tint', new Vec3(1, 0.9, 0.1));
+	thisScene.getLayer('marker').origin = event.worldPosition;
+}
+export function update(value) { return value; }
+"""
+
+CURSOR_OTHER = """'use strict';
+// not under the pointer: it must stay as it is
+export function cursorEnter(event) { thisLayer.setMaterialProperty('tint', new Vec3(0, 1, 0)); }
+export function update(value) { return value; }
+"""
+
+CURSOR_SCENE = """'use strict';
+// the scene file leaves the camera far away: the script puts it in its place
+export function init(value) {
+	const camera = thisScene.getCameraTransforms();
+	camera.eye = new Vec3(2.6, 2.0, 4.2);
+	camera.center = new Vec3(0, 0.35, 0);
+	thisScene.setCameraTransforms(camera);
+	return value;
+}
+"""
+
+
+def cursor_scene():
+    """Cursor events in a 3D scene: the box the line of sight through the pointer meets."""
+    write_assets()
+    write_scene({
+        "camera": {"center": "0 0 0", "eye": "0 0 20", "up": "0 1 0"},
+        "general": general(camerashakespeed={"script": CURSOR_SCENE, "value": 3}),
+        "objects": LIGHTS + [
+            {"id": 10, "name": "red box", "model": "models/box.mdl", "origin": "-0.3 0.52 0.2",
+             "angles": "0 0.5 0", "visible": {"script": CURSOR_BOX, "value": True}, "solid": True},
+            {"id": 11, "name": "blue box", "model": "models/box.mdl", "skin": 1, "origin": "1.1 0.42 -0.5",
+             "scale": "0.8 0.8 0.8", "visible": {"script": CURSOR_OTHER, "value": True}, "solid": True},
+            {"id": 12, "name": "table", "model": "models/table.mdl", "origin": "0 0 0", "visible": True,
+             "solid": False},
+            {"id": 13, "name": "marker", "model": "models/box.mdl", "skin": 1, "origin": "0 -5 0",
+             "scale": "0.12 0.12 0.12", "visible": True, "solid": False},
+        ],
+    }, "Conformance: cursor events in a 3D scene")
+
+
+FLAT_VERTEX = """// Conformance probe: a model shaded by which way its faces look. Written for this project.
+uniform mat4 g_ModelMatrix;
+uniform mat4 g_ViewProjectionMatrix;
+
+attribute vec3 a_Position;
+attribute vec3 a_Normal;
+attribute vec2 a_TexCoord;
+
+varying vec3 v_Normal;
+varying vec2 v_TexCoord;
+
+void main() {
+	gl_Position = mul(mul(vec4(a_Position, 1.0), g_ModelMatrix), g_ViewProjectionMatrix);
+	v_Normal = a_Normal;
+	v_TexCoord = a_TexCoord;
+}
+"""
+
+FLAT_FRAGMENT = """// Conformance probe: a model shaded by which way its faces look. Written for this project.
+uniform vec3 g_Tint; // {"material":"tint","default":"1 1 1"}
+
+varying vec3 v_Normal;
+varying vec2 v_TexCoord;
+
+void main() {
+	float shade = 0.55 + 0.45 * dot(normalize(v_Normal), normalize(vec3(0.5, 0.3, 0.8)));
+	vec2 cell = floor(v_TexCoord * 4.0);
+	float checker = mix(0.75, 1.0, mod(cell.x + cell.y, 2.0));
+	gl_FragColor = vec4(g_Tint * shade * checker, 1.0);
+}
+"""
+
+SCRIPT_MODEL = """'use strict';
+// models built by a script: one shown twice (with depth and without), one whose numbers change
+// every frame, one replaced by other shapes after half a second
+const red = engine.registerAsset('materials/paintred.json', true);
+const blue = engine.registerAsset('materials/paintblue.json', true);
+const green = engine.registerAsset('materials/paintgreen.json', true);
+
+// a pyramid: every vertex as texture coordinate, position, normal
+function pyramid(s, h) {
+	const tip = [0, h, 0];
+	const base = [[-s, 0, s], [s, 0, s], [s, 0, -s], [-s, 0, -s]];
+	const out = [];
+	const face = (a, b, c, normal) => {
+		[[a, 0, 0], [b, 1, 0], [c, 0.5, 1]].forEach(([p, u, v]) => out.push(u, v, p[0], p[1], p[2], ...normal));
+	};
+	const slope = s / Math.hypot(s, h), rise = h / Math.hypot(s, h);
+	face(base[0], base[1], tip, [0, slope, rise]);
+	face(base[1], base[2], tip, [rise, slope, 0]);
+	face(base[2], base[3], tip, [0, slope, -rise]);
+	face(base[3], base[0], tip, [-rise, slope, 0]);
+	face(base[0], base[2], base[1], [0, -1, 0]);
+	face(base[0], base[3], base[2], [0, -1, 0]);
+	return new Float32Array(out);
+}
+
+const BARS = 5;
+const barNumbers = new Float32Array(BARS * 4 * 8);
+function bars(time) {
+	for (let i = 0; i < BARS; i++) {
+		const x = (i - BARS / 2) * 50, height = 90 + 70 * Math.sin(time * 3 + i);
+		[[x, 0, 0, 0], [x + 40, 0, 1, 0], [x + 40, height, 1, 1], [x, height, 0, 1]].forEach(([px, py, u, v], corner) => {
+			barNumbers.set([px, py, 0, 0, 0, 1, u, v], (i * 4 + corner) * 8);
+		});
+	}
+	return barNumbers;
+}
+
+let pyramidModel, turning, barModel, swapModel, failures = '';
+export function init(value) {
+	pyramidModel = thisScene.createModelData({
+		shapes: [{
+			vertexBuffer: pyramid(110, 190),
+			vertexFormat: [IModelData.UV, IModelData.POSITION, IModelData.NORMAL],
+			material: red
+		}],
+		boundingBoxMins: new Vec3(-110, 0, -110),
+		boundingBoxMaxs: new Vec3(110, 190, 110)
+	});
+	turning = thisScene.createLayer({ name: 'pyramid with depth', model: pyramidModel, origin: new Vec3(260, 120, 0), perspective: true });
+	turning.angles = new Vec3(25, 30, 0);
+	const flat = thisScene.createLayer({ name: 'pyramid without depth', model: pyramidModel, origin: '260 420 0' });
+	flat.angles = new Vec3(25, 30, 0);
+
+	const indices = new Uint16Array(BARS * 6);
+	for (let i = 0; i < BARS; i++) {
+		indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+	}
+	barModel = thisScene.createModelData({
+		shapes: [{
+			vertexBuffer: bars(0), indexBuffer: indices,
+			vertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV],
+			material: green, isVertexBufferDynamic: true
+		}]
+	});
+	thisScene.createLayer({ name: 'bars', model: barModel, origin: '660 200 0' });
+
+	// a triangle of three plain vertices...
+	swapModel = thisScene.createModelData({
+		vertexBuffer: new Float32Array([-100, -80, 0, 0, 0, 1, 0, 0, 100, -80, 0, 0, 0, 1, 1, 0, 0, 100, 0, 0, 0, 1, 0.5, 1]),
+		vertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV],
+		material: blue
+	});
+	thisScene.createLayer({ name: 'replaced', model: swapModel, origin: '1040 360 0' });
+	// ...that becomes a square and a smaller triangle of another colour
+	engine.setTimeout(() => {
+		swapModel.replaceData([
+			{
+				vertexBuffer: new Float32Array([-90, -90, 0, 0, 0, 1, 0, 0, 90, -90, 0, 0, 0, 1, 1, 0, 90, 90, 0, 0, 0, 1, 1, 1, -90, 90, 0, 0, 0, 1, 0, 1]),
+				indexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3])
+			},
+			{
+				vertexBuffer: new Float32Array([-60, 110, 0, 0, 0, 1, 0, 0, 60, 110, 0, 0, 0, 1, 1, 0, 0, 200, 0, 0, 0, 1, 0.5, 1]),
+				vertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV],
+				material: red
+			}
+		]);
+	}, 500);
+
+	// what must be refused
+	try { swapModel.applyData({ vertexBuffer: new Float32Array(24) }); failures += 'static '; } catch (error) { }
+	try { barModel.applyData({ vertexBuffer: new Float32Array(BARS * 4 * 8 + 8) }); failures += 'grown '; } catch (error) { }
+	try { thisScene.createModelData({ vertexBuffer: new Float32Array(7), vertexFormat: [IModelData.POSITION], material: red }); failures += 'ragged '; } catch (error) { }
+	if (failures !== '') {
+		console.error('accepted what it should refuse: ' + failures);
+	}
+	return value;
+}
+
+export function update(value) {
+	barModel.applyData({ vertexBuffer: bars(engine.runtime) });
+	return value;
+}
+
+// the pointer rests on the pyramid with depth: it turns yellow
+export function cursorEnter(event) {
+	turning.getMaterial(0).tint = failures === '' ? new Vec3(1, 0.85, 0.1) : new Vec3(1, 0, 1);
+}
+"""
+
+
+def script_scene():
+    """A flat scene whose script builds its models."""
+    for folder in ("materials", "shaders"):
+        (ROOT / folder).mkdir(parents=True, exist_ok=True)
+    (ROOT / "shaders" / "microflat.vert").write_text(FLAT_VERTEX)
+    (ROOT / "shaders" / "microflat.frag").write_text(FLAT_FRAGMENT)
+    for name, tint in (("paintred", "0.9 0.3 0.25"), ("paintblue", "0.25 0.45 0.95"), ("paintgreen", "0.3 0.8 0.4")):
+        material(name, {"tint": tint}, shader="microflat", cullmode="normal")
+    write_scene({
+        "camera": {"center": "0 0 -1", "eye": "0 0 0", "up": "0 1 0"},
+        "general": {
+            "ambientcolor": "0.3 0.3 0.3", "bloom": False, "clearcolor": "0.05 0.06 0.1",
+            "cameraparallax": False, "camerashakespeed": {"script": SCRIPT_MODEL, "value": 3},
+            "perspectiveoverridefov": 50,
+            "orthogonalprojection": {"width": 1280, "height": 720}, "skylightcolor": "0.3 0.3 0.3",
+        },
+        "objects": [
+            # two squares turned about the vertical: the first is drawn with depth, the second flat
+            {"id": 1, "name": "square with depth", "image": "models/util/solidlayer.json", "size": "150 150",
+             "origin": "900 620 0", "angles": "0 1.0 0", "color": "0.85 0.6 0.2", "perspective": True,
+             "visible": True, "solid": False},
+            {"id": 2, "name": "square without depth", "image": "models/util/solidlayer.json", "size": "150 150",
+             "origin": "1120 620 0", "angles": "0 1.0 0", "color": "0.85 0.6 0.2", "visible": True,
+             "solid": False},
+        ],
+    }, "Conformance: models built by a script")
+
+
 def main():
     global ROOT
-    for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene)):
+    for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene),
+                        ("cursor-3d", cursor_scene), ("script-model", script_scene)):
         ROOT = MICRO / name
         build()
 

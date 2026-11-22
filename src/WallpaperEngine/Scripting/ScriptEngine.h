@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,43 @@ extern "C" {
 }
 
 namespace WallpaperEngine::Scripting {
+/** What a script does to a model it builds (`thisScene.createModelData` and the object that gives) */
+struct ModelDataChange {
+    enum class Kind {
+	/** A shape of a new model */
+	Shape,
+	/** New numbers for a shape, of the same kind and no more of them (may come every frame) */
+	Apply,
+	/** A shape replaced by whatever is given; what is not given stays */
+	Replace,
+	/** A shape taken away */
+	Remove,
+	/** The box around the whole model */
+	Bounds,
+	/** The shapes sent since the last time are complete: layers showing the model follow */
+	Commit,
+	/** The model is no longer needed */
+	Destroy,
+    };
+    Kind kind = Kind::Commit;
+    /** The name layers refer to the model by */
+    std::string model;
+    int shape = 0;
+    bool hasVertices = false;
+    std::span<const float> vertices;
+    /** `hasIndices` without any: the shape loses its indices (every three vertices are a triangle) */
+    bool hasIndices = false;
+    std::vector<uint32_t> indices;
+    bool hasFormat = false;
+    std::vector<std::string> format;
+    bool hasMaterial = false;
+    std::string material;
+    bool dynamicVertices = false;
+    bool dynamicIndices = false;
+    glm::vec3 boundsMin = glm::vec3 (0.0f);
+    glm::vec3 boundsMax = glm::vec3 (0.0f);
+};
+
 /** What a script engine needs from whatever it runs in (a scene, or a test) */
 struct ScriptHost {
     /** A text file of the wallpaper or of Wallpaper Engine's assets; nothing when it is missing */
@@ -41,6 +79,8 @@ struct ScriptHost {
     /** A file a script wants to create layers from; returns the name scripts refer to it by */
     std::function<std::string (const std::string& file, bool precache)> asset;
     std::function<bool (const std::string& property)> shortcut;
+    /** A script builds or changes a model; the text of an error for the script, empty when fine */
+    std::function<std::string (const ModelDataChange& change)> modelData;
     /** Where `localStorage` is kept; nothing keeps it in memory only */
     std::optional<std::filesystem::path> storageFile;
     /** The part of the storage this screen has to itself */

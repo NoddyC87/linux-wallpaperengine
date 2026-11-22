@@ -73,6 +73,8 @@ private:
     [[nodiscard]] ScriptValue createLayer (const std::vector<ScriptValue>& arguments);
     [[nodiscard]] ScriptValue destroyLayer (const std::vector<ScriptValue>& arguments);
     void destroyPending ();
+    /** A script builds or changes a model (ModelBindings.cpp); the text of an error, empty when fine */
+    [[nodiscard]] std::string changeModelData (const ModelDataChange& change);
 
     Render::Wallpapers::CScene& m_scene;
     std::unique_ptr<ScriptEngine> m_engine;
@@ -87,6 +89,23 @@ private:
     std::map<int, int> m_videoTextures;
     /** Functions scripts want called when a layer's video ends: scene id of the layer, callback */
     std::vector<std::pair<int, int>> m_videoEnded;
+    /** The models scripts built, by name: every shape as the script gave it */
+    struct ScriptShape {
+	bool present = false;
+	std::vector<float> vertices;
+	std::vector<uint32_t> indices;
+	std::vector<std::string> format;
+	std::string material;
+	bool dynamicVertices = false;
+	bool dynamicIndices = false;
+    };
+    struct ScriptModel {
+	std::vector<ScriptShape> shapes;
+	bool hasBounds = false;
+	glm::vec3 boundsMin = glm::vec3 (0.0f);
+	glm::vec3 boundsMax = glm::vec3 (0.0f);
+    };
+    std::map<std::string, ScriptModel> m_models;
     /** Layers scripts removed this frame: they go once every script has run */
     std::vector<int> m_pendingDestroy;
     /** Where the camera was when the scene loaded: moving it pans the scene */

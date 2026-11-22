@@ -734,6 +734,10 @@ struct ModelLayerData {
     Parsers::MdlFile mesh;
     /** One per mesh of `mesh`, for the chosen skin; null when the material cannot be read */
     std::vector<MaterialUniquePtr> materials;
+    /** In a flat scene: drawn with depth, so that turning it shows it from the side */
+    bool perspective = false;
+    /** Whether an animation may move the whole model (kept for scripts until models are animated) */
+    bool rootMotion = true;
 };
 
 class ModelLayer : public Object, public ModelLayerData {
@@ -770,6 +774,8 @@ struct CameraLayerData {
     UserSettingUniquePtr fov;
     /** Magnification (2D scenes) */
     UserSettingUniquePtr zoom;
+    /** How the layer's own paths follow each other: "sequential" or "random" (kept for scripts) */
+    std::string queueMode = "sequential";
 };
 
 class CameraLayer : public Object, public CameraLayerData {

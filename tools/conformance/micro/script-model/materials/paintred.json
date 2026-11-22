@@ -1,0 +1,11 @@
+{
+	"passes": [
+		{
+			"shader": "microflat",
+			"constantshadervalues": {
+				"tint": "0.9 0.3 0.25"
+			},
+			"cullmode": "normal"
+		}
+	]
+}

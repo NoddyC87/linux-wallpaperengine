@@ -2,11 +2,13 @@
 
 #include <filesystem>
 
+#include <map>
 #include <memory>
 #include <string>
 
 #include "Types.h"
 #include "WallpaperEngine/Assets/AssetLocator.h"
+#include "WallpaperEngine/Data/Parsers/MdlParser.h"
 
 namespace WallpaperEngine::Data::Model {
 using namespace WallpaperEngine::Assets;
@@ -36,5 +38,7 @@ struct Project {
      */
     std::filesystem::path sourceImage = {};
     std::string sourceImageTexture = {};
+    /** Models the scene's scripts built, by the name layers refer to them with */
+    std::map<std::string, Parsers::MdlFile> scriptModels = {};
 };
 };

@@ -1,0 +1,48 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.06 0.1",
+		"cameraparallax": false,
+		"camerashakespeed": {
+			"script": "'use strict';\n// models built by a script: one shown twice (with depth and without), one whose numbers change\n// every frame, one replaced by other shapes after half a second\nconst red = engine.registerAsset('materials/paintred.json', true);\nconst blue = engine.registerAsset('materials/paintblue.json', true);\nconst green = engine.registerAsset('materials/paintgreen.json', true);\n\n// a pyramid: every vertex as texture coordinate, position, normal\nfunction pyramid(s, h) {\n\tconst tip = [0, h, 0];\n\tconst base = [[-s, 0, s], [s, 0, s], [s, 0, -s], [-s, 0, -s]];\n\tconst out = [];\n\tconst face = (a, b, c, normal) => {\n\t\t[[a, 0, 0], [b, 1, 0], [c, 0.5, 1]].forEach(([p, u, v]) => out.push(u, v, p[0], p[1], p[2], ...normal));\n\t};\n\tconst slope = s / Math.hypot(s, h), rise = h / Math.hypot(s, h);\n\tface(base[0], base[1], tip, [0, slope, rise]);\n\tface(base[1], base[2], tip, [rise, slope, 0]);\n\tface(base[2], base[3], tip, [0, slope, -rise]);\n\tface(base[3], base[0], tip, [-rise, slope, 0]);\n\tface(base[0], base[2], base[1], [0, -1, 0]);\n\tface(base[0], base[3], base[2], [0, -1, 0]);\n\treturn new Float32Array(out);\n}\n\nconst BARS = 5;\nconst barNumbers = new Float32Array(BARS * 4 * 8);\nfunction bars(time) {\n\tfor (let i = 0; i < BARS; i++) {\n\t\tconst x = (i - BARS / 2) * 50, height = 90 + 70 * Math.sin(time * 3 + i);\n\t\t[[x, 0, 0, 0], [x + 40, 0, 1, 0], [x + 40, height, 1, 1], [x, height, 0, 1]].forEach(([px, py, u, v], corner) => {\n\t\t\tbarNumbers.set([px, py, 0, 0, 0, 1, u, v], (i * 4 + corner) * 8);\n\t\t});\n\t}\n\treturn barNumbers;\n}\n\nlet pyramidModel, turning, barModel, swapModel, failures = '';\nexport function init(value) {\n\tpyramidModel = thisScene.createModelData({\n\t\tshapes: [{\n\t\t\tvertexBuffer: pyramid(110, 190),\n\t\t\tvertexFormat: [IModelData.UV, IModelData.POSITION, IModelData.NORMAL],\n\t\t\tmaterial: red\n\t\t}],\n\t\tboundingBoxMins: new Vec3(-110, 0, -110),\n\t\tboundingBoxMaxs: new Vec3(110, 190, 110)\n\t});\n\tturning = thisScene.createLayer({ name: 'pyramid with depth', model: pyramidModel, origin: new Vec3(260, 120, 0), perspective: true });\n\tturning.angles = new Vec3(25, 30, 0);\n\tconst flat = thisScene.createLayer({ name: 'pyramid without depth', model: pyramidModel, origin: '260 420 0' });\n\tflat.angles = new Vec3(25, 30, 0);\n\n\tconst indices = new Uint16Array(BARS * 6);\n\tfor (let i = 0; i < BARS; i++) {\n\t\tindices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);\n\t}\n\tbarModel = thisScene.createModelData({\n\t\tshapes: [{\n\t\t\tvertexBuffer: bars(0), indexBuffer: indices,\n\t\t\tvertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV],\n\t\t\tmaterial: green, isVertexBufferDynamic: true\n\t\t}]\n\t});\n\tthisScene.createLayer({ name: 'bars', model: barModel, origin: '660 200 0' });\n\n\t// a triangle of three plain vertices...\n\tswapModel = thisScene.createModelData({\n\t\tvertexBuffer: new Float32Array([-100, -80, 0, 0, 0, 1, 0, 0, 100, -80, 0, 0, 0, 1, 1, 0, 0, 100, 0, 0, 0, 1, 0.5, 1]),\n\t\tvertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV],\n\t\tmaterial: blue\n\t});\n\tthisScene.createLayer({ name: 'replaced', model: swapModel, origin: '1040 360 0' });\n\t// ...that becomes a square and a smaller triangle of another colour\n\tengine.setTimeout(() => {\n\t\tswapModel.replaceData([\n\t\t\t{\n\t\t\t\tvertexBuffer: new Float32Array([-90, -90, 0, 0, 0, 1, 0, 0, 90, -90, 0, 0, 0, 1, 1, 0, 90, 90, 0, 0, 0, 1, 1, 1, -90, 90, 0, 0, 0, 1, 0, 1]),\n\t\t\t\tindexBuffer: new Uint16Array([0, 1, 2, 0, 2, 3])\n\t\t\t},\n\t\t\t{\n\t\t\t\tvertexBuffer: new Float32Array([-60, 110, 0, 0, 0, 1, 0, 0, 60, 110, 0, 0, 0, 1, 1, 0, 0, 200, 0, 0, 0, 1, 0.5, 1]),\n\t\t\t\tvertexFormat: [IModelData.POSITION, IModelData.NORMAL, IModelData.UV],\n\t\t\t\tmaterial: red\n\t\t\t}\n\t\t]);\n\t}, 500);\n\n\t// what must be refused\n\ttry { swapModel.applyData({ vertexBuffer: new Float32Array(24) }); failures += 'static '; } catch (error) { }\n\ttry { barModel.applyData({ vertexBuffer: new Float32Array(BARS * 4 * 8 + 8) }); failures += 'grown '; } catch (error) { }\n\ttry { thisScene.createModelData({ vertexBuffer: new Float32Array(7), vertexFormat: [IModelData.POSITION], material: red }); failures += 'ragged '; } catch (error) { }\n\tif (failures !== '') {\n\t\tconsole.error('accepted what it should refuse: ' + failures);\n\t}\n\treturn value;\n}\n\nexport function update(value) {\n\tbarModel.applyData({ vertexBuffer: bars(engine.runtime) });\n\treturn value;\n}\n\n// the pointer rests on the pyramid with depth: it turns yellow\nexport function cursorEnter(event) {\n\tturning.getMaterial(0).tint = failures === '' ? new Vec3(1, 0.85, 0.1) : new Vec3(1, 0, 1);\n}\n",
+			"value": 3
+		},
+		"perspectiveoverridefov": 50,
+		"orthogonalprojection": {
+			"width": 1280,
+			"height": 720
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "square with depth",
+			"image": "models/util/solidlayer.json",
+			"size": "150 150",
+			"origin": "900 620 0",
+			"angles": "0 1.0 0",
+			"color": "0.85 0.6 0.2",
+			"perspective": true,
+			"visible": true,
+			"solid": false
+		},
+		{
+			"id": 2,
+			"name": "square without depth",
+			"image": "models/util/solidlayer.json",
+			"size": "150 150",
+			"origin": "1120 620 0",
+			"angles": "0 1.0 0",
+			"color": "0.85 0.6 0.2",
+			"visible": true,
+			"solid": false
+		}
+	]
+}

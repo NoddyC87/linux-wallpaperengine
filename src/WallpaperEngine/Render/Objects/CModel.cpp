@@ -21,7 +21,9 @@ const Material* CModel::firstMaterial (const ModelLayer& model) {
 CModel::CModel (Wallpapers::CScene& scene, const ModelLayer& model) :
     CObject (scene, model), CRenderable (scene, model, *firstMaterial (model)), m_model (model) { }
 
-CModel::~CModel () {
+CModel::~CModel () { this->release (); }
+
+void CModel::release () {
     for (auto& part : this->m_parts) {
 	for (const auto& draw : part.draws) {
 	    delete draw->pass;
@@ -30,6 +32,83 @@ CModel::~CModel () {
 	glDeleteBuffers (1, &part.vertices);
 	glDeleteBuffers (1, &part.indices);
     }
+    this->m_parts.clear ();
+}
+
+void CModel::rebuild () {
+    this->release ();
+    this->build ();
+}
+
+void CModel::meshChanged (const size_t mesh, const bool vertices, const bool indices) {
+    if (mesh >= this->m_model.mesh.meshes.size ()) {
+	return;
+    }
+    const auto& data = this->m_model.mesh.meshes[mesh];
+    for (auto& part : this->m_parts) {
+	if (part.mesh != mesh) {
+	    continue;
+	}
+	const GLenum type = data.wideIndices ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
+	if (data.vertices.size () > part.vertexBytes || data.indices.size () > part.indexBytes
+	    || type != part.indexType) {
+	    this->rebuild ();
+	    return;
+	}
+	if (vertices) {
+	    glBindBuffer (GL_ARRAY_BUFFER, part.vertices);
+	    glBufferSubData (
+		GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr> (data.vertices.size ()), data.vertices.data ()
+	    );
+	    glBindBuffer (GL_ARRAY_BUFFER, 0);
+	}
+	if (indices) {
+	    // index buffers are bound through a vertex array: use the part's own
+	    GLint previousVao = 0;
+	    glGetIntegerv (GL_VERTEX_ARRAY_BINDING, &previousVao);
+	    if (!part.draws.empty ()) {
+		glBindVertexArray (part.draws.front ()->vao);
+		glBufferSubData (
+		    GL_ELEMENT_ARRAY_BUFFER, 0, static_cast<GLsizeiptr> (data.indices.size ()), data.indices.data ()
+		);
+		glBindVertexArray (static_cast<GLuint> (previousVao));
+	    }
+	    part.indexCount = static_cast<GLsizei> (data.indexCount ());
+	    for (const auto& draw : part.draws) {
+		draw->indexCount = part.indexCount;
+	    }
+	}
+	return;
+    }
+}
+
+Effects::CPass* CModel::findPass (int index) const {
+    for (const auto& part : this->m_parts) {
+	for (const auto& draw : part.draws) {
+	    if (index-- == 0) {
+		return draw->pass;
+	    }
+	}
+    }
+    return nullptr;
+}
+
+bool CModel::bounds (const ModelLayer& model, glm::vec3& boxMin, glm::vec3& boxMax) {
+    if (model.mesh.hasBounds) {
+	boxMin = model.mesh.boundsMin;
+	boxMax = model.mesh.boundsMax;
+	return true;
+    }
+    bool any = false;
+    for (const auto& mesh : model.mesh.meshes) {
+	if (!mesh.hasBounds) {
+	    continue;
+	}
+	boxMin = any ? glm::min (boxMin, mesh.boundsMin) : mesh.boundsMin;
+	boxMax = any ? glm::max (boxMax, mesh.boundsMax) : mesh.boundsMax;
+	any = true;
+    }
+    return any;
 }
 
 void CModel::setup () {
@@ -41,7 +120,10 @@ void CModel::setup () {
 	this->m_texture = this->getContext ().resolveTexture ("util/white");
     }
     this->m_passFBOProvider = std::make_shared<FBOProvider> (this);
+    this->build ();
+}
 
+void CModel::build () {
     GLint previousVao = 0;
     glGetIntegerv (GL_VERTEX_ARRAY_BINDING, &previousVao);
     // index buffers are bound through a vertex array: fill them through one of their own, so no
@@ -58,19 +140,22 @@ void CModel::setup () {
 	}
 
 	Part& part = this->m_parts.emplace_back ();
+	part.mesh = index;
+	part.vertexBytes = mesh.vertices.size ();
+	part.indexBytes = mesh.indices.size ();
 	part.indexCount = static_cast<GLsizei> (mesh.indexCount ());
 	part.indexType = mesh.wideIndices ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
 	glBindVertexArray (upload);
 	glGenBuffers (1, &part.vertices);
 	glBindBuffer (GL_ARRAY_BUFFER, part.vertices);
 	glBufferData (
-	    GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (mesh.vertices.size ()), mesh.vertices.data (), GL_STATIC_DRAW
+	    GL_ARRAY_BUFFER, static_cast<GLsizeiptr> (mesh.vertices.size ()), mesh.vertices.data (), GL_DYNAMIC_DRAW
 	);
 	glGenBuffers (1, &part.indices);
 	glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, part.indices);
 	glBufferData (
 	    GL_ELEMENT_ARRAY_BUFFER, static_cast<GLsizeiptr> (mesh.indices.size ()), mesh.indices.data (),
-	    GL_STATIC_DRAW
+	    GL_DYNAMIC_DRAW
 	);
 
 	const auto layout = MdlParser::layout (mesh.vertexFlags);
@@ -88,6 +173,7 @@ void CModel::setup () {
 		);
 		continue;
 	    }
+	    pass->setMesh (true);
 	    pass->setDestination (this->getScene ().getFBO ());
 	    pass->setInput (this->m_texture);
 	    pass->setModelMatrix (&this->m_modelMatrix);
@@ -122,14 +208,14 @@ void CModel::setup () {
 	    }
 
 	    Draw* raw = draw.get ();
-	    const GLsizei count = part.indexCount;
-	    const GLenum type = part.indexType;
+	    raw->indexCount = part.indexCount;
+	    raw->indexType = part.indexType;
 	    pass->setGeometryCallback (
 		[raw] () {
 		    glGetIntegerv (GL_VERTEX_ARRAY_BINDING, &raw->previousVao);
 		    glBindVertexArray (raw->vao);
 		},
-		[count, type] () { glDrawElements (GL_TRIANGLES, count, type, nullptr); },
+		[raw] () { glDrawElements (GL_TRIANGLES, raw->indexCount, raw->indexType, nullptr); },
 		[raw] () { glBindVertexArray (static_cast<GLuint> (raw->previousVao)); }
 	    );
 	}
@@ -148,6 +234,10 @@ void CModel::render () {
     const auto& scene = this->getScene ();
     this->m_modelMatrix = scene.getSceneToDraw (this->m_model) * scene.getWorldMatrix (this->m_model);
     this->m_viewProjection = scene.getCamera ().getProjection () * scene.getCamera ().getLookAt ();
+    if (this->m_model.perspective && !scene.isPerspective ()) {
+	// a model with depth in a flat scene
+	this->m_viewProjection = scene.getCamera ().getFlatPerspective (scene.getScene ().perspectiveOverrideFov);
+    }
     this->m_mvp = this->m_viewProjection * this->m_modelMatrix;
     this->m_mvpInverse = glm::inverse (this->m_mvp);
 

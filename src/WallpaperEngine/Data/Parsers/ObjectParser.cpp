@@ -149,6 +149,7 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    CameraLayerData {
 		.fov = it.user ("fov", project.properties, 50.0f),
 		.zoom = it.user ("zoom", project.properties, 1.0f),
+		.queueMode = it.optional ("queuemode", std::string ("sequential")),
 	    }
 	);
     } else if (isString ("shape")) {
@@ -180,15 +181,22 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 
 ObjectUniquePtr ObjectParser::parseModelLayer (const JSON& it, const Project& project, ObjectData& base) {
     ModelLayerData data { .filename = it["model"].get<std::string> (), .skin = it.optional ("skin", 0) };
+    data.perspective = it.optional ("perspective", false);
+    data.rootMotion = it.optional ("rootmotion", true);
 
-    try {
-	const auto stream = project.assetLocator->read (data.filename);
-	const std::vector<uint8_t> bytes { std::istreambuf_iterator<char> (*stream),
-					   std::istreambuf_iterator<char> () };
-	data.mesh = MdlParser::parse (bytes);
-    } catch (const std::exception& error) {
-	sLog.error ("Cannot read the model ", data.filename, " of layer ", base.id, ": ", error.what ());
-	return nullptr;
+    if (const auto built = project.scriptModels.find (data.filename); built != project.scriptModels.end ()) {
+	// made by a script of the scene
+	data.mesh = built->second;
+    } else {
+	try {
+	    const auto stream = project.assetLocator->read (data.filename);
+	    const std::vector<uint8_t> bytes { std::istreambuf_iterator<char> (*stream),
+					       std::istreambuf_iterator<char> () };
+	    data.mesh = MdlParser::parse (bytes);
+	} catch (const std::exception& error) {
+	    sLog.error ("Cannot read the model ", data.filename, " of layer ", base.id, ": ", error.what ());
+	    return nullptr;
+	}
     }
     if (data.mesh.meshes.empty ()) {
 	sLog.error ("The model ", data.filename, " of layer ", base.id, " has no meshes that can be drawn");
@@ -198,6 +206,13 @@ ObjectUniquePtr ObjectParser::parseModelLayer (const JSON& it, const Project& pr
 	sLog.out ("The model ", data.filename, " has a skeleton or animations: drawn in its rest pose for now");
     }
 
+    loadModelMaterials (project, data);
+
+    return std::make_unique<ModelLayer> (std::move (base), std::move (data));
+}
+
+void ObjectParser::loadModelMaterials (const Project& project, ModelLayerData& data) {
+    data.materials.clear ();
     for (const auto& mesh : data.mesh.meshes) {
 	MaterialUniquePtr material;
 	if (!mesh.materials.empty ()) {
@@ -215,8 +230,6 @@ ObjectUniquePtr ObjectParser::parseModelLayer (const JSON& it, const Project& pr
 	}
 	data.materials.push_back (std::move (material));
     }
-
-    return std::make_unique<ModelLayer> (std::move (base), std::move (data));
 }
 
 std::vector<int> ObjectParser::parseDependencies (const JSON& it) {

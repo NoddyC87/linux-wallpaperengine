@@ -1,0 +1,86 @@
+{
+	"camera": {
+		"center": "0 0 0",
+		"eye": "0 0 20",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.12 0.12 0.16",
+		"bloom": false,
+		"clearcolor": "0.03 0.04 0.07",
+		"fov": 45,
+		"nearz": 0.1,
+		"farz": 100,
+		"orthogonalprojection": null,
+		"skylightcolor": "0.12 0.12 0.16",
+		"camerashakespeed": {
+			"script": "'use strict';\n// the scene file leaves the camera far away: the script puts it in its place\nexport function init(value) {\n\tconst camera = thisScene.getCameraTransforms();\n\tcamera.eye = new Vec3(2.6, 2.0, 4.2);\n\tcamera.center = new Vec3(0, 0.35, 0);\n\tthisScene.setCameraTransforms(camera);\n\treturn value;\n}\n",
+			"value": 3
+		}
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "warm light",
+			"light": "point",
+			"origin": "2 3 2.5",
+			"color": "1 0.9 0.75",
+			"intensity": 1.6,
+			"radius": 9,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "cool light",
+			"light": "point",
+			"origin": "-3 1.5 1",
+			"color": "0.3 0.5 1",
+			"intensity": 1.2,
+			"radius": 7,
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "red box",
+			"model": "models/box.mdl",
+			"origin": "-0.3 0.52 0.2",
+			"angles": "0 0.5 0",
+			"visible": {
+				"script": "'use strict';\n// the box under the pointer turns yellow and puts a marker where the pointer meets it\nexport function cursorEnter(event) {\n\tthisLayer.setMaterialProperty('tint', new Vec3(1, 0.9, 0.1));\n\tthisScene.getLayer('marker').origin = event.worldPosition;\n}\nexport function update(value) { return value; }\n",
+				"value": true
+			},
+			"solid": true
+		},
+		{
+			"id": 11,
+			"name": "blue box",
+			"model": "models/box.mdl",
+			"skin": 1,
+			"origin": "1.1 0.42 -0.5",
+			"scale": "0.8 0.8 0.8",
+			"visible": {
+				"script": "'use strict';\n// not under the pointer: it must stay as it is\nexport function cursorEnter(event) { thisLayer.setMaterialProperty('tint', new Vec3(0, 1, 0)); }\nexport function update(value) { return value; }\n",
+				"value": true
+			},
+			"solid": true
+		},
+		{
+			"id": 12,
+			"name": "table",
+			"model": "models/table.mdl",
+			"origin": "0 0 0",
+			"visible": true,
+			"solid": false
+		},
+		{
+			"id": 13,
+			"name": "marker",
+			"model": "models/box.mdl",
+			"skin": 1,
+			"origin": "0 -5 0",
+			"scale": "0.12 0.12 0.12",
+			"visible": true,
+			"solid": false
+		}
+	]
+}

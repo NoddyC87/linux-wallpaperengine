@@ -45,6 +45,11 @@ public:
     void setPosition (GLuint position);
     void setModelViewProjectionMatrix (const glm::mat4* projection);
     void setModelViewProjectionMatrixInverse (const glm::mat4* projection);
+    /**
+     * The pass draws a model's mesh: its triangles have a front and a back wherever it is drawn,
+     * and the back is left out unless the material says otherwise
+     */
+    void setMesh (bool mesh) { this->m_mesh = mesh; }
     void setModelMatrix (const glm::mat4* model);
     void setViewProjectionMatrix (const glm::mat4* viewProjection);
     void setBlendingMode (BlendingMode blendingmode);
@@ -198,6 +203,7 @@ private:
     BlendingMode m_blendingmode = BlendingMode_Normal;
     const glm::mat4* m_modelViewProjectionMatrix;
     const glm::mat4* m_modelViewProjectionMatrixInverse;
+    bool m_mesh = false;
     const glm::mat4* m_modelMatrix;
     const glm::mat4* m_viewProjectionMatrix;
 

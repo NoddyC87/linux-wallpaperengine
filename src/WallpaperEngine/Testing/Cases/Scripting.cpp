@@ -43,6 +43,8 @@ std::optional<std::filesystem::path> assetsFolder () {
 struct Fixture {
     double runtime = 0.0;
     std::unique_ptr<ScriptEngine> engine;
+    /** What scripts did to the models they build, one line each */
+    std::vector<std::string> models;
 
     explicit Fixture (const std::filesystem::path& assets) {
 	ScriptHost host;
@@ -72,6 +74,33 @@ struct Fixture {
 	};
 	host.userProperties = [] () -> std::optional<std::string> {
 	    return R"({"speed":{"type":"slider","value":2.5},"tint":{"type":"color","value":"1 0.5 0"}})";
+	};
+	host.modelData = [this] (const ModelDataChange& change) -> std::string {
+	    static const char* kinds[] = { "shape", "apply", "replace", "remove", "bounds", "commit", "destroy" };
+	    std::ostringstream line;
+	    line << kinds[static_cast<int> (change.kind)] << ' ' << change.model << ' ' << change.shape;
+	    if (change.hasVertices) {
+		line << " v" << change.vertices.size () << '=' << change.vertices.back ();
+	    }
+	    if (change.hasIndices) {
+		line << " i" << change.indices.size ();
+		if (!change.indices.empty ()) {
+		    line << '=' << change.indices.back ();
+		}
+	    }
+	    for (const auto& name : change.format) {
+		line << ' ' << name;
+	    }
+	    if (change.hasMaterial) {
+		line << " m=" << change.material;
+	    }
+	    line << (change.dynamicVertices ? " dv" : "") << (change.dynamicIndices ? " di" : "");
+	    if (change.kind == ModelDataChange::Kind::Bounds) {
+		line << ' ' << change.boundsMin.x << ".." << change.boundsMax.z;
+	    }
+	    this->models.push_back (line.str ());
+	    // a shape of one number is refused
+	    return change.hasVertices && change.vertices.size () == 1 ? "refused" : "";
 	};
 	this->engine = std::make_unique<ScriptEngine> (std::move (host));
 	this->engine->keepMessages (true);
@@ -527,6 +556,73 @@ export function init(value) {
     // one that is not known is ignored
     engine.invokeCallback (9999);
     CHECK (engine.takeMessages ().empty ());
+}
+
+TEST_CASE ("Scene scripts: models a script builds reach the renderer as numbers") {
+    const auto assets = assetsFolder ();
+    if (!assets.has_value ()) {
+	SKIP ("Wallpaper Engine's assets are not installed");
+    }
+    Fixture fixture (*assets);
+    auto& engine = *fixture.engine;
+    engine.start ();
+
+    engine.evaluate (R"JS(
+const material = engine.registerAsset('materials/a.json', true);
+shared.model = thisScene.createModelData({
+	shapes: [
+		{ vertexBuffer: new Float32Array([1, 2, 3, 4, 5, 6]), vertexFormat: [IModelData.POSITION, IModelData.NORMAL],
+		  indexBuffer: new Uint16Array([0, 0, 65535]), material: material, isVertexBufferDynamic: true },
+		{ vertexBuffer: [7, 8, 9], vertexFormat: [IModelData.POSITION], indexBuffer: new Uint32Array([70000]),
+		  material: 'materials/b.json', isIndexBufferDynamic: true }
+	],
+	boundingBoxMins: new Vec3(-1, -2, -3), boundingBoxMaxs: new Vec3(4, 5, 6)
+});
+)JS");
+    REQUIRE (
+	fixture.models
+	== std::vector<std::string> {
+	    "shape $modeldata/1 0 v6=6 i3=65535 position normal m=materials/a.json dv",
+	    "shape $modeldata/1 1 v3=9 i1=70000 position m=materials/b.json di",
+	    "bounds $modeldata/1 0 -1..6",
+	    "commit $modeldata/1 0",
+	}
+    );
+    // in a layer's description the model is its name
+    REQUIRE (toText (engine.evaluate ("JSON.stringify({ model: shared.model })")) == R"({"model":"$modeldata/1"})");
+    REQUIRE (toText (engine.evaluate ("String(shared.model instanceof IModelData)")) == "true");
+
+    // new numbers for the first shape only: nothing else is sent, and nothing is committed
+    fixture.models.clear ();
+    engine.evaluate ("shared.model.applyData({ vertexBuffer: new Float32Array([9, 8, 7]) })");
+    REQUIRE (fixture.models == std::vector<std::string> { "apply $modeldata/1 0 v3=7" });
+
+    // replaced: a shape left alone, one taken away, one that loses its indices
+    fixture.models.clear ();
+    engine.evaluate (
+	"shared.model.replaceData([undefined, null, { vertexBuffer: new Float32Array([1, 2]), indexBuffer: null }])"
+    );
+    REQUIRE (
+	fixture.models
+	== std::vector<std::string> {
+	    "remove $modeldata/1 1",
+	    "replace $modeldata/1 2 v2=2 i0",
+	    "commit $modeldata/1 0",
+	}
+    );
+
+    // what the renderer refuses is an error in the script
+    REQUIRE (
+	toText (engine.evaluate (
+	    "(() => { try { thisScene.createModelData({ vertexBuffer: new Float32Array(1) }); return 'made'; }"
+	    " catch (error) { return error.message; } })()"
+	))
+	== "refused"
+    );
+
+    fixture.models.clear ();
+    engine.evaluate ("thisScene.destroyModelData(shared.model); thisScene.destroyModelData({});");
+    REQUIRE (fixture.models == std::vector<std::string> { "destroy $modeldata/1 0" });
 }
 
 TEST_CASE ("Web wallpapers: the files of a user's folder and their addresses") {

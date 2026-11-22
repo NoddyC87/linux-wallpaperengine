@@ -92,3 +92,14 @@ Two stills settle what is still inferred about 3D scenes:
   seconds after its camera first jumps to a new view (the first move takes 30 seconds). It shows
   whether the picture fades around the jump and for how long, and whether the move starts and
   ends gently. Name it `builtin-arsenal-path.mp4`.
+- `tools/conformance/micro/script-model`: models built by the scene's script. A still about a
+  second after it is applied, with the pointer resting on the lower left pyramid, named
+  `micro-script-model.png`. It shows how strongly a layer with "perspective" is drawn with depth
+  (the lower pyramid against the upper one, which has none), whether the pyramids hide their own
+  far sides, how the two orange squares at the top right differ (the left one has
+  "perspective"), and whether a pointer on a model reaches the scene's script (the pyramid turns
+  yellow; magenta means one of the three things that should be refused was accepted).
+- `tools/conformance/micro/cursor-3d`: a still with the pointer resting on the red box, named
+  `micro-cursor-3d.png`. The box under the pointer turns yellow and a small blue box goes where
+  the pointer meets it; this shows whether cursor events reach models in 3D scenes at all, and
+  what `worldPosition` holds there.

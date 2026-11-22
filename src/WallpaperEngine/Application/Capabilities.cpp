@@ -112,11 +112,22 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener" } },
     };
     caps["models3d"] = {
-	{ "meshes", true },      { "perspectiveCamera", true },  { "lights", "four-point" },
-	{ "cameraPaths", true }, { "cameraLayers", true },       { "cameraFade", "inferred" },
-	{ "fog", true },         { "transparentSorting", true }, { "msaa", { 1, 2, 4, 8 } },
-	{ "sprites", true },     { "skinning", false },          { "reflection", false },
+	{ "meshes", true },
+	{ "perspectiveCamera", true },
+	{ "lights", "four-point" },
+	{ "cameraPaths", true },
+	{ "cameraLayers", true },
+	{ "cameraFade", "inferred" },
+	{ "fog", true },
+	{ "transparentSorting", true },
+	{ "msaa", { 1, 2, 4, 8 } },
+	{ "sprites", true },
+	{ "skinning", false },
+	{ "reflection", false },
 	{ "shadows", false },
+	{ "scriptModels", true },
+	{ "cursorEvents", true },
+	{ "flatPerspective", "inferred" },
     };
     caps["puppets"] = { { "staticMesh", true }, { "animation", false } };
     caps["led"] = false;

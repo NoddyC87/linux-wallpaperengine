@@ -19,6 +19,78 @@ function report(error, where) {
 // scene objects: a script object per handle, with the properties and methods the renderer lists
 // for it (the renderer keeps them, so a script always meets the same object for the same thing)
 
+// models scripts build: the numbers go to the renderer, the script keeps an object naming them
+let modelCount = 0;
+
+function sendModel(kind, token, config) {
+	let shapes;
+	if (Array.isArray(config)) {
+		shapes = config;
+	} else if (config && Array.isArray(config.shapes)) {
+		shapes = config.shapes;
+	} else {
+		shapes = [config];
+	}
+	shapes.forEach((shape, index) => {
+		if (shape === undefined) {
+			return;
+		}
+		let error;
+		if (shape === null) {
+			error = native.model('remove', token, index);
+		} else {
+			let vertices = shape.vertexBuffer;
+			if (vertices !== undefined && vertices !== null && !(vertices instanceof Float32Array)) {
+				vertices = new Float32Array(vertices);
+			}
+			let indices = shape.indexBuffer;
+			if (indices !== undefined && indices !== null
+				&& !(indices instanceof Uint16Array) && !(indices instanceof Uint32Array)) {
+				indices = new Uint32Array(indices);
+			}
+			let material = shape.material;
+			if (material && typeof material.toConfigString === 'function') {
+				material = material.toConfigString();
+			}
+			error = native.model(
+				kind, token, index, vertices, indices,
+				Array.isArray(shape.vertexFormat) ? shape.vertexFormat.join(',') : undefined,
+				material === undefined || material === null ? undefined : String(material),
+				!!shape.isVertexBufferDynamic, !!shape.isIndexBufferDynamic
+			);
+		}
+		if (typeof error === 'string') {
+			throw new Error(error);
+		}
+	});
+	if (config && !Array.isArray(config) && config.boundingBoxMins && config.boundingBoxMaxs) {
+		native.model('bounds', token, 0, config.boundingBoxMins, config.boundingBoxMaxs);
+	}
+	if (kind !== 'apply') {
+		native.model('commit', token, 0);
+	}
+}
+
+function createModelData(config) {
+	const data = typeof G.IModelData === 'function' ? new G.IModelData() : {};
+	const token = '$modeldata/' + (++modelCount);
+	const hidden = (name, value) => Object.defineProperty(data, name, { value: value, configurable: true });
+	hidden('__modelDataToken', token);
+	// in a layer description the model is its name
+	hidden('toConfigString', () => token);
+	hidden('toJSON', () => token);
+	hidden('applyData', (shapes) => sendModel('apply', token, shapes));
+	hidden('replaceData', (shapes) => sendModel('replace', token, shapes));
+	sendModel('shape', token, config);
+	return data;
+}
+
+function destroyModelData(data) {
+	if (data && typeof data.__modelDataToken === 'string') {
+		native.model('destroy', data.__modelDataToken, 0);
+	}
+}
+
 function build(handle) {
 	const description = native.describe(handle);
 	if (!description) {
@@ -47,6 +119,10 @@ function build(handle) {
 				return native.call(handle, name, ...args);
 			}
 		});
+	}
+	if (description.kind === 'scene') {
+		Object.defineProperty(object, 'createModelData', { writable: true, configurable: true, value: createModelData });
+		Object.defineProperty(object, 'destroyModelData', { writable: true, configurable: true, value: destroyModelData });
 	}
 	if (!description.dynamic) {
 		return object;

@@ -3,6 +3,8 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include "SceneBindings.h"
 
+#include "WallpaperEngine/Render/Objects/CModel.h"
+
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtx/euler_angles.hpp>
 
@@ -530,6 +532,76 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	bindValue (target, "angles", object.groupAngles, As::Degrees);
 	bindValue (target, "visible", object.groupVisible, As::Flag);
     }
+
+    if (object.is<ModelLayer> ()) {
+	auto* model = const_cast<ModelLayer*> (object.as<ModelLayer> ());
+	target.property (
+	    "perspective", [model] () -> ScriptValue { return model->perspective; },
+	    [model] (const ScriptValue& value) { model->perspective = toBool (value, model->perspective); }
+	);
+	// kept for scripts: nothing casts shadows or plays animations yet
+	target.property (
+	    "castshadow", [model] () -> ScriptValue { return model->castShadow; },
+	    [model] (const ScriptValue& value) { model->castShadow = toBool (value, model->castShadow); }
+	);
+	target.property (
+	    "rootmotion", [model] () -> ScriptValue { return model->rootMotion; },
+	    [model] (const ScriptValue& value) { model->rootMotion = toBool (value, model->rootMotion); }
+	);
+	target.method ("getAnimationLayerCount", [] (const Arguments&) -> ScriptValue { return 0.0; });
+
+	const auto count = [model] () {
+	    int passes = 0;
+	    for (const auto& material : model->materials) {
+		passes += material != nullptr ? static_cast<int> (material->passes.size ()) : 0;
+	    }
+	    return passes;
+	};
+	target.method ("getMaterialCount", [count] (const Arguments&) -> ScriptValue {
+	    return static_cast<double> (count ());
+	});
+	target.method ("getMaterial", [this, handle, id, count] (const Arguments& arguments) -> ScriptValue {
+	    const int index = arguments.empty () ? 0 : static_cast<int> (toNumber (arguments[0]));
+	    if (index < 0 || index >= count ()) {
+		return nothing ();
+	    }
+	    return ScriptObjectRef { this->materialTarget (handle, id, nullptr, index) };
+	});
+	target.method ("setMaterialProperty", [this, handle, id, count] (const Arguments& arguments) -> ScriptValue {
+	    if (arguments.size () < 2) {
+		return nothing ();
+	    }
+	    for (int index = 0; index < count (); index++) {
+		const ScriptTarget* material
+		    = this->m_engine->getTarget (this->materialTarget (handle, id, nullptr, index));
+		if (material != nullptr && isDefined (material->dynamicGet (toText (arguments[0])))) {
+		    material->dynamicSet (toText (arguments[0]), arguments[1]);
+		}
+	    }
+	    return nothing ();
+	});
+	target.method ("executeMaterialFunction", [] (const Arguments&) -> ScriptValue { return nothing (); });
+    } else if (object.is<CameraLayer> ()) {
+	auto* camera = const_cast<CameraLayer*> (object.as<CameraLayer> ());
+	bindValue (target, "fov", camera->fov);
+	bindValue (target, "zoom", camera->zoom);
+	target.property (
+	    "queuemode", [camera] () -> ScriptValue { return camera->queueMode; },
+	    [camera] (const ScriptValue& value) {
+		if (const std::string mode = toText (value); mode == "sequential" || mode == "random") {
+		    camera->queueMode = mode;
+		}
+	    }
+	);
+    } else if (object.is<Light> ()) {
+	const auto* light = object.as<Light> ();
+	bindValue (target, "color", light->color, As::Colour);
+	bindValue (target, "intensity", light->intensity);
+	bindValue (target, "radius", light->radius);
+	bindValue (target, "exponent", light->exponent);
+	bindValue (target, "innercone", light->innerCone);
+	bindValue (target, "outercone", light->outerCone);
+    }
 }
 
 void SceneBindings::bindEffects (const int layer, const int objectId, const Image& image) {
@@ -618,6 +690,22 @@ int SceneBindings::materialTarget (const int layer, const int objectId, const Im
 	    }
 	    return &overrides[index]->constants;
 	}
+	if (const auto* drawn = this->m_scene.getObject (objectId);
+	    drawn != nullptr && drawn->getObject ().is<ModelLayer> ()) {
+	    // a model: the passes of its meshes' materials, one mesh after the other
+	    int left = index;
+	    for (const auto& material : drawn->getObject ().as<ModelLayer> ()->materials) {
+		if (material == nullptr) {
+		    continue;
+		}
+		for (const auto& pass : material->passes) {
+		    if (left-- == 0) {
+			return pass != nullptr ? &const_cast<MaterialPass*> (pass.get ())->constants : nullptr;
+		    }
+		}
+	    }
+	    return nullptr;
+	}
 	const CImage* image = this->imageOf (objectId);
 	if (image == nullptr || image->getImage ().model == nullptr || image->getImage ().model->material == nullptr) {
 	    return nullptr;
@@ -629,9 +717,20 @@ int SceneBindings::materialTarget (const int layer, const int objectId, const Im
 	return &const_cast<MaterialPass*> (passes[index].get ())->constants;
     };
     // the value as the shader drawing the material right now has it (its default included)
-    const auto shaderValue = [this, objectId, effect, index] (const std::string& name) -> const DynamicValue* {
+    const auto modelOf = [this, objectId] () -> Render::Objects::CModel* {
+	auto* drawn = const_cast<Render::CObject*> (this->m_scene.getObject (objectId));
+	return drawn != nullptr && drawn->is<Render::Objects::CModel> () ? drawn->as<Render::Objects::CModel> ()
+									 : nullptr;
+    };
+    const auto passOf = [this, objectId, effect, index, modelOf] () -> const Render::Objects::Effects::CPass* {
+	if (const auto* model = modelOf ()) {
+	    return model->findPass (index);
+	}
 	const CImage* image = this->imageOf (objectId);
-	const auto* pass = image != nullptr ? image->findPass (effect, index) : nullptr;
+	return image != nullptr ? image->findPass (effect, index) : nullptr;
+    };
+    const auto shaderValue = [passOf] (const std::string& name) -> const DynamicValue* {
+	const auto* pass = passOf ();
 	if (pass == nullptr || pass->getShader () == nullptr) {
 	    return nullptr;
 	}
@@ -662,36 +761,38 @@ int SceneBindings::materialTarget (const int layer, const int objectId, const Im
 	const DynamicValue* value = shaderValue (name);
 	return value != nullptr ? fromDynamic (*value) : nothing ();
     };
-    target->dynamicSet
-	= [this, objectId, effect, index, constants, shaderValue] (const std::string& name, const ScriptValue& value) {
-	      if (!isDefined (value)) {
-		  return;
-	      }
-	      ShaderConstantMap* listed = constants (true);
-	      if (listed == nullptr) {
-		  return;
-	      }
-	      if (const auto it = listed->find (name); it != listed->end () && it->second != nullptr) {
-		  assignDynamic (*it->second->value, value, it->second->value->getType ());
-		  return;
-	      }
-	      // new to the scene: it takes the kind of value the shader has for it
-	      const DynamicValue* like = shaderValue (name);
-	      CImage* image = this->imageOf (objectId);
-	      if (like == nullptr && image != nullptr && image->findPass (effect, index) != nullptr) {
-		  // the material is being drawn and its shader takes no such value
-		  return;
-	      }
-	      UserSettingUniquePtr setting = like != nullptr ? makeSetting (*like) : makeSetting (value);
-	      if (like != nullptr) {
-		  assignDynamic (*setting->value, value, like->getType ());
-	      }
-	      listed->insert_or_assign (name, std::move (setting));
-	      if (image != nullptr) {
-		  // the passes pick the new value up when the chain is built again
-		  image->chainChanged ();
-	      }
-	  };
+    target->dynamicSet = [this, objectId, constants, shaderValue, passOf,
+			  modelOf] (const std::string& name, const ScriptValue& value) {
+	if (!isDefined (value)) {
+	    return;
+	}
+	ShaderConstantMap* listed = constants (true);
+	if (listed == nullptr) {
+	    return;
+	}
+	if (const auto it = listed->find (name); it != listed->end () && it->second != nullptr) {
+	    assignDynamic (*it->second->value, value, it->second->value->getType ());
+	    return;
+	}
+	// new to the scene: it takes the kind of value the shader has for it
+	const DynamicValue* like = shaderValue (name);
+	CImage* image = this->imageOf (objectId);
+	if (like == nullptr && passOf () != nullptr) {
+	    // the material is being drawn and its shader takes no such value
+	    return;
+	}
+	UserSettingUniquePtr setting = like != nullptr ? makeSetting (*like) : makeSetting (value);
+	if (like != nullptr) {
+	    assignDynamic (*setting->value, value, like->getType ());
+	}
+	listed->insert_or_assign (name, std::move (setting));
+	if (auto* model = modelOf ()) {
+	    model->rebuild ();
+	} else if (image != nullptr) {
+	    // the passes pick the new value up when the chain is built again
+	    image->chainChanged ();
+	}
+    };
     this->addAnimationMethod (*target, handle);
 
     this->m_materials[key] = this->m_engine->addTarget (std::move (target));

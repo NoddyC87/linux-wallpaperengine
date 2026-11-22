@@ -43,6 +43,10 @@ struct MdlFile {
     std::vector<MdlMesh> meshes;
     /** The tagged sections after the meshes (skeleton, animations, ...), by name; read in R7 */
     std::vector<std::string> sections;
+    /** The box around the whole model, when a script that built the model gave one */
+    bool hasBounds = false;
+    glm::vec3 boundsMin = glm::vec3 (0.0f);
+    glm::vec3 boundsMax = glm::vec3 (0.0f);
 };
 
 /**
@@ -57,5 +61,17 @@ public:
     /** The values of a vertex with these flags, in the order they are stored */
     [[nodiscard]] static std::vector<MdlAttribute> layout (uint32_t vertexFlags);
     [[nodiscard]] static uint32_t stride (uint32_t vertexFlags);
+    /**
+     * A mesh from plain numbers, as scripts hand them over. `format` names what every vertex
+     * carries, in the order the numbers come: "position" (3 numbers), "normal" (3), "uv" (2),
+     * "tangentSigned" (4) and "color" (4). The mesh keeps them in the order compiled models do.
+     * Without `indices` every three vertices are a triangle. The bounds are worked out from the
+     * positions. False (and `mesh` untouched) when the numbers do not fit the format, the format
+     * names something unknown or twice, has no position, or an index is past the last vertex.
+     */
+    [[nodiscard]] static bool fromBuffers (
+	std::span<const float> vertices, std::span<const uint32_t> indices, const std::vector<std::string>& format,
+	MdlMesh& mesh
+    );
 };
 } // namespace WallpaperEngine::Data::Parsers

@@ -3,6 +3,8 @@
 
 #include "Camera.h"
 
+#include <limits>
+
 #include <cmath>
 
 using namespace WallpaperEngine;
@@ -143,6 +145,53 @@ bool Camera::placeOnPaths (const std::vector<CameraPath>& paths, float time, Pat
 	place.fade = span > 0.0f ? 1.0f - glm::clamp (edge / span, 0.0f, 1.0f) : 0.0f;
     }
     return true;
+}
+
+void Camera::pointerRay (const glm::vec2& pointer, glm::vec3& origin, glm::vec3& direction) const {
+    const float half = std::tan (glm::radians (this->m_currentFov) * 0.5f);
+    const float aspect = this->m_height > 0.0f ? this->m_width / this->m_height : 1.0f;
+    origin = this->m_eyePosition;
+    direction = glm::normalize (
+	this->m_viewForward + this->m_viewRight * ((pointer.x * 2.0f - 1.0f) * half * aspect)
+	+ this->m_viewUp * ((pointer.y * 2.0f - 1.0f) * half)
+    );
+}
+
+bool Camera::rayHitsBox (
+    const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& boxMin, const glm::vec3& boxMax, float& t
+) {
+    float enter = 0.0f;
+    float leave = std::numeric_limits<float>::max ();
+    for (int axis = 0; axis < 3; axis++) {
+	const float low = std::min (boxMin[axis], boxMax[axis]);
+	const float high = std::max (boxMin[axis], boxMax[axis]);
+	if (std::abs (direction[axis]) < 1e-9f) {
+	    if (origin[axis] < low || origin[axis] > high) {
+		return false;
+	    }
+	    continue;
+	}
+	float first = (low - origin[axis]) / direction[axis];
+	float second = (high - origin[axis]) / direction[axis];
+	if (first > second) {
+	    std::swap (first, second);
+	}
+	enter = std::max (enter, first);
+	leave = std::min (leave, second);
+	if (enter > leave) {
+	    return false;
+	}
+    }
+    t = enter;
+    return true;
+}
+
+glm::mat4 Camera::getFlatPerspective (const float fov) const {
+    // an eye this far in front of the scene's plane sees the whole height of the scene
+    const float distance = this->m_height * 0.5f / std::tan (glm::radians (glm::clamp (fov, 1.0f, 179.0f)) * 0.5f);
+    glm::mat4 depth (1.0f);
+    depth[2][3] = -1.0f / distance;
+    return this->m_viewProjection * depth;
 }
 
 void Camera::follow (

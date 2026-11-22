@@ -2,7 +2,9 @@
 
 #include "ScriptLocale.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
+#include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
+#include "WallpaperEngine/Render/Objects/CModel.h"
 #include "WallpaperEngine/VideoPlayback/MPV/GLPlayer.h"
 
 #include <cstdlib>
@@ -179,6 +181,14 @@ ScriptHost SceneBindings::makeHost () {
 	    return false;
 	}
 	if (name == "cursorWorldPosition") {
+	    if (scene.isPerspective ()) {
+		// a 3D scene has no plane of its own: where the line of sight meets the ground
+		// plane (z = 0), or a point one unit along it when it never does
+		glm::vec3 origin, direction;
+		scene.getCamera ().pointerRay (scene.getPointerScene (), origin, direction);
+		const float t = std::abs (direction.z) > 1e-6f ? -origin.z / direction.z : -1.0f;
+		return origin + direction * (t > 0.0f ? t : 1.0f);
+	    }
 	    const glm::vec2 pointer = scene.getPointerScene () * glm::vec2 (scene.getWidth (), scene.getHeight ());
 	    return glm::vec3 (pointer, 0.0f);
 	}
@@ -226,6 +236,7 @@ ScriptHost SceneBindings::makeHost () {
 
     host.asset = [] (const std::string& file, bool) { return file; };
     host.shortcut = [] (const std::string&) { return false; };
+    host.modelData = [this] (const ModelDataChange& change) { return this->changeModelData (change); };
 
     const Project& project = scene.getScene ().project;
     host.storageFile = storageFileFor (project, project.title);
@@ -500,8 +511,11 @@ void SceneBindings::bindScene () {
 	if (const auto zoom = given->find ("zoom"); zoom != given->end () && zoom->is_number ()) {
 	    camera.zoom->value->update (zoom->get<float> (), DynamicValue::UpdateSource::Script);
 	}
-	// a flat scene is looked at straight on: moving the camera slides the scene
-	this->m_scene.getCamera ().setPan (glm::vec2 (camera.configuration.eye - this->m_cameraStart));
+	// a flat scene is looked at straight on: moving the camera slides the scene; a 3D
+	// scene's camera reads its place every frame
+	if (!this->m_scene.isPerspective ()) {
+	    this->m_scene.getCamera ().setPan (glm::vec2 (camera.configuration.eye - this->m_cameraStart));
+	}
 	return std::monostate ();
     });
     this->addAnimationMethod (*target, 0);
@@ -628,26 +642,58 @@ int SceneBindings::animationTarget (DynamicValue& value, const int layer) {
 
 namespace {
 /**
- * Where a point of the scene is on a layer: true when it is inside the layer's rectangle.
- * `local` is the point in the layer's own space (its middle is 0, 0).
+ * Whether the pointer is on a layer: image and text layers by their rectangle, models by the box
+ * around them. `point` is the pointer in a flat scene's own units; a 3D scene is tested along
+ * the line of sight through the pointer. `world` is where the pointer meets the layer in the
+ * scene, `local` the same on the layer: from 0 to the size of an image or text layer, and in a
+ * model's own space.
  */
-bool hitLayer (const CScene& scene, const Object& object, const glm::vec2& point, glm::vec3& local) {
+bool hitLayer (const CScene& scene, const Object& object, const glm::vec2& point, glm::vec3& world, glm::vec3& local) {
     glm::vec2 size (0.0f);
+    glm::vec3 boxMin (0.0f), boxMax (0.0f);
+    const bool flat = object.is<Image> () || object.is<Text> ();
     if (object.is<Image> ()) {
 	size = object.as<Image> ()->size;
     } else if (object.is<Text> ()) {
 	size = object.as<Text> ()->size;
+    } else if (
+	!object.is<ModelLayer> ()
+	|| !WallpaperEngine::Render::Objects::CModel::bounds (*object.as<ModelLayer> (), boxMin, boxMax)
+    ) {
+	return false;
+    }
+    if (flat) {
+	boxMin = glm::vec3 (size * -0.5f, 0.0f);
+	boxMax = glm::vec3 (size * 0.5f, 0.0f);
+    }
+    const glm::mat4 layer = scene.getWorldMatrix (object);
+    if (std::abs (glm::determinant (layer)) < 1e-12f) {
+	return false;
+    }
+    const glm::mat4 inverse = glm::inverse (layer);
+    bool hit = false;
+
+    if (scene.isPerspective ()) {
+	glm::vec3 origin, direction;
+	scene.getCamera ().pointerRay (scene.getPointerScene (), origin, direction);
+	// the same line in the layer's space: a step of t there is a step of t in the scene
+	const glm::vec3 from = glm::vec3 (inverse * glm::vec4 (origin, 1.0f));
+	const glm::vec3 along = glm::vec3 (inverse * glm::vec4 (direction, 0.0f));
+	float t = 0.0f;
+	hit = WallpaperEngine::Render::Camera::rayHitsBox (from, along, boxMin, boxMax, t);
+	local = from + along * t;
+	world = origin + direction * t;
     } else {
-	return false;
+	// the layer is drawn moved by the camera parallax; depth plays no part
+	const glm::vec2 shown = point - scene.getParallaxOffset (object);
+	local = glm::vec3 (inverse * glm::vec4 (shown, 0.0f, 1.0f));
+	world = glm::vec3 (point, 0.0f);
+	hit = local.x >= boxMin.x && local.x <= boxMax.x && local.y >= boxMin.y && local.y <= boxMax.y;
     }
-    const glm::mat4 world = scene.getWorldMatrix (object);
-    if (std::abs (glm::determinant (world)) < 1e-12f) {
-	return false;
+    if (flat) {
+	local += glm::vec3 (size * 0.5f, 0.0f);
     }
-    // the layer is drawn moved by the camera parallax
-    const glm::vec2 shown = point - scene.getParallaxOffset (object);
-    local = glm::vec3 (glm::inverse (world) * glm::vec4 (shown, 0.0f, 1.0f));
-    return std::abs (local.x) <= size.x * 0.5f && std::abs (local.y) <= size.y * 0.5f;
+    return hit;
 }
 } // namespace
 
@@ -676,6 +722,7 @@ void SceneBindings::cursorEvents () {
     for (const auto* drawn : this->m_scene.getObjectsByRenderOrder () | std::views::reverse) {
 	order.push_back (drawn->getObject ().id);
     }
+    glm::vec3 world (point, 0.0f);
     const auto send = [&] (const Event event, const int id, const glm::vec3& local) {
 	const int handle = this->handleOf (id);
 	if (handle == 0) {
@@ -683,8 +730,7 @@ void SceneBindings::cursorEvents () {
 	}
 	// to the layer's own scripts and to the scripts of the scene itself
 	engine.dispatch (
-	    event, { makeRecord ({ { "worldPosition", glm::vec3 (point, 0.0f) }, { "localPosition", local } }) },
-	    handle, true
+	    event, { makeRecord ({ { "worldPosition", world }, { "localPosition", local } }) }, handle, true
 	);
     };
 
@@ -697,7 +743,7 @@ void SceneBindings::cursorEvents () {
 	const Object& object = drawn->getObject ();
 	const bool stops = object.disablePropagation;
 	glm::vec3 local (0.0f);
-	const bool hit = hitLayer (this->m_scene, object, point, local);
+	const bool hit = hitLayer (this->m_scene, object, point, world, local);
 	const bool held = this->m_cursorPressed.contains (id);
 	reached.insert (id);
 

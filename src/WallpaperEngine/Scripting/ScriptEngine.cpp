@@ -1,5 +1,7 @@
 #include "ScriptEngine.h"
 
+#include <sstream>
+
 #include <algorithm>
 #include <cstring>
 
@@ -38,6 +40,7 @@ enum Native : int {
     NativeShortcut,
     NativeLocaleNames,
     NativeZoneOffset,
+    NativeModel,
 };
 
 struct NativeEntry {
@@ -66,6 +69,7 @@ constexpr NativeEntry Natives[] = {
     { "shortcut", NativeShortcut, 1 },
     { "localeNames", NativeLocaleNames, 1 },
     { "zoneOffset", NativeZoneOffset, 2 },
+    { "model", NativeModel, 3 },
 };
 
 template <class... Ts> struct Overloaded : Ts... {
@@ -119,6 +123,23 @@ float* floatsOf (JSContext* context, JSValueConst array, const int count) {
 	return nullptr;
     }
     return reinterpret_cast<float*> (bytes + offset);
+}
+
+/** The bytes behind a typed array and the size of one element; null for anything else */
+const uint8_t* typedBytes (JSContext* context, JSValueConst array, size_t& bytes, size_t& element) {
+    if (!JS_IsObject (array)) {
+	return nullptr;
+    }
+    size_t offset = 0;
+    JSValue buffer = JS_GetTypedArrayBuffer (context, array, &offset, &bytes, &element);
+    if (JS_IsException (buffer)) {
+	JS_FreeValue (context, JS_GetException (context));
+	return nullptr;
+    }
+    size_t size = 0;
+    const uint8_t* data = JS_GetArrayBuffer (context, &size, buffer);
+    JS_FreeValue (context, buffer);
+    return data != nullptr ? data + offset : nullptr;
 }
 } // namespace
 
@@ -653,6 +674,74 @@ JSValue ScriptEngine::native (JSContext* context, JSValueConst, int argc, JSValu
 		    }
 		    const auto names = localeNames (textOf (context, argument (0)));
 		    return names.has_value () ? self->toJs (*names) : JS_UNDEFINED;
+		}
+	    case NativeModel:
+		{
+		    // model(kind, name, shape, vertices, indices, format, material, dynamic vertices,
+		    // dynamic indices); for "bounds": model(kind, name, 0, lowest corner, highest corner)
+		    if (!self->m_host.modelData) {
+			return JS_UNDEFINED;
+		    }
+		    using Kind = ModelDataChange::Kind;
+		    static const std::map<std::string, Kind> kinds = {
+			{ "shape", Kind::Shape },     { "apply", Kind::Apply },   { "replace", Kind::Replace },
+			{ "remove", Kind::Remove },   { "bounds", Kind::Bounds }, { "commit", Kind::Commit },
+			{ "destroy", Kind::Destroy },
+		    };
+		    const auto kind = kinds.find (textOf (context, argument (0)));
+		    if (kind == kinds.end ()) {
+			return JS_UNDEFINED;
+		    }
+		    ModelDataChange change;
+		    change.kind = kind->second;
+		    change.model = textOf (context, argument (1));
+		    change.shape = intOf (context, argument (2));
+		    if (change.kind == Kind::Bounds) {
+			change.boundsMin = glm::vec3 (toVector (self->fromJs (argument (3))));
+			change.boundsMax = glm::vec3 (toVector (self->fromJs (argument (4))));
+		    } else if (
+			change.kind == Kind::Shape || change.kind == Kind::Apply || change.kind == Kind::Replace
+		    ) {
+			size_t bytes = 0, element = 0;
+			if (const uint8_t* data = typedBytes (context, argument (3), bytes, element);
+			    data != nullptr && element == sizeof (float)) {
+			    change.hasVertices = true;
+			    change.vertices = { reinterpret_cast<const float*> (data), bytes / sizeof (float) };
+			}
+			if (JS_IsNull (argument (4))) {
+			    change.hasIndices = true;
+			} else if (
+			    const uint8_t* data = typedBytes (context, argument (4), bytes, element);
+			    data != nullptr && (element == 2 || element == 4)
+			) {
+			    change.hasIndices = true;
+			    change.indices.resize (bytes / element);
+			    for (size_t i = 0; i < change.indices.size (); i++) {
+				if (element == 2) {
+				    uint16_t index = 0;
+				    std::memcpy (&index, data + i * 2, 2);
+				    change.indices[i] = index;
+				} else {
+				    std::memcpy (&change.indices[i], data + i * 4, 4);
+				}
+			    }
+			}
+			if (JS_IsString (argument (5))) {
+			    change.hasFormat = true;
+			    std::istringstream names (textOf (context, argument (5)));
+			    for (std::string name; std::getline (names, name, ',');) {
+				change.format.push_back (name);
+			    }
+			}
+			if (JS_IsString (argument (6))) {
+			    change.hasMaterial = true;
+			    change.material = textOf (context, argument (6));
+			}
+			change.dynamicVertices = JS_ToBool (context, argument (7)) > 0;
+			change.dynamicIndices = JS_ToBool (context, argument (8)) > 0;
+		    }
+		    const std::string error = self->m_host.modelData (change);
+		    return error.empty () ? JS_UNDEFINED : stringValue (context, error);
 		}
 	    case NativeZoneOffset:
 		{

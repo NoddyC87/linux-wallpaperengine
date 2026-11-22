@@ -71,6 +71,25 @@ public:
     /** The angle of view of a 3D scene this frame, in degrees */
     [[nodiscard]] float getCurrentFov () const { return this->m_currentFov; }
 
+    /**
+     * The line of sight through a point of the picture (`pointer`: 0-1 across and up it), for a
+     * 3D scene: where it starts and which way it goes (length 1)
+     */
+    void pointerRay (const glm::vec2& pointer, glm::vec3& origin, glm::vec3& direction) const;
+    /**
+     * Where a line (`origin` + t * `direction`) first meets a box: false when it misses it or the
+     * box is behind the start. `t` is 0 when the line starts inside the box.
+     */
+    [[nodiscard]] static bool rayHitsBox (
+	const glm::vec3& origin, const glm::vec3& direction, const glm::vec3& boxMin, const glm::vec3& boxMax, float& t
+    );
+    /**
+     * For layers of a flat scene that are drawn with depth ("perspective"): the scene's view with
+     * things nearer than the scene's plane (z above 0) growing and farther ones shrinking, as
+     * seen with a vertical angle of view of `fov` degrees. The plane itself is where it always is.
+     */
+    [[nodiscard]] glm::mat4 getFlatPerspective (float fov) const;
+
     [[nodiscard]] const glm::vec3& getCenter () const;
     [[nodiscard]] const glm::vec3& getEye () const;
     [[nodiscard]] const glm::vec3& getUp () const;

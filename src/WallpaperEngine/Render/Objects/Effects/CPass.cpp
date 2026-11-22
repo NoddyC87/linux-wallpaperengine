@@ -165,13 +165,15 @@ void CPass::setupRenderFramebuffer () const {
 	glDisable (GL_DEPTH_TEST);
     }
 
-    if (this->m_pass.cullmode == CullingMode_Normal || (spatial && this->m_pass.cullmode == CullingMode_Unknown)) {
+    const bool solid = spatial || this->m_mesh;
+    if (this->m_pass.cullmode == CullingMode_Normal || (solid && this->m_pass.cullmode == CullingMode_Unknown)) {
 	glEnable (GL_CULL_FACE);
     } else {
 	glDisable (GL_CULL_FACE);
     }
-    // the picture of a 3D scene is drawn upside down into its target, which turns triangles round
-    glFrontFace (spatial ? GL_CW : GL_CCW);
+    // the picture of a 3D scene is drawn upside down into its target, which turns triangles round;
+    // so are the meshes of models in a flat scene
+    glFrontFace (solid ? GL_CW : GL_CCW);
 
     const bool blended
 	= this->getBlendingMode () == BlendingMode_Translucent || this->getBlendingMode () == BlendingMode_Additive;

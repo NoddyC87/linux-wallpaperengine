@@ -431,6 +431,35 @@
       "note": "3D scene seen through a camera layer on a turned parent, with its own angle of view; a hidden camera layer is passed over; no anti-aliasing"
     },
     {
+      "id": "micro-cursor-3d",
+      "source": "micro:cursor-3d",
+      "size": "1280x720",
+      "frames": [
+        10
+      ],
+      "tolerance": 0.0005,
+      "args": [
+        "--pointer",
+        "0.45,0.45"
+      ],
+      "note": "3D scene: a script places the camera; cursor events reach the model the line of sight through the pointer meets (it changes colour, a marker goes where the pointer meets it) and not the one beside it"
+    },
+    {
+      "id": "micro-script-model",
+      "source": "micro:script-model",
+      "size": "1280x720",
+      "frames": [
+        5,
+        30
+      ],
+      "tolerance": 0.0005,
+      "args": [
+        "--pointer",
+        "0.2,0.7"
+      ],
+      "note": "Models built by a script in a flat scene: one model on two layers, with depth (perspective) and without; values given in another order than models store them; a model whose numbers change every frame; a model replaced by two shapes; what must be refused; a cursor event on a model by its box; a model's material changed by a script; an image layer turned about the vertical, with depth and without"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

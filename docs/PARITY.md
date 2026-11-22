@@ -130,7 +130,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `winddirection` | partial | R1 | Parsed; used by particles in R4 |
 | `windstrength` | partial | R1 | Parsed; used by particles in R4 |
 | `fov` | done | R6a | Vertical angle of a 3D scene, kept between 0.1 and 179.9 degrees |
-| `perspectiveoverridefov` | partial | R6a | Parsed (default 95). Nothing shows a 2D scene in perspective yet |
+| `perspectiveoverridefov` | inferred | R6a | The angle of view for layers with `perspective` in a flat scene (default 95): the eye stands where it sees the whole height of the scene, and looks at its middle. Unchecked against Windows |
 | `nearz` | done | R6a | 3D scenes; 2D scenes have a fixed range, as on Windows |
 | `farz` | done | R6a | 3D scenes; 2D scenes have a fixed range, as on Windows |
 | `transparentsorting` | inferred | R6a | 3D scenes: blended layers (particles, translucent or additive materials) after the others, farthest first by their own origin. That "farthest first" is the direction, and which layers count as blended, are inferred |
@@ -177,14 +177,14 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
 | Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
-| Light layer (`light`) | partial | R6a | Point lights fill the four lights older materials use (place by order in the scene, a fifth light takes the first place). The newer light kinds, shadows and cookies are R6b |
-| Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes. Skeletons and animation are R7, shadows and reflection R6b |
+| Light layer (`light`) | partial | R6a | Point lights fill the four lights older materials use (place by order in the scene, a fifth light takes the first place); scripts read and write colour, intensity and radius. The newer light kinds, shadows and cookies are R6b |
+| Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts. Skeletons and animation are R7, shadows and reflection R6b |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
 | Solid layer template | partial | R1 | Parsed |
 | Full-screen layer (`fullscreen`) | partial | R1 | |
-| Project layer (`projectlayer`) | missing | R6a | Needs the 3D projection work |
+| Project layer (`projectlayer`) | missing | R6b | Draws a layer onto the scene's geometry: comes with the light and shadow passes |
 
 ### 3.2 Keys common to every layer
 
@@ -219,7 +219,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `alignment` (nine pivots) | done | R1 |  |
 | `anchor` on image layers | excluded | - | Image layers have no anchor on Windows either; only text layers do |
 | `copybackground` | partial | R2b | A pass that reads the frame while drawing into it gets a copy; the layer key itself is not consulted |
-| `perspective` | missing | R2b | Deferred with the perspective mesh |
+| `perspective` | inferred | R6a | In a flat scene a layer turned about x or y is drawn with depth, at the scene's `perspectiveoverridefov`. Unchecked against Windows |
 | `castshadow` | missing | R6b | |
 | `ledsource` | missing | A5 | |
 | `nointerpolation` | done | R2a | Layer key and texture flag |
@@ -237,8 +237,8 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `nopadding` | done | R2a | Switches off the 0.15-texel edge inset |
 | `passthrough` | done | R2b |  |
 | `solidlayer` | partial | R1 | Parsed |
-| `projectlayer` | missing | R6a | Needs the 3D projection work |
-| `instanced` | missing | R6a | |
+| `projectlayer` | missing | R6b | See the project layer |
+| `instanced` | missing | R6b | No shipped or installed scene found that uses it |
 | `puppet` | partial | R7 | Static mesh only |
 
 ### 3.5 Effect instance keys on a layer
@@ -435,7 +435,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `name`, `group`, `version`, `replacementkey` metadata | done | R2b | Not used at run time on Windows either |
 | Effect chain ping-pong between layer targets | done | R2b | |
 | Final-pass hook straight to the scene target | partial | R2b | The last pass draws into the scene with the layer's transform; the exact blend-state switches around it are not reproduced |
-| Child objects rendered inside the parent's target | missing | R6a | Only fullscreen layers with children use it; no shipped or installed scene found that does |
+| Child objects rendered inside the parent's target | missing | R6b | Only fullscreen layers with children use it; no shipped or installed scene found that does |
 | Effect visibility changing at run time | done | R2b | The layer's chain is rebuilt when an effect is switched on or off |
 | `usershadervalues` (property to material constant) | done | R2b | |
 | Reading the frame while drawing into it (blend modes, composite effects, refraction) | done | R2b | The pass reads a copy taken just before it draws |
@@ -733,7 +733,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `engine.isWallpaper` | done | R5a |  |
 | `engine.isScreensaver` | partial | R5a | Always false until there is a screensaver (A5) |
 | `engine.isObjectValid` | done | R5a |  |
-| `input.cursorWorldPosition` | done | R5a |  |
+| `input.cursorWorldPosition` | done | R5a | In a 3D scene (where Windows gives no promise): where the line of sight through the pointer meets the plane z = 0 |
 | `input.cursorScreenPosition` | inferred | R5a | Pixels from the top left corner of the screen; the origin on Windows is unchecked |
 | `input.cursorLeftDown` | done | R5a |  |
 | `localStorage.get` | done | R5a | |
@@ -753,14 +753,14 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `enumerateLayers` | done | R5a |  |
 | `getLayerIndex` | done | R5a |  |
 | `sortLayer` | done | R5a | The layer list and the draw order move together |
-| `createLayer` | done | R5a | From a model or particle file, an asset handle, or a description as scene files write layers; not from model data (R6a) |
+| `createLayer` | done | R5a | From a model or particle file, an asset handle, a description as scene files write layers, or model data a script built |
 | `destroyLayer` | done | R5a | Removed once every script of the frame has run |
 | `getInitialLayerConfig` | done | R5a |  |
 | `getCameraTransforms` | done | R5a |  |
-| `setCameraTransforms` | inferred | R5a | Flat scenes: moving the eye slides the scene, `zoom` zooms; turning the camera has no effect until R6a |
+| `setCameraTransforms` | inferred | R5a | Flat scenes: moving the eye slides the scene, `zoom` zooms, turning has no effect. 3D scenes: the camera goes where it is put (camera paths and camera layers come first) |
 | `getAnimation` | done | R5a | On the scene, layers, effects and materials; without a name, the animation of the script's own value |
-| `createModelData` | missing | R6a | |
-| `destroyModelData` | missing | R6a | |
+| `createModelData` | done | R6a | Shapes of position, normal, texture coordinate, tangent and colour in any order, with or without indices; a box for cursor events |
+| `destroyModelData` | done | R6a | Layers showing the model keep it |
 | Writable scene properties (bloom, clear colour, camera, parallax, shake, light colours) | partial | R5a | Values stored; several have no renderer effect yet |
 
 ### 12.4 Layer classes
@@ -773,7 +773,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Layer: `setParent` (with and without keeping the place) | done | R5a | Puppet attachment points come with R7 |
 | Layer: `getTransformMatrix`, `rotateObjectSpace` | done | R5a | |
 | Layer: `lookAt`, `lookAtYaw` | inferred | R5a | Which axis faces the target is unchecked |
-| Layer: `solid`; image layer: `perspective` | partial | R5a | `solid` decides cursor events; `perspective` is stored until R6a |
+| Layer: `solid`; image layer: `perspective` | done | R5a | `solid` decides cursor events; `perspective` is live |
 | Layer: attachment methods (`getAttachmentIndex`, `getAttachmentMatrix`, `getAttachmentOrigin`, `getAttachmentAngles`) | missing | R7 | |
 | Image and text layers: `getEffect`, `getEffectCount` | done | R5a | |
 | Effect: `getMaterial`, `getMaterialCount`, `setMaterialProperty` | done | R5a | |
@@ -795,9 +795,9 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Video texture: `rate`, `loop`, `duration`, `play`, `pause`, `stop`, `isPlaying`, `setCurrentTime`, `getCurrentTime`, `addEndedCallback` | done | R5b | The end callback is for videos that do not loop |
 | Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | done | R5b | `play` after `pause` goes on from the same place |
 | Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | done | R5a | `instance`: alpha, size, count, speed, lifetime, rate, colorn, controlpoint0-7; control point angles are not there |
-| Camera paths layer: `fov`, `zoom`, `queuemode` | missing | R6a | |
-| Model layer: animation layer methods, `rootmotion` | missing | R6a | |
-| Model data object (`applyData`, `replaceData`, vertex formats) | missing | R6a | |
+| Camera paths layer: `fov`, `zoom`, `queuemode` | partial | R6a | `fov` and `zoom` are live; `queuemode` is kept only, as the layer's own paths are not played |
+| Model layer: animation layer methods, `rootmotion` | partial | R7 | `perspective`, `castshadow` and `rootmotion` (kept), materials (`getMaterial`, `setMaterialProperty`), `getAnimationLayerCount` (0). Animation layers come with R7 |
+| Model data object (`applyData`, `replaceData`, vertex formats) | done | R6a | `applyData` needs the buffer made dynamic and may not grow it, as on Windows; `replaceData` may change everything and take shapes away. That `replaceData` is refused inside `update` is not copied |
 | Animation layer object | missing | R7 | See section 17 |
 | Bone and blend-shape methods | missing | R7 | See section 17 |
 
@@ -819,9 +819,9 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `cursorClick` | done | R5a | Pressed and released on the same layer |
 | `cursorDown` | done | R5a |  |
 | `cursorUp` | done | R5a | Also for the layer the button went down on |
-| Cursor events: hit testing on `solid` layers, topmost first, `disablepropagation` hides the layers below | done | R5a | Image and text layers, by their rectangle; `solid` is on unless the scene says otherwise (inferred from the shipped scenes) |
+| Cursor events: hit testing on `solid` layers, topmost first, `disablepropagation` hides the layers below | done | R5a | Image and text layers by their rectangle, models by the box around them; in 3D scenes along the line of sight through the pointer. Layers are tried in draw order, not by distance. `solid` is on unless the scene says otherwise (inferred from the shipped scenes) |
 | Cursor events reach the layer's scripts and the scripts of the scene itself | inferred | R5a | From the engine's sender; unchecked on Windows |
-| `CursorEvent`: `worldPosition`, `localPosition` | done | R5a | `hitBox` (puppets) comes with R7 |
+| `CursorEvent`: `worldPosition`, `localPosition` | inferred | R5a | `localPosition` runs from 0 to the layer's size (from its lower left corner: which corner is unchecked); for models it is in the model's own space. `hitBox` (puppets) comes with R7 |
 | Media events (`mediaPropertiesChanged`, `mediaPlaybackChanged`, `mediaTimelineChanged`, `mediaThumbnailChanged`) | partial | R5a | Sent from MPRIS; the cover colours are fixed values; `mediaStatusChanged` is never sent |
 | `mediaStatusChanged` | missing | R5a | |
 | `mediaPlaybackChanged` | done | R5a | |
@@ -938,7 +938,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Height fog | done | R6a |  |
 | Model file reader (versions 4, 14, 17, 23) | done | R6a | Meshes of every version up to 23, 16- and 32-bit indices. Sections after the meshes (skeleton, animation) are skipped until R7. Bad data is dropped, where Windows stops the program |
 | Model layers with materials | done | R6a | One pass per material pass and mesh; vertex values wired by name |
-| Instanced models | missing | R6a | |
+| Instanced models | missing | R6b | No shipped or installed scene found that uses it |
 | Legacy four-light uniforms | inferred | R6a | Values inferred from the shipped shaders |
 | Light type `point` | missing | R6b | |
 | Light type `spot` | missing | R6b | |
@@ -1576,8 +1576,8 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 12 | 12 | 41 | 0 | 8 | 0 | 73 |
-| 3. Layers | 8 | 16 | 34 | 0 | 3 | 2 | 63 |
+| 2. Scene and camera | 12 | 11 | 41 | 0 | 9 | 0 | 73 |
+| 3. Layers | 7 | 16 | 34 | 0 | 4 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 10 | 17 | 36 | 0 | 0 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
@@ -1586,7 +1586,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 9. Post-processing | 2 | 2 | 7 | 0 | 1 | 0 | 12 |
 | 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 12 | 15 | 92 | 0 | 5 | 1 | 125 |
+| 12. SceneScript | 7 | 16 | 95 | 0 | 6 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
@@ -1604,4 +1604,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **457** | **165** | **498** | **0** | **86** | **40** | **1246** |
+| **Total** | **451** | **165** | **501** | **0** | **89** | **40** | **1246** |

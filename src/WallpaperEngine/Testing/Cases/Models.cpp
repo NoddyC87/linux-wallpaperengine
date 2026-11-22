@@ -95,7 +95,8 @@ TEST_CASE ("Model files: version 4, one layout for the whole file and nothing af
     REQUIRE (mesh.vertexCount () == 3);
     REQUIRE (mesh.indexCount () == 3);
     REQUIRE_FALSE (mesh.wideIndices);
-    REQUIRE_FALSE (mesh.hasBounds);
+    // the file gives no bounds: they are worked out from the vertices
+    REQUIRE (mesh.hasBounds);
     REQUIRE (model.sections.empty ());
 }
 
@@ -310,4 +311,107 @@ TEST_CASE ("Transparent sorting: blended layers come last, farthest first") {
 	(CScene::sortTransparent (origins, std::vector<bool> (6, false), forward)
 	 == std::vector<size_t> { 0, 1, 2, 3, 4, 5 })
     );
+}
+
+TEST_CASE ("Models from numbers: values are stored in the order compiled models have them") {
+    // every vertex as texture coordinate, colour, position
+    const std::vector<float> numbers = {
+	0.1f, 0.2f, 1, 0, 0, 1, -1, -2, -3, //
+	0.3f, 0.4f, 0, 1, 0, 1, 4,  0,  0, //
+	0.5f, 0.6f, 0, 0, 1, 1, 0,  5,  6,
+    };
+    MdlMesh mesh;
+    mesh.materials = { "materials/kept.json" };
+    REQUIRE (MdlParser::fromBuffers (numbers, {}, { "uv", "color", "position" }, mesh));
+    REQUIRE (mesh.materials == std::vector<std::string> { "materials/kept.json" });
+    REQUIRE (mesh.vertexFlags == (0x1u | 0x8u | 0x8000u));
+    REQUIRE (mesh.stride == 36);
+    REQUIRE (mesh.vertexCount () == 3);
+    // without indices every three vertices are a triangle
+    REQUIRE (mesh.indexCount () == 3);
+    REQUIRE_FALSE (mesh.wideIndices);
+    uint16_t last = 0;
+    std::memcpy (&last, mesh.indices.data () + 4, 2);
+    REQUIRE (last == 2);
+
+    const auto layout = MdlParser::layout (mesh.vertexFlags);
+    REQUIRE (layout.size () == 3);
+    REQUIRE (std::string (layout[0].name) == "a_Position");
+    REQUIRE (std::string (layout[1].name) == "a_TexCoord");
+    REQUIRE (std::string (layout[2].name) == "a_Color");
+    float second[9];
+    std::memcpy (second, mesh.vertices.data () + 36, sizeof (second));
+    REQUIRE (second[0] == 4.0f);
+    REQUIRE (second[3] == Approx (0.3f));
+    REQUIRE (second[6] == 1.0f);
+
+    REQUIRE (mesh.hasBounds);
+    REQUIRE (mesh.boundsMin == glm::vec3 (-1, -2, -3));
+    REQUIRE (mesh.boundsMax == glm::vec3 (4, 5, 6));
+
+    // with indices
+    const std::vector<uint32_t> indices = { 2, 1, 0, 0, 1, 2 };
+    REQUIRE (MdlParser::fromBuffers (numbers, indices, { "uv", "color", "position" }, mesh));
+    REQUIRE (mesh.indexCount () == 6);
+    std::memcpy (&last, mesh.indices.data (), 2);
+    REQUIRE (last == 2);
+}
+
+TEST_CASE ("Models from numbers: what does not fit is refused and leaves the mesh alone") {
+    MdlMesh mesh;
+    mesh.stride = 99;
+    const std::vector<float> triangle (9, 0.0f);
+    const std::vector<uint32_t> past = { 0, 1, 3 };
+    const std::vector<uint32_t> two = { 0, 1 };
+    // numbers that are not whole vertices
+    REQUIRE_FALSE (MdlParser::fromBuffers (std::vector<float> (10, 0.0f), {}, { "position" }, mesh));
+    // no position, an unknown value, a value twice
+    REQUIRE_FALSE (MdlParser::fromBuffers (triangle, {}, { "normal" }, mesh));
+    REQUIRE_FALSE (MdlParser::fromBuffers (triangle, {}, { "position", "weight" }, mesh));
+    REQUIRE_FALSE (MdlParser::fromBuffers (std::vector<float> (18, 0.0f), {}, { "position", "position" }, mesh));
+    // an index past the last vertex, indices that are not whole triangles, vertices that are not
+    REQUIRE_FALSE (MdlParser::fromBuffers (triangle, past, { "position" }, mesh));
+    REQUIRE_FALSE (MdlParser::fromBuffers (triangle, two, { "position" }, mesh));
+    REQUIRE_FALSE (MdlParser::fromBuffers (std::vector<float> (12, 0.0f), {}, { "position" }, mesh));
+    REQUIRE_FALSE (MdlParser::fromBuffers ({}, {}, { "position" }, mesh));
+    REQUIRE (mesh.stride == 99);
+}
+
+TEST_CASE ("Cursor in 3D: where a line of sight meets the box around a model") {
+    using WallpaperEngine::Render::Camera;
+    const glm::vec3 low (-1, -1, -1), high (1, 2, 1);
+    float t = -1.0f;
+    // straight at a face
+    REQUIRE (Camera::rayHitsBox ({ 0, 0, 5 }, { 0, 0, -1 }, low, high, t));
+    REQUIRE (t == Approx (4.0f));
+    // at an angle: the first face met decides
+    REQUIRE (Camera::rayHitsBox ({ 3, 0, 0 }, glm::normalize (glm::vec3 (-1, 0.5f, 0)), low, high, t));
+    REQUIRE (t == Approx (2.0f * std::sqrt (1.25f)));
+    // past it, away from it, and alongside it
+    REQUIRE_FALSE (Camera::rayHitsBox ({ 0, 3, 5 }, { 0, 0, -1 }, low, high, t));
+    REQUIRE_FALSE (Camera::rayHitsBox ({ 0, 0, 5 }, { 0, 0, 1 }, low, high, t));
+    REQUIRE_FALSE (Camera::rayHitsBox ({ 2, 0, 5 }, { 0, 0, -1 }, low, high, t));
+    // from inside: at once
+    REQUIRE (Camera::rayHitsBox ({ 0, 0, 0 }, { 1, 0, 0 }, low, high, t));
+    REQUIRE (t == 0.0f);
+    // a flat box (a picture) and corners given the other way round
+    REQUIRE (Camera::rayHitsBox ({ 0.5f, 0.5f, 2 }, { 0, 0, -1 }, { 1, 1, 0 }, { -1, -1, 0 }, t));
+    REQUIRE (t == Approx (2.0f));
+    REQUIRE_FALSE (Camera::rayHitsBox ({ 0.5f, 0.5f, 2 }, { 1, 0, 0 }, { 1, 1, 0 }, { -1, -1, 0 }, t));
+}
+
+TEST_CASE ("Model files: a mesh without bounds gets the box around its vertices") {
+    std::vector<uint8_t> data (3 * 20);
+    const float positions[3][3] = { { -1, 0, 2 }, { 3, -4, 0 }, { 0, 5, -6 } };
+    for (int i = 0; i < 3; i++) {
+	std::memcpy (data.data () + i * 20, positions[i], 12);
+    }
+    Writer file;
+    file.text ("MDLV0004").value<uint32_t> (0x1 | 0x8).value<uint32_t> (1).value<uint32_t> (1);
+    file.text ("materials/a.json").value<uint32_t> (0).blob (data).blob ({ 0, 0, 1, 0, 2, 0 });
+    const MdlFile model = MdlParser::parse (file.bytes);
+    REQUIRE (model.meshes.size () == 1);
+    REQUIRE (model.meshes[0].hasBounds);
+    REQUIRE (model.meshes[0].boundsMin == glm::vec3 (-1, -4, -6));
+    REQUIRE (model.meshes[0].boundsMax == glm::vec3 (3, 5, 2));
 }

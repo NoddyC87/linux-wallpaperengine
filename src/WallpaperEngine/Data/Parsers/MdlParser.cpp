@@ -126,6 +126,87 @@ uint32_t MdlParser::stride (const uint32_t vertexFlags) {
     return result;
 }
 
+bool MdlParser::fromBuffers (
+    const std::span<const float> vertices, const std::span<const uint32_t> indices,
+    const std::vector<std::string>& format, MdlMesh& mesh
+) {
+    struct Named {
+	const char* name;
+	uint32_t flag;
+	int floats;
+    };
+    // in the order compiled models store them
+    constexpr Named Known[] = {
+	{ "position", 0x1, 3 }, { "normal", 0x2, 3 },   { "tangentSigned", 0x4, 4 },
+	{ "uv", 0x8, 2 },       { "color", 0x8000, 4 },
+    };
+    // where each value is in the numbers given, by its place in `Known`; -1 when it is not there
+    int given[std::size (Known)] = { -1, -1, -1, -1, -1 };
+    uint32_t flags = 0;
+    int floats = 0;
+    for (const auto& name : format) {
+	size_t kind = 0;
+	for (; kind < std::size (Known) && name != Known[kind].name; kind++) { }
+	if (kind == std::size (Known) || (flags & Known[kind].flag) != 0) {
+	    return false;
+	}
+	given[kind] = floats;
+	flags |= Known[kind].flag;
+	floats += Known[kind].floats;
+    }
+    if ((flags & 0x1) == 0 || vertices.empty () || vertices.size () % static_cast<size_t> (floats) != 0) {
+	return false;
+    }
+    const size_t count = vertices.size () / static_cast<size_t> (floats);
+    for (const uint32_t index : indices) {
+	if (index >= count) {
+	    return false;
+	}
+    }
+    if (indices.size () % 3 != 0 || (indices.empty () && count % 3 != 0)) {
+	return false;
+    }
+
+    MdlMesh built;
+    built.materials = mesh.materials;
+    built.flags = mesh.flags;
+    built.vertexFlags = flags;
+    built.stride = static_cast<uint32_t> (floats) * sizeof (float);
+    built.vertices.resize (vertices.size () * sizeof (float));
+    auto* out = reinterpret_cast<float*> (built.vertices.data ());
+    built.boundsMin = glm::vec3 (vertices[given[0]], vertices[given[0] + 1], vertices[given[0] + 2]);
+    built.boundsMax = built.boundsMin;
+    for (size_t vertex = 0; vertex < count; vertex++) {
+	const float* in = vertices.data () + vertex * static_cast<size_t> (floats);
+	for (size_t kind = 0; kind < std::size (Known); kind++) {
+	    if (given[kind] < 0) {
+		continue;
+	    }
+	    std::memcpy (out, in + given[kind], sizeof (float) * static_cast<size_t> (Known[kind].floats));
+	    out += Known[kind].floats;
+	}
+	const glm::vec3 position (in[given[0]], in[given[0] + 1], in[given[0] + 2]);
+	built.boundsMin = glm::min (built.boundsMin, position);
+	built.boundsMax = glm::max (built.boundsMax, position);
+    }
+    built.hasBounds = true;
+
+    const size_t indexCount = indices.empty () ? count : indices.size ();
+    built.wideIndices = count > 65536;
+    built.indices.resize (indexCount * (built.wideIndices ? 4 : 2));
+    for (size_t i = 0; i < indexCount; i++) {
+	const uint32_t index = indices.empty () ? static_cast<uint32_t> (i) : indices[i];
+	if (built.wideIndices) {
+	    std::memcpy (built.indices.data () + i * 4, &index, 4);
+	} else {
+	    const auto narrow = static_cast<uint16_t> (index);
+	    std::memcpy (built.indices.data () + i * 2, &narrow, 2);
+	}
+    }
+    mesh = std::move (built);
+    return true;
+}
+
 MdlFile MdlParser::parse (const std::span<const uint8_t> data) {
     MdlFile file;
     Reader reader (data);
@@ -189,6 +270,16 @@ MdlFile MdlParser::parse (const std::span<const uint8_t> data) {
 	    }
 	}
 	if (usable (mesh)) {
+	    if (!mesh.hasBounds && (mesh.vertexFlags & 0x1) != 0 && mesh.vertexCount () > 0) {
+		// older files do not say how big a mesh is: the box around its vertices
+		for (size_t vertex = 0; vertex < mesh.vertexCount (); vertex++) {
+		    glm::vec3 position;
+		    std::memcpy (&position, mesh.vertices.data () + vertex * mesh.stride, sizeof (position));
+		    mesh.boundsMin = vertex == 0 ? position : glm::min (mesh.boundsMin, position);
+		    mesh.boundsMax = vertex == 0 ? position : glm::max (mesh.boundsMax, position);
+		}
+		mesh.hasBounds = true;
+	    }
 	    file.meshes.push_back (std::move (mesh));
 	}
     }
