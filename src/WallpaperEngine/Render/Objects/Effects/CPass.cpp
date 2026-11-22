@@ -670,6 +670,9 @@ void CPass::setupShaders () {
 	}
     }
 
+    // how many lights of each kind the scene's lit materials read
+    LightBuffer::combos (this->m_renderable.getScene ().getLightCounts (), this->m_combos);
+
     // TODO: THE VALUES ARE THE SAME AS THE ENUMERATION, SO MAYBE IT HAS TO BE SPECIFIED FOR THE TEXTURE 0 OF ALL
     // ELEMENTS?
     if (texture0 != nullptr) {
@@ -948,6 +951,28 @@ void CPass::setupUniforms () {
     this->addUniform ("g_ViewRight", scene.getCamera ().getViewRight ());
     this->addUniform ("g_ViewUp", scene.getCamera ().getViewUp ());
     this->addUniformArray ("g_LightsPosition", scene.getLightPositions (), 4);
+    {
+	// the lists of the newer lights: as long as the scene's counts, at fixed places
+	const LightBuffer& lights = scene.getLightBuffer ();
+	const std::pair<const char*, const std::vector<glm::vec4>*> lists[] = {
+	    { "g_LPoint_Color", &lights.pointColor },
+	    { "g_LPoint_Origin", &lights.pointOrigin },
+	    { "g_LSpot_Color", &lights.spotColor },
+	    { "g_LSpot_Origin", &lights.spotOrigin },
+	    { "g_LSpot_Direction", &lights.spotDirection },
+	    { "g_LSpot_Exponent", &lights.spotExponent },
+	    { "g_LTube_Color", &lights.tubeColor },
+	    { "g_LTube_OriginA", &lights.tubeOriginA },
+	    { "g_LTube_OriginB", &lights.tubeOriginB },
+	    { "g_LDirectional_Color", &lights.directionalColor },
+	    { "g_LDirectional_Direction", &lights.directionalDirection },
+	};
+	for (const auto& [name, list] : lists) {
+	    if (!list->empty ()) {
+		this->addUniformArray (name, list->data (), static_cast<int> (list->size ()));
+	    }
+	}
+    }
     this->addUniformArray ("g_LightsColorRadius", scene.getLightColours (), 4);
     this->addUniform ("g_FogDistanceColor", scene.getFogDistanceColour ());
     this->addUniform ("g_FogDistanceParams", scene.getFogDistanceParams ());

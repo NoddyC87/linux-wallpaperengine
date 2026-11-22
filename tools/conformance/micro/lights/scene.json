@@ -1,0 +1,125 @@
+{
+	"camera": {
+		"center": "0 0.3 0",
+		"eye": "0.5 3.4 5.2",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.03 0.03 0.04",
+		"bloom": false,
+		"clearcolor": "0.03 0.04 0.07",
+		"fov": 45,
+		"nearz": 0.1,
+		"farz": 100,
+		"orthogonalprojection": null,
+		"skylightcolor": "0.05 0.05 0.07",
+		"lightconfig": {
+			"point": 2,
+			"spot": 1,
+			"tube": 1,
+			"directional": 1
+		}
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "point, warm",
+			"light": "lpoint",
+			"origin": "-2 0.8 1.2",
+			"color": "1 0.6 0.2",
+			"intensity": 3,
+			"radius": 3,
+			"exponent": 2,
+			"visible": true
+		},
+		{
+			"id": 2,
+			"name": "point, far away: left out",
+			"light": "lpoint",
+			"origin": "0 1 -30",
+			"color": "0 1 0",
+			"intensity": 50,
+			"radius": 60,
+			"visible": true
+		},
+		{
+			"id": 3,
+			"name": "point, blue",
+			"light": "lpoint",
+			"origin": "2.2 0.6 1.4",
+			"color": "0.2 0.4 1",
+			"intensity": 3,
+			"radius": 2.5,
+			"exponent": 1,
+			"visible": true
+		},
+		{
+			"id": 4,
+			"name": "point, hidden",
+			"light": "lpoint",
+			"origin": "0 1 1",
+			"color": "1 0 1",
+			"intensity": 9,
+			"radius": 9,
+			"visible": false
+		},
+		{
+			"id": 5,
+			"name": "spot",
+			"light": "lspot",
+			"origin": "0 2.5 -1",
+			"angles": "-1.5708 0 0",
+			"color": "1 1 1",
+			"intensity": 4,
+			"radius": 6,
+			"innercone": 18,
+			"outercone": 30,
+			"visible": true
+		},
+		{
+			"id": 6,
+			"name": "tube along the front",
+			"light": "ltube",
+			"origin": "-1.2 0.25 1.9",
+			"controlpoint": "2.4 0 0",
+			"color": "0.3 1 0.5",
+			"intensity": 2,
+			"radius": 1.6,
+			"visible": true
+		},
+		{
+			"id": 7,
+			"name": "directional",
+			"light": "ldirectional",
+			"origin": "0 5 0",
+			"angles": "-0.9 0.8 0",
+			"color": "0.6 0.6 0.8",
+			"intensity": 1.5,
+			"visible": true
+		},
+		{
+			"id": 10,
+			"name": "floor",
+			"model": "models/floor.mdl",
+			"origin": "0 0 0",
+			"visible": true
+		},
+		{
+			"id": 11,
+			"name": "red box",
+			"model": "models/litbox.mdl",
+			"origin": "-1.1 0.42 0",
+			"angles": "0 0.4 0",
+			"visible": true
+		},
+		{
+			"id": 12,
+			"name": "metal box",
+			"model": "models/litbox.mdl",
+			"skin": 1,
+			"origin": "1.1 0.42 0",
+			"angles": "0 -0.5 0",
+			"visible": true
+		}
+	]
+}

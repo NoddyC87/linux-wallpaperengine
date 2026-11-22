@@ -136,6 +136,14 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 		.exponent = it.user ("exponent", project.properties, 2.0f),
 		.innerCone = it.user ("innercone", project.properties, 20.0f),
 		.outerCone = it.user ("outercone", project.properties, 30.0f),
+		.controlPoint = it.user ("controlpoint", project.properties, glm::vec3 (2.0f, 0.0f, 0.0f)),
+		.useCookie = it.optional ("usecookie", false),
+		.castVolumetrics = it.optional ("castvolumetrics", false),
+		.density = it.user ("density", project.properties, 2.0f),
+		.volumetricsExponent = it.user ("volumetricsexponent", project.properties, 1.0f),
+		.cascadeDistance = { it.optional ("cascadedistance0", 3.0f), it.optional ("cascadedistance1", 10.0f),
+				     it.optional ("cascadedistance2", 100.0f) },
+		.lightSourceSize = it.optional ("lightsourcesize", 0.0f),
 	    }
 	);
     } else if (has ("sound")) {

@@ -146,7 +146,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `fogheightend` | done | R6a |  |
 | `fogheightstartdensity` | done | R6a |  |
 | `fogheightenddensity` | done | R6a |  |
-| `lightconfig` | missing | R6b | |
+| `lightconfig` | partial | R6b | The four counts (point, spot, tube, directional); numbers past what a field holds wrap, as on Windows. The shadow and cookie counts are read and not used yet |
 | Orthographic near/far fixed at plus and minus 2000 | done | R1 |  |
 | Fit mode: cover | done | R1 | `--scaling cover`, control `display alignment` |
 | Fit mode: fit | partial | R1 | Bars take the clear colour; layers that reach outside the scene are not drawn in the bars |
@@ -177,7 +177,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
 | Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
-| Light layer (`light`) | partial | R6a | Point lights fill the four lights older materials use (place by order in the scene, a fifth light takes the first place); scripts read and write colour, intensity and radius. The newer light kinds, shadows and cookies are R6b |
+| Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them; which way spot and directional lights shine (down their own -z here) is inferred. Shadows, cookies and volumetrics are not drawn yet |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts. Skeletons and animation are R7, shadows and reflection R6b |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
@@ -314,7 +314,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Uniform defaults: missing, a single number for a vector, too few numbers | done | R2a | |
 | Built-in declarations (`gl_VertexID`, `gl_InstanceID`, `gl_ViewportIndex`) | partial | R6b | Dropped; the viewport index is a plain variable until shadows render |
 | Fragment inputs taken from the vertex outputs | partial | R2b | Approximated by widening or narrowing mismatched varyings |
-| Legacy lighting include (`LightingV1`) | partial | R6b | Stub |
+| Legacy lighting include (`LightingV1`) | done | R6b | Our own text for the function, on the functions of Wallpaper Engine's lighting header; without shadows and cookies until those are drawn |
 | Uniforms such as `g_Alpha` and `g_Color` read live every draw | done | R1 |  |
 
 ### 5.2 Builtin uniforms
@@ -350,10 +350,10 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Render variables (3): `g_RenderVar2`, `g_RenderVar3`, `g_RenderVar4` | partial | R2a | Zero; meaning not known |
 | Scene light colours (2): `g_LightAmbientColor`, `g_LightSkylightColor` | done | R2a | |
 | Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | partial | R6a | Position, and colour times intensity with the radius: inferred from the shipped shaders, not decoded. `g_LightsColorPremultiplied` is missing |
-| Point lights (2): `g_LPoint_Color`, `g_LPoint_Origin` | missing | R6b | |
-| Spot lights (4): `g_LSpot_Color`, `g_LSpot_Origin`, `g_LSpot_Direction`, `g_LSpot_Exponent` | missing | R6b | |
-| Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | missing | R6b | |
-| Directional lights (2): `g_LDirectional_Color`, `g_LDirectional_Direction` | missing | R6b | |
+| Point lights (2): `g_LPoint_Color`, `g_LPoint_Origin` | done | R6b |  |
+| Spot lights (4): `g_LSpot_Color`, `g_LSpot_Origin`, `g_LSpot_Direction`, `g_LSpot_Exponent` | inferred | R6b | The direction is the light's own -z: unchecked |
+| Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | inferred | R6b | The far end is `controlpoint` in the light's own space: unchecked |
+| Directional lights (2): `g_LDirectional_Color`, `g_LDirectional_Direction` | inferred | R6b | Shines down the light's own -z: unchecked. Unused places are dark |
 | Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | missing | R6b | |
 | Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | done | R6a | With the `FOG_DIST` / `FOG_HEIGHT` options for materials that have not set `FOG` to 0 |
 | HDR (1): `g_HDRParams` | missing | R2b | |
@@ -940,14 +940,14 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Model layers with materials | done | R6a | One pass per material pass and mesh; vertex values wired by name |
 | Instanced models | missing | R6b | No shipped or installed scene found that uses it |
 | Legacy four-light uniforms | inferred | R6a | Values inferred from the shipped shaders |
-| Light type `point` | missing | R6b | |
-| Light type `spot` | missing | R6b | |
-| Light type `tube` | missing | R6b | |
-| Light type `directional` | missing | R6b | |
-| Light keys `color`, `intensity`, `radius`, `exponent` | missing | R6b | |
-| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | missing | R6b | |
-| `lightconfig` counts, sort order and caps | missing | R6b | |
-| Lighting combos derived from the light configuration | missing | R6b | |
+| Light type `point` | done | R6b | `lpoint` |
+| Light type `spot` | inferred | R6b | `lspot`: full strength inside the inner cone, none outside the outer; shines down its own -z (unchecked) |
+| Light type `tube` | inferred | R6b | `ltube`: from its origin to `controlpoint` (unchecked) |
+| Light type `directional` | inferred | R6b | `ldirectional`: shines down its own -z (unchecked) |
+| Light keys `color`, `intensity`, `radius`, `exponent` | done | R6b | Also `innercone`, `outercone`, `controlpoint`; read every frame, so scripts and user properties change them live |
+| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | partial | R6b | Read; shadows and volumetrics are not drawn yet |
+| `lightconfig` counts, sort order and caps | inferred | R6b | Kind by kind; within a kind lights with a shadow or cookie first, then the least far along the camera's view (what the engine measures against is not certain); lights past the count are left out |
+| Lighting combos derived from the light configuration | partial | R6b | `LIGHTS_POINT`, `LIGHTS_SPOT`, `LIGHTS_TUBE`, `LIGHTS_DIRECTIONAL`; the shadow and cookie switches come with shadows |
 | Spot light cookies | missing | R6b | |
 | Spot shadows | missing | R6b | |
 | Directional cascaded shadows | missing | R6b | |
@@ -1576,10 +1576,10 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 12 | 11 | 41 | 0 | 9 | 0 | 73 |
+| 2. Scene and camera | 11 | 12 | 41 | 0 | 9 | 0 | 73 |
 | 3. Layers | 7 | 16 | 34 | 0 | 4 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 10 | 17 | 36 | 0 | 0 | 0 | 63 |
+| 5. Shaders and uniforms | 6 | 16 | 38 | 0 | 3 | 0 | 63 |
 | 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
@@ -1590,7 +1590,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
-| 16. 3D and lighting | 17 | 1 | 8 | 0 | 3 | 0 | 29 |
+| 16. 3D and lighting | 9 | 3 | 10 | 0 | 7 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
@@ -1604,4 +1604,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **451** | **165** | **501** | **0** | **89** | **40** | **1246** |
+| **Total** | **438** | **167** | **505** | **0** | **96** | **40** | **1246** |

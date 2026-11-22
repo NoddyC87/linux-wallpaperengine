@@ -103,3 +103,8 @@ Two stills settle what is still inferred about 3D scenes:
   `micro-cursor-3d.png`. The box under the pointer turns yellow and a small blue box goes where
   the pointer meets it; this shows whether cursor events reach models in 3D scenes at all, and
   what `worldPosition` holds there.
+- `tools/conformance/micro/lights`: a still, named `micro-lights.png`. A floor and two boxes lit
+  by two point lights (orange left, blue right), a spot light shining straight down between the
+  boxes, a green tube light along the front edge and a faint directional light. It shows whether
+  spot and directional lights shine the way assumed here (down their own -z), where a tube
+  light's far end is, and that the far green point light is the one left out.

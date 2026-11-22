@@ -1,0 +1,8 @@
+{
+	"file": "scene.json",
+	"general": {
+		"properties": {}
+	},
+	"title": "Conformance: point, spot, tube and directional lights",
+	"type": "scene"
+}

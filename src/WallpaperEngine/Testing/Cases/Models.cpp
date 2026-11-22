@@ -2,11 +2,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstring>
+
+#include <glm/gtc/matrix_transform.hpp>
 #include <string>
 #include <vector>
 
 #include "WallpaperEngine/Data/Parsers/MdlParser.h"
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/LightBuffer.h"
 
 using namespace WallpaperEngine::Data::Parsers;
 using Catch::Approx;
@@ -414,4 +417,105 @@ TEST_CASE ("Model files: a mesh without bounds gets the box around its vertices"
     REQUIRE (model.meshes[0].hasBounds);
     REQUIRE (model.meshes[0].boundsMin == glm::vec3 (-1, -4, -6));
     REQUIRE (model.meshes[0].boundsMax == glm::vec3 (3, 5, 2));
+}
+
+TEST_CASE ("Lights: taken kind by kind, shadows and cookies first, then the nearest") {
+    using namespace WallpaperEngine::Render;
+    const auto at
+	= [] (const LightInput::Kind kind, const float z, const bool shadow = false, const bool cookie = false) {
+	      LightInput light;
+	      light.kind = kind;
+	      light.shadow = shadow;
+	      light.cookie = cookie;
+	      light.world = glm::translate (glm::mat4 (1.0f), glm::vec3 (0.0f, 0.0f, z));
+	      return light;
+	  };
+    // the camera looks down -z: a light at z = -1 is nearer along its view than one at z = -5
+    const std::vector<LightInput> lights = {
+	at (LightInput::Directional, 0), // 0
+	at (LightInput::Point, -5), // 1
+	at (LightInput::Spot, -1), // 2
+	at (LightInput::Point, -1), // 3
+	at (LightInput::Point, -9, true), // 4: has a shadow, so before the plain ones
+	at (LightInput::Spot, -3, true, true), // 5
+	at (LightInput::Spot, -2, false, true), // 6
+	at (LightInput::Tube, 0), // 7
+	at (LightInput::Point, -1), // 8: as near as 3, listed later
+    };
+    REQUIRE (LightBuffer::order (lights, { 0, 0, -1 }) == std::vector<size_t> { 4, 3, 8, 1, 5, 6, 2, 7, 0 });
+}
+
+TEST_CASE ("Lights: what materials read of each kind, and lights past the count left out") {
+    using namespace WallpaperEngine::Render;
+    LightInput point;
+    point.world = glm::translate (glm::mat4 (1.0f), glm::vec3 (1, 2, 3));
+    point.colour = { 1.0f, 0.5f, 0.25f };
+    point.intensity = 2.0f;
+    point.radius = 7.0f;
+    point.exponent = 3.0f;
+    LightInput far = point;
+    far.world = glm::translate (glm::mat4 (1.0f), glm::vec3 (0, 0, -50));
+
+    LightInput spot = point;
+    spot.kind = LightInput::Spot;
+    // turned a quarter about x: its -z now points down
+    spot.world = glm::rotate (point.world, glm::radians (-90.0f), glm::vec3 (1, 0, 0));
+    spot.innerCone = 0.0f;
+    spot.outerCone = 60.0f;
+
+    LightInput tube = point;
+    tube.kind = LightInput::Tube;
+    tube.controlPoint = { 2, 0, 0 };
+
+    LightInput sun = spot;
+    sun.kind = LightInput::Directional;
+
+    LightBuffer buffer;
+    const LightCounts counts { 1, 1, 1, 2 };
+    buffer.fill (counts, { far, point, spot, tube, sun }, { 0, 0, -1 });
+
+    // one place for two point lights: the one less far along the view (z = 3 against z = -50)
+    REQUIRE (buffer.pointColor.size () == 1);
+    REQUIRE (buffer.pointOrigin[0] == glm::vec4 (1, 2, 3, 3));
+    REQUIRE (buffer.pointColor[0] == glm::vec4 (2.0f, 1.0f, 0.5f, 7.0f));
+
+    REQUIRE (buffer.spotColor[0] == glm::vec4 (2.0f, 1.0f, 0.5f, 7.0f));
+    REQUIRE (glm::vec3 (buffer.spotOrigin[0]) == glm::vec3 (1, 2, 3));
+    REQUIRE (buffer.spotOrigin[0].w == Approx (1.0f));
+    REQUIRE (buffer.spotDirection[0].x == Approx (0.0f).margin (1e-6));
+    REQUIRE (buffer.spotDirection[0].y == Approx (-1.0f));
+    REQUIRE (buffer.spotDirection[0].w == Approx (0.5f));
+    REQUIRE (buffer.spotExponent[0].x == 3.0f);
+
+    REQUIRE (buffer.tubeOriginA[0] == glm::vec4 (1, 2, 3, 3));
+    REQUIRE (buffer.tubeOriginB[0] == glm::vec4 (3, 2, 3, 0));
+
+    // a directional light is known by the way to it; a place without a light is dark, from above
+    REQUIRE (buffer.directionalColor[0] == glm::vec4 (2.0f, 1.0f, 0.5f, 1.0f));
+    REQUIRE (buffer.directionalDirection[0].y == Approx (1.0f));
+    REQUIRE (buffer.directionalColor[1] == glm::vec4 (0.0f));
+    REQUIRE (buffer.directionalDirection[1] == glm::vec4 (0, 1, 0, 0));
+}
+
+TEST_CASE ("Lights: the switches and shader text follow the scene's counts") {
+    using namespace WallpaperEngine::Render;
+    std::map<std::string, int> combos;
+    LightBuffer::combos ({}, combos);
+    REQUIRE (combos.empty ());
+    LightBuffer::combos ({ 2, 0, 1, 0 }, combos);
+    REQUIRE (combos.at ("LIGHTS_POINT") == 2);
+    REQUIRE (combos.at ("LIGHTS_SPOT") == 0);
+    REQUIRE (combos.at ("LIGHTS_TUBE") == 1);
+
+    const std::string none = LightBuffer::shaderModule ({});
+    REQUIRE (none.find ("vec3 PerformLighting_V1(") != std::string::npos);
+    REQUIRE (none.find ("uniform") == std::string::npos);
+    REQUIRE (none.find ("ComputePBR") == std::string::npos);
+
+    const std::string some = LightBuffer::shaderModule ({ 2, 0, 1, 3 });
+    REQUIRE (some.find ("uniform vec4 g_LPoint_Origin[2];") != std::string::npos);
+    REQUIRE (some.find ("uniform vec4 g_LTube_OriginB[1];") != std::string::npos);
+    REQUIRE (some.find ("uniform vec4 g_LDirectional_Direction[3];") != std::string::npos);
+    REQUIRE (some.find ("g_LSpot") == std::string::npos);
+    REQUIRE (some.find ("ComputePBRLightShadowInfinite(") != std::string::npos);
 }

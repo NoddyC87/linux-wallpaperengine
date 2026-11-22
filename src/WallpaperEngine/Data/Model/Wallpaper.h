@@ -152,6 +152,22 @@ struct SceneData {
     };
     Fog fogDistance;
     Fog fogHeight;
+    /**
+     * How many lights of each kind materials are built for ("lightconfig"); the last five say how
+     * many of them have shadows or a cookie (a picture the light shines through)
+     */
+    struct LightConfig {
+	int point = 0;
+	int spot = 0;
+	int tube = 0;
+	int directional = 0;
+	int spotShadow = 0;
+	int spotCookie = 0;
+	int spotShadowCookie = 0;
+	int directionalShadow = 0;
+	int pointShadow = 0;
+    };
+    LightConfig lightConfig;
     /** 3D scenes: blended layers are drawn after the others, farthest first */
     bool transparentSorting = false;
     /** The angle of view while a 2D scene is shown in perspective (not used yet) */

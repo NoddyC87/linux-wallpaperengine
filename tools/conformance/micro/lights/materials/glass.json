@@ -1,0 +1,13 @@
+{
+	"passes": [
+		{
+			"shader": "microlit",
+			"constantshadervalues": {
+				"tint": "0.6 0.9 1.0",
+				"opacity": 0.45
+			},
+			"blending": "translucent",
+			"cullmode": "nocull"
+		}
+	]
+}

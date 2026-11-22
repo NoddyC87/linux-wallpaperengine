@@ -115,6 +115,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "meshes", true },
 	{ "perspectiveCamera", true },
 	{ "lights", "four-point" },
+	{ "lightKinds", { "point", "lpoint", "lspot", "ltube", "ldirectional" } },
 	{ "cameraPaths", true },
 	{ "cameraLayers", true },
 	{ "cameraFade", "inferred" },

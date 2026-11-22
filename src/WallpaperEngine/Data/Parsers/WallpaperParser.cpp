@@ -80,6 +80,24 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
 	    }
 	}
     }
+    // how many lights materials are built for; numbers past what a field holds wrap, as in
+    // Wallpaper Engine (16 point lights are none)
+    SceneData::LightConfig lightConfig;
+    if (const auto config = general.find ("lightconfig"); config != general.end () && config->is_object ()) {
+	const auto count = [&config] (const char* key, const int mask) {
+	    const auto it = config->find (key);
+	    return it != config->end () && it->is_number () ? static_cast<int> (it->get<double> ()) & mask : 0;
+	};
+	lightConfig.point = count ("point", 0xf);
+	lightConfig.spot = count ("spot", 0xf);
+	lightConfig.tube = count ("tube", 0xf);
+	lightConfig.directional = count ("directional", 0xf);
+	lightConfig.spotShadow = count ("spotshadow", 3);
+	lightConfig.spotCookie = count ("spotcookie", 3);
+	lightConfig.spotShadowCookie = count ("spotshadowcookie", 3);
+	lightConfig.directionalShadow = count ("directionalshadow", 3);
+	lightConfig.pointShadow = count ("pointshadow", 3);
+    }
     const auto fog = [&general, &properties] (const std::string& kind, const float end) {
 	return SceneData::Fog {
 	    .enabled = general.user ("fog" + kind, properties, false),
@@ -151,6 +169,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
             },
             .fogDistance = fog ("distance", 5.0f),
             .fogHeight = fog ("height", -3.0f),
+            .lightConfig = lightConfig,
             .transparentSorting = general.optional ("transparentsorting", false),
             .perspectiveOverrideFov = general.optional ("perspectiveoverridefov", 95.0f),
             .customSortOrder = general.optional ("customsortorder", false),

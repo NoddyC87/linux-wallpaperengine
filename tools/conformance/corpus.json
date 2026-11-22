@@ -460,6 +460,16 @@
       "note": "Models built by a script in a flat scene: one model on two layers, with depth (perspective) and without; values given in another order than models store them; a model whose numbers change every frame; a model replaced by two shapes; what must be refused; a cursor event on a model by its box; a model's material changed by a script; an image layer turned about the vertical, with depth and without"
     },
     {
+      "id": "micro-lights",
+      "source": "micro:lights",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "3D scene lit through Wallpaper Engine's own lit material: two point lights (a third, farther one is left out, a hidden one ignored), a spot light with its cone, a tube light, a directional light; a metallic and a plain surface"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

@@ -757,6 +757,18 @@ struct LightData {
     UserSettingUniquePtr exponent;
     UserSettingUniquePtr innerCone;
     UserSettingUniquePtr outerCone;
+    /** Tube lights: the far end of the tube, in the light's own space */
+    UserSettingUniquePtr controlPoint;
+    /** The light shines through a picture */
+    bool useCookie = false;
+    /** The light shows in the air it passes through */
+    bool castVolumetrics = false;
+    /** How thick that air is, and how fast the glow falls off */
+    UserSettingUniquePtr density;
+    UserSettingUniquePtr volumetricsExponent;
+    /** Directional lights: how wide an area each of the three shadow maps covers */
+    float cascadeDistance[3] = { 3.0f, 10.0f, 100.0f };
+    float lightSourceSize = 0.0f;
     /** Which of the four lights older shaders know this one is */
     int slot = 0;
 };

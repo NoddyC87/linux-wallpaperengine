@@ -115,6 +115,11 @@ CScene::CScene (
 	this->m_sceneFBO->addDepth (this->getContext ().getApp ().getContext ().settings.render.msaa);
     }
 
+    // the lights newer materials are built for; shadows and cookies are not drawn yet
+    this->m_lightCounts = { scene->lightConfig.point, scene->lightConfig.spot, scene->lightConfig.tube,
+			    scene->lightConfig.directional };
+    this->m_lightBuffer.resize (this->m_lightCounts);
+
     // the four lights older shaders know: a light takes the first free place, a fifth the first
     {
 	int taken = 0;
@@ -725,6 +730,43 @@ void CScene::drawFade (const float amount) {
 }
 
 void CScene::updateLights () {
+    if (this->m_lightCounts.any ()) {
+	std::vector<LightInput> lights;
+	for (const auto& object : this->getScene ().objects) {
+	    if (!object->is<Light> ()) {
+		continue;
+	    }
+	    const auto* light = object->as<Light> ();
+	    const CObject* drawn = this->getObject (light->id);
+	    LightInput input;
+	    if (light->kind == "lpoint") {
+		input.kind = LightInput::Point;
+	    } else if (light->kind == "lspot") {
+		input.kind = LightInput::Spot;
+	    } else if (light->kind == "ltube") {
+		input.kind = LightInput::Tube;
+	    } else if (light->kind == "ldirectional") {
+		input.kind = LightInput::Directional;
+	    } else {
+		// the older kind of light is only known to older materials
+		continue;
+	    }
+	    if (drawn == nullptr || !drawn->isEffectivelyVisible ()) {
+		continue;
+	    }
+	    input.world = this->getSceneToDraw (*light) * this->getWorldMatrix (*light);
+	    input.colour = light->color->value->getVec3 ();
+	    input.intensity = light->intensity->value->getFloat ();
+	    input.radius = light->radius->value->getFloat ();
+	    input.exponent = light->exponent->value->getFloat ();
+	    input.innerCone = light->innerCone->value->getFloat ();
+	    input.outerCone = light->outerCone->value->getFloat ();
+	    input.controlPoint = light->controlPoint->value->getVec3 ();
+	    lights.push_back (input);
+	}
+	this->m_lightBuffer.fill (this->m_lightCounts, std::move (lights), *this->m_camera->getViewForward ());
+    }
+
     for (int slot = 0; slot < 4; slot++) {
 	this->m_lightPositions[slot] = glm::vec3 (0.0f);
 	this->m_lightColours[slot] = glm::vec4 (0.0f);

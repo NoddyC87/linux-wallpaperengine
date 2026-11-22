@@ -535,10 +535,57 @@ def script_scene():
     }, "Conformance: models built by a script")
 
 
+def lights_scene():
+    """The newer lights (point, spot, tube, directional) on Wallpaper Engine's own lit material."""
+    write_assets()
+    # the shader is Wallpaper Engine's, read from its install when the scene runs
+    for name, tint, rough, metal in (("litgrey", "0.75 0.75 0.75", 0.6, 0), ("litred", "0.9 0.3 0.25", 0.35, 0),
+                                     ("litmetal", "0.9 0.75 0.4", 0.3, 1)):
+        (ROOT / "materials" / f"{name}.json").write_text(json.dumps({"passes": [{
+            "shader": "generic4", "combos": {"LIGHTING": 1},
+            "constantshadervalues": {"color": tint, "roughness": rough, "metallic": metal},
+            "textures": [None],
+        }]}, indent="\t") + "\n")
+    write_v23(ROOT / "models" / "floor.mdl", [(["materials/litgrey.json"], *box((3.0, 0.02, 2.2)))])
+    write_v14(ROOT / "models" / "litbox.mdl", [(["materials/litred.json", "materials/litmetal.json"], *box((0.4, 0.4, 0.4)))])
+    write_scene({
+        "camera": {"center": "0 0.3 0", "eye": "0.5 3.4 5.2", "up": "0 1 0"},
+        "general": general(
+            ambientcolor="0.03 0.03 0.04", skylightcolor="0.05 0.05 0.07",
+            # room for two point lights: the third, farthest one is left out
+            lightconfig={"point": 2, "spot": 1, "tube": 1, "directional": 1},
+        ),
+        "objects": [
+            {"id": 1, "name": "point, warm", "light": "lpoint", "origin": "-2 0.8 1.2", "color": "1 0.6 0.2",
+             "intensity": 3, "radius": 3, "exponent": 2, "visible": True},
+            {"id": 2, "name": "point, far away: left out", "light": "lpoint", "origin": "0 1 -30",
+             "color": "0 1 0", "intensity": 50, "radius": 60, "visible": True},
+            {"id": 3, "name": "point, blue", "light": "lpoint", "origin": "2.2 0.6 1.4", "color": "0.2 0.4 1",
+             "intensity": 3, "radius": 2.5, "exponent": 1, "visible": True},
+            {"id": 4, "name": "point, hidden", "light": "lpoint", "origin": "0 1 1", "color": "1 0 1",
+             "intensity": 9, "radius": 9, "visible": False},
+            # shines straight down (its own -z turned to -y) onto the floor behind the boxes
+            {"id": 5, "name": "spot", "light": "lspot", "origin": "0 2.5 -1", "angles": "-1.5708 0 0",
+             "color": "1 1 1", "intensity": 4, "radius": 6, "innercone": 18, "outercone": 30, "visible": True},
+            {"id": 6, "name": "tube along the front", "light": "ltube", "origin": "-1.2 0.25 1.9",
+             "controlpoint": "2.4 0 0", "color": "0.3 1 0.5", "intensity": 2, "radius": 1.6, "visible": True},
+            # from the upper right, faint
+            {"id": 7, "name": "directional", "light": "ldirectional", "origin": "0 5 0",
+             "angles": "-0.9 0.8 0", "color": "0.6 0.6 0.8", "intensity": 1.5, "visible": True},
+            {"id": 10, "name": "floor", "model": "models/floor.mdl", "origin": "0 0 0", "visible": True},
+            {"id": 11, "name": "red box", "model": "models/litbox.mdl", "origin": "-1.1 0.42 0",
+             "angles": "0 0.4 0", "visible": True},
+            {"id": 12, "name": "metal box", "model": "models/litbox.mdl", "skin": 1, "origin": "1.1 0.42 0",
+             "angles": "0 -0.5 0", "visible": True},
+        ],
+    }, "Conformance: point, spot, tube and directional lights")
+
+
 def main():
     global ROOT
     for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene),
-                        ("cursor-3d", cursor_scene), ("script-model", script_scene)):
+                        ("cursor-3d", cursor_scene), ("script-model", script_scene),
+                        ("lights", lights_scene)):
         ROOT = MICRO / name
         build()
 

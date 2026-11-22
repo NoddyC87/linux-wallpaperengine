@@ -3,6 +3,7 @@
 #include <random>
 
 #include "WallpaperEngine/Render/Camera.h"
+#include "WallpaperEngine/Render/LightBuffer.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
 #include "WallpaperEngine/Scripting/SceneBindings.h"
@@ -43,6 +44,9 @@ public:
     [[nodiscard]] const glm::vec3* getLightPositions () const { return this->m_lightPositions; }
     /** Their colours times their intensities, and their radii (g_LightsColorRadius) */
     [[nodiscard]] const glm::vec4* getLightColours () const { return this->m_lightColours; }
+    /** The lights newer materials read, and how many of each kind those materials are built for */
+    [[nodiscard]] const LightBuffer& getLightBuffer () const { return this->m_lightBuffer; }
+    [[nodiscard]] const LightCounts& getLightCounts () const { return this->m_lightCounts; }
     /** Fog by distance and by height: colour, and start, length, density at start, density change */
     [[nodiscard]] const glm::vec3* getFogDistanceColour () const { return &this->m_fogDistanceColour; }
     [[nodiscard]] const glm::vec4* getFogDistanceParams () const { return &this->m_fogDistanceParams; }
@@ -154,6 +158,8 @@ private:
     bool m_reverseDepth = false;
     glm::vec3 m_lightPositions[4] = {};
     glm::vec4 m_lightColours[4] = {};
+    LightCounts m_lightCounts = {};
+    LightBuffer m_lightBuffer = {};
     glm::vec3 m_fogDistanceColour = {};
     glm::vec4 m_fogDistanceParams = {};
     glm::vec3 m_fogHeightColour = {};
