@@ -470,6 +470,36 @@
       "note": "3D scene lit through Wallpaper Engine's own lit material: two point lights (a third, farther one is left out, a hidden one ignored), a spot light with its cone, a tube light, a directional light; a metallic and a plain surface"
     },
     {
+      "id": "micro-shadows-spot",
+      "source": "micro:shadows-spot",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "A spot light's shadow on the floor and on other boxes; a second spot light shining a picture (cookie) onto the floor; a box that casts no shadow"
+    },
+    {
+      "id": "micro-shadows-sun",
+      "source": "micro:shadows-sun",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "A directional light's shadows, from the three ranges around the camera"
+    },
+    {
+      "id": "micro-shadows-point",
+      "source": "micro:shadows-point",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "A point light between the boxes: shadows away from it on every side; a second point light without shadows"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

@@ -31,6 +31,7 @@ void CModel::release () {
 	}
 	glDeleteBuffers (1, &part.vertices);
 	glDeleteBuffers (1, &part.indices);
+	glDeleteVertexArrays (1, &part.depthVao);
     }
     this->m_parts.clear ();
 }
@@ -79,6 +80,20 @@ void CModel::meshChanged (const size_t mesh, const bool vertices, const bool ind
 	    }
 	}
 	return;
+    }
+}
+
+void CModel::drawDepth (const GLint matrixLocation, const glm::mat4& viewProjection) {
+    const auto& scene = this->getScene ();
+    const glm::mat4 matrix
+	= viewProjection * scene.getSceneToDraw (this->m_model) * scene.getWorldMatrix (this->m_model);
+    glUniformMatrix4fv (matrixLocation, 1, GL_FALSE, &matrix[0][0]);
+    for (const auto& part : this->m_parts) {
+	if (part.depthVao == GL_NONE) {
+	    continue;
+	}
+	glBindVertexArray (part.depthVao);
+	glDrawElements (GL_TRIANGLES, part.indexCount, part.indexType, nullptr);
     }
 }
 
@@ -159,6 +174,20 @@ void CModel::build () {
 	);
 
 	const auto layout = MdlParser::layout (mesh.vertexFlags);
+	for (const auto& attribute : layout) {
+	    if (std::string (attribute.name) != "a_Position") {
+		continue;
+	    }
+	    glGenVertexArrays (1, &part.depthVao);
+	    glBindVertexArray (part.depthVao);
+	    glBindBuffer (GL_ARRAY_BUFFER, part.vertices);
+	    glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, part.indices);
+	    glEnableVertexAttribArray (0);
+	    glVertexAttribPointer (
+		0, 3, GL_FLOAT, GL_FALSE, static_cast<GLsizei> (mesh.stride),
+		reinterpret_cast<const void*> (static_cast<uintptr_t> (attribute.offset))
+	    );
+	}
 
 	for (const auto& materialPass : material->passes) {
 	    Effects::CPass* pass = nullptr;

@@ -678,6 +678,18 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    this->settings.general.stored["msaa"] = value;
 	});
 
+    configurationGroup.add_argument ("--shadows")
+	.help ("Shadows of scenes that have them: off, low, medium, high or ultra")
+	.choices ("off", "low", "medium", "high", "ultra")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.shadows = value == "low" ? 1
+		: value == "medium"                        ? 2
+		: value == "high"                          ? 3
+		: value == "ultra"                         ? 4
+							   : 0;
+	    this->settings.general.stored["shadows"] = value;
+	});
+
     configurationGroup.add_argument ("--control-socket")
 	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });

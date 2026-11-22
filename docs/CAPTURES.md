@@ -108,3 +108,8 @@ Two stills settle what is still inferred about 3D scenes:
   boxes, a green tube light along the front edge and a faint directional light. It shows whether
   spot and directional lights shine the way assumed here (down their own -z), where a tube
   light's far end is, and that the far green point light is the one left out.
+- `tools/conformance/micro/shadows-spot`, `shadows-sun` and `shadows-point`: one still each,
+  named `micro-shadows-spot.png` and so on, with shadows on "medium". They show where shadows
+  fall and how soft their edges are; `shadows-spot` also shows how a spot light's cookie (the
+  blue rings) lies on the floor, and `shadows-sun` how far from the camera a directional
+  light's shadows reach.

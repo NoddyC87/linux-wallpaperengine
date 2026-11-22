@@ -472,7 +472,7 @@ TEST_CASE ("Lights: what materials read of each kind, and lights past the count 
 
     LightBuffer buffer;
     const LightCounts counts { 1, 1, 1, 2 };
-    buffer.fill (counts, { far, point, spot, tube, sun }, { 0, 0, -1 });
+    buffer.fill (counts, { far, point, spot, tube, sun }, {});
 
     // one place for two point lights: the one less far along the view (z = 3 against z = -50)
     REQUIRE (buffer.pointColor.size () == 1);
@@ -518,4 +518,132 @@ TEST_CASE ("Lights: the switches and shader text follow the scene's counts") {
     REQUIRE (some.find ("uniform vec4 g_LDirectional_Direction[3];") != std::string::npos);
     REQUIRE (some.find ("g_LSpot") == std::string::npos);
     REQUIRE (some.find ("ComputePBRLightShadowInfinite(") != std::string::npos);
+}
+
+TEST_CASE ("Shadows: counts follow the quality, and the shadow picture has a square per view") {
+    using namespace WallpaperEngine::Render;
+    // without shadows: no shadow counts, and lights with shadow and cookie count as cookie lights
+    const LightCounts off = LightCounts::make (2, 3, 0, 1, 1, 1, 2, 1, 1, 0);
+    REQUIRE_FALSE (off.shadows ());
+    REQUIRE (off.spotCookie == 3);
+    REQUIRE (off.spotShadowCookie == 0);
+    REQUIRE (off.projections () == 3);
+    REQUIRE (off.tiles () == 0);
+    REQUIRE (ShadowAtlas::make (off).tileSize == 0);
+
+    const LightCounts on = LightCounts::make (2, 3, 0, 1, 1, 1, 1, 1, 1, 3);
+    REQUIRE (on.shadows ());
+    REQUIRE (on.projections () == 6);
+    // two spot lights, three ranges of the directional light, one point light
+    REQUIRE (on.tiles () == 6);
+    const ShadowAtlas atlas = ShadowAtlas::make (on);
+    REQUIRE (atlas.tileSize == 512);
+    REQUIRE (atlas.columns == 3);
+    REQUIRE (atlas.rows == 2);
+    REQUIRE (atlas.pixels (4) == glm::vec4 (512, 512, 512, 512));
+    REQUIRE (atlas.fractions (4).x == Approx (1.0f / 3.0f));
+    REQUIRE (atlas.fractions (4).w == Approx (0.5f));
+    REQUIRE (ShadowAtlas::make (LightCounts::make (1, 0, 0, 0, 0, 0, 0, 0, 1, 1)).tileSize == 256);
+    REQUIRE (ShadowAtlas::make (LightCounts::make (1, 0, 0, 0, 0, 0, 0, 0, 1, 4)).tileSize == 1024);
+
+    std::map<std::string, int> combos;
+    LightBuffer::combos (on, combos);
+    REQUIRE (combos.at ("LIGHTS_SHADOW_MAPPING") == 1);
+    REQUIRE (combos.at ("LIGHTS_SHADOW_MAPPING_QUALITY") == 3);
+    REQUIRE (combos.at ("LIGHTS_COOKIE") == 1);
+    REQUIRE (combos.at ("LIGHTS_DIRECTIONAL_SHADOW") == 1);
+    combos.clear ();
+    LightBuffer::combos (LightCounts::make (1, 1, 0, 0, 0, 0, 0, 0, 0, 2), combos);
+    REQUIRE_FALSE (combos.contains ("LIGHTS_SHADOW_MAPPING"));
+    REQUIRE_FALSE (combos.contains ("LIGHTS_COOKIE"));
+}
+
+TEST_CASE ("Shadows: lights with a shadow or cookie have the first places, and each its view") {
+    using namespace WallpaperEngine::Render;
+    const auto make = [] (const LightInput::Kind kind, const float x, const bool shadow, const bool cookie) {
+	LightInput light;
+	light.kind = kind;
+	light.shadow = shadow;
+	light.cookie = cookie;
+	light.world = glm::translate (glm::mat4 (1.0f), glm::vec3 (x, 0.0f, 0.0f));
+	light.colour = glm::vec3 (1.0f);
+	light.intensity = 1.0f;
+	light.radius = 10.0f;
+	return light;
+    };
+    // spot lights: one with shadow and cookie, one with a cookie, one with a shadow, one plain
+    const LightCounts counts = LightCounts::make (2, 4, 0, 2, 1, 1, 1, 1, 1, 2);
+    LightBuffer buffer;
+    buffer.fill (
+	counts,
+	{
+	    make (LightInput::Spot, 1, false, false),
+	    make (LightInput::Spot, 2, true, false),
+	    make (LightInput::Spot, 3, false, true),
+	    make (LightInput::Spot, 4, true, true),
+	    make (LightInput::Point, 5, false, false),
+	    make (LightInput::Point, 6, true, false),
+	    make (LightInput::Directional, 7, false, false),
+	    make (LightInput::Directional, 8, true, false),
+	},
+	{}
+    );
+    // by their x: shadow and cookie, cookie, shadow, plain
+    REQUIRE (buffer.spotOrigin[0].x == 4.0f);
+    REQUIRE (buffer.spotOrigin[1].x == 3.0f);
+    REQUIRE (buffer.spotOrigin[2].x == 2.0f);
+    REQUIRE (buffer.spotOrigin[3].x == 1.0f);
+    REQUIRE (buffer.pointOrigin[0].x == 6.0f);
+    REQUIRE (buffer.pointOrigin[1].x == 5.0f);
+    // the shadowed directional light first (a directional light is known by its direction only)
+    REQUIRE (buffer.directionalColor[0].r == 1.0f);
+
+    // views: three spot lights, then three ranges
+    REQUIRE (buffer.shadowProjection.size () == 6);
+    const ShadowAtlas atlas = ShadowAtlas::make (counts);
+    // squares: spot with shadow and cookie, spot with shadow, three ranges, the point light
+    REQUIRE (buffer.shadowProjectionTransform[0] == atlas.fractions (0));
+    REQUIRE (buffer.shadowProjectionTransform[1] == glm::vec4 (0.0f));
+    REQUIRE (buffer.shadowProjectionTransform[2] == atlas.fractions (1));
+    REQUIRE (buffer.shadowProjectionTransform[3] == atlas.fractions (2));
+    REQUIRE (buffer.shadowProjectionTransform[5] == atlas.fractions (4));
+    REQUIRE (buffer.shadowPointProjectionTransform[0] == atlas.fractions (5));
+    // drawn: two spot views, three ranges, six sides of the point light
+    REQUIRE (buffer.views.size () == 11);
+
+    // what lies straight ahead of a spot light is in the middle of its view, between near and far
+    const glm::vec4 ahead = buffer.shadowProjection[2] * glm::vec4 (2.0f, 0.0f, -5.0f, 1.0f);
+    REQUIRE (ahead.x / ahead.w == Approx (0.0f).margin (1e-5));
+    REQUIRE (ahead.y / ahead.w == Approx (0.0f).margin (1e-5));
+    REQUIRE (ahead.z / ahead.w > 0.0f);
+    REQUIRE (ahead.z / ahead.w < 1.0f);
+    // what is above it is in the upper half of the view; the shadow picture is drawn upside down
+    const glm::vec4 above = buffer.shadowProjection[2] * glm::vec4 (2.0f, 1.0f, -5.0f, 1.0f);
+    REQUIRE (above.y / above.w > 0.0f);
+
+    // a spot light that asks for a shadow when no place with one is left is a plain light
+    LightBuffer few;
+    few.fill (
+	LightCounts::make (0, 2, 0, 0, 1, 0, 0, 0, 0, 2),
+	{ make (LightInput::Spot, 1, true, false), make (LightInput::Spot, 2, true, false) }, {}
+    );
+    REQUIRE (few.spotOrigin[0].x == 1.0f);
+    REQUIRE (few.spotOrigin[1].x == 2.0f);
+    REQUIRE (few.views.size () == 1);
+}
+
+TEST_CASE ("Shadows: the shader text reads each light's own view") {
+    using namespace WallpaperEngine::Render;
+    const std::string text = LightBuffer::shaderModule (LightCounts::make (1, 2, 0, 1, 1, 1, 0, 1, 1, 2));
+    REQUIRE (text.find ("uniform mat4 g_LFeature_ShadowProjection[5];") != std::string::npos);
+    REQUIRE (text.find ("uniform vec4 g_LFeature_ShadowPointProjectionTransform[1];") != std::string::npos);
+    // spot light 0 has the cookie, spot light 1 the shadow
+    REQUIRE (text.find ("texSample2D(COOKIE_SAMPLER, seen.xy)") != std::string::npos);
+    REQUIRE (text.find ("PerformShadowMapping(seen, g_LFeature_ShadowProjectionTransform[1])") != std::string::npos);
+    REQUIRE (text.find ("PerformShadowMapping(seen, g_LFeature_ShadowProjectionTransform[0])") == std::string::npos);
+    // the directional light's three ranges come after the spot lights' views
+    REQUIRE (
+	text.find ("CalculateProjectedCoordsCascades(worldPos, g_LFeature_ShadowProjection[4])") != std::string::npos
+    );
+    REQUIRE (text.find ("PerformPointShadowMapping(") != std::string::npos);
 }

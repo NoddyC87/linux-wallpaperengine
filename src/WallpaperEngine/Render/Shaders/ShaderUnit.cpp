@@ -61,7 +61,7 @@
 	  "#define MAKE_SAMPLER2D_ARGUMENT(t) t\n"                                                                     \
 	  "#define DECLARE_SAMPLER2D_COMPARE_PARAMETER(t) sampler2DShadow t\n"                                         \
 	  "#define MAKE_SAMPLER2D_COMPARE_ARGUMENT(t) t\n"                                                             \
-	  "#define texSample2DCompare(s, u, d) texture(s, vec3(u, d))\n"                                               \
+	  "#define texSample2DCompare(s, u, d) vec4(texture(s, vec3(u, d)))\n"                                         \
 	  "#define texLoad2D(s, u, r) texelFetch(s, ivec2((u) * (r)), 0)\n"                                            \
 	  "#define texSample3D texture\n"                                                                              \
 	  "#define texSample2DBackBuffer(s, u, r) texture(s, (u))\n"                                                   \
@@ -251,9 +251,15 @@ std::string ShaderUnit::generateLightingV1 () const {
 	const auto it = this->m_combos.find (name);
 	return it != this->m_combos.end () ? it->second : 0;
     };
-    return LightBuffer::shaderModule (
-	{ count ("LIGHTS_POINT"), count ("LIGHTS_SPOT"), count ("LIGHTS_TUBE"), count ("LIGHTS_DIRECTIONAL") }
-    );
+    LightCounts counts { count ("LIGHTS_POINT"), count ("LIGHTS_SPOT"), count ("LIGHTS_TUBE"),
+			 count ("LIGHTS_DIRECTIONAL") };
+    counts.spotShadow = count ("LIGHTS_SPOT_SHADOW");
+    counts.spotCookie = count ("LIGHTS_SPOT_COOKIE");
+    counts.spotShadowCookie = count ("LIGHTS_SPOT_SHADOW_COOKIE");
+    counts.directionalShadow = count ("LIGHTS_DIRECTIONAL_SHADOW");
+    counts.pointShadow = count ("LIGHTS_POINT_SHADOW");
+    counts.shadowQuality = count ("LIGHTS_SHADOW_MAPPING_QUALITY");
+    return LightBuffer::shaderModule (counts);
 }
 
 std::string ShaderUnit::applyLinkedVaryingCompatibility (std::string source) const {

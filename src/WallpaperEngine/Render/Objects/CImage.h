@@ -42,6 +42,8 @@ public:
     void chainChanged () { this->m_chainChanged = true; }
     [[nodiscard]] bool isOwnVisible () const override;
 
+    /** From the layer's own space (its quad is `getSize` wide and high about its middle) to where it is drawn */
+    [[nodiscard]] const glm::mat4& getDrawMatrix () const { return this->m_drawMatrix; }
     [[nodiscard]] const Image& getImage () const;
     [[nodiscard]] glm::vec2 getSize () const;
 
@@ -173,5 +175,6 @@ private:
 	    ImageEffectPassOverrideUniquePtr override;
 	} colorBlending;
     } m_materials;
+    glm::mat4 m_drawMatrix = glm::mat4 (1.0f);
 };
 } // namespace WallpaperEngine::Render::Objects

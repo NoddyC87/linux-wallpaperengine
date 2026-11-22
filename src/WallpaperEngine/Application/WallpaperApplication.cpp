@@ -817,6 +817,16 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    this->m_context.settings.general.stored[key] = value;
 	    return "ok";
 	}
+	if (key == "shadows") {
+	    // off | low | medium | high | ultra; anything else is off. Used when a scene is next loaded.
+	    this->m_context.settings.render.shadows = value == "low" ? 1
+		: value == "medium"                                  ? 2
+		: value == "high"                                    ? 3
+		: value == "ultra"                                   ? 4
+								     : 0;
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
 	static const std::set<std::string> known
 	    = { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
 	if (!known.contains (key)) {

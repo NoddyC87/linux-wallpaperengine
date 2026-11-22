@@ -40,6 +40,12 @@ public:
      * target's texture whenever the texture is asked for.
      */
     void addDepth (int samples = 1) const;
+    /**
+     * Turns the target into a picture of depths that shaders compare against (a shadow map):
+     * nothing but depth is drawn into it, and reading it says whether a depth is nearer than
+     * what is stored. Its framebuffer is drawn into directly.
+     */
+    void makeDepthPicture () const;
     /** The framebuffer to read finished pixels from */
     [[nodiscard]] GLuint getReadFramebuffer () const;
     /** Fills the target with one colour */

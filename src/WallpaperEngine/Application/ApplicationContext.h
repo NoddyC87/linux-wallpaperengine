@@ -120,6 +120,8 @@ public:
 	    bool postProcessing = true;
 	    /** Samples per pixel 3D scenes are drawn with (1, 2, 4 or 8) */
 	    int msaa = 2;
+	    /** Shadows of scenes that have them: 0 none, 1 low to 4 ultra (how fine they are) */
+	    int shadows = 2;
 	    /** The mode to run the background in */
 	    WINDOW_MODE mode;
 	    /** Maximum FPS */

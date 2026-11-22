@@ -1,0 +1,8 @@
+{
+	"file": "scene.json",
+	"general": {
+		"properties": {}
+	},
+	"title": "Conformance: a spot light's shadow and a spot light's cookie",
+	"type": "scene"
+}

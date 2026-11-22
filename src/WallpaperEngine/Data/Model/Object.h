@@ -759,8 +759,9 @@ struct LightData {
     UserSettingUniquePtr outerCone;
     /** Tube lights: the far end of the tube, in the light's own space */
     UserSettingUniquePtr controlPoint;
-    /** The light shines through a picture */
+    /** The light shines through a picture: the texture's name */
     bool useCookie = false;
+    std::string cookie = "cookie/flashlight1";
     /** The light shows in the air it passes through */
     bool castVolumetrics = false;
     /** How thick that air is, and how fast the glow falls off */

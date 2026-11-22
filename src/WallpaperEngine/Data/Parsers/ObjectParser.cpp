@@ -138,6 +138,7 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 		.outerCone = it.user ("outercone", project.properties, 30.0f),
 		.controlPoint = it.user ("controlpoint", project.properties, glm::vec3 (2.0f, 0.0f, 0.0f)),
 		.useCookie = it.optional ("usecookie", false),
+		.cookie = it.optional ("cookie", std::string ("cookie/flashlight1")),
 		.castVolumetrics = it.optional ("castvolumetrics", false),
 		.density = it.user ("density", project.properties, 2.0f),
 		.volumetricsExponent = it.user ("volumetricsexponent", project.properties, 1.0f),
@@ -190,6 +191,8 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 ObjectUniquePtr ObjectParser::parseModelLayer (const JSON& it, const Project& project, ObjectData& base) {
     ModelLayerData data { .filename = it["model"].get<std::string> (), .skin = it.optional ("skin", 0) };
     data.perspective = it.optional ("perspective", false);
+    // models cast shadows unless the scene says otherwise
+    base.castShadow = it.optional ("castshadow", true);
     data.rootMotion = it.optional ("rootmotion", true);
 
     if (const auto built = project.scriptModels.find (data.filename); built != project.scriptModels.end ()) {

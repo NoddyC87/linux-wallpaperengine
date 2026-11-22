@@ -1,0 +1,10 @@
+{
+	"passes": [
+		{
+			"shader": "microlit",
+			"constantshadervalues": {
+				"tint": "0.2 0.4 0.95"
+			}
+		}
+	]
+}

@@ -581,11 +581,79 @@ def lights_scene():
     }, "Conformance: point, spot, tube and directional lights")
 
 
+def lit_assets():
+    """A floor and boxes with Wallpaper Engine's own lit material (read from its install)."""
+    write_assets()
+    for name, tint, rough, metal in (("litgrey", "0.75 0.75 0.75", 0.6, 0), ("litred", "0.9 0.3 0.25", 0.35, 0),
+                                     ("litmetal", "0.9 0.75 0.4", 0.3, 1)):
+        (ROOT / "materials" / f"{name}.json").write_text(json.dumps({"passes": [{
+            "shader": "generic4", "combos": {"LIGHTING": 1},
+            "constantshadervalues": {"color": tint, "roughness": rough, "metallic": metal},
+            "textures": [None],
+        }]}, indent="\t") + "\n")
+    write_v23(ROOT / "models" / "floor.mdl", [(["materials/litgrey.json"], *box((3.0, 0.02, 2.2)))])
+    write_v14(ROOT / "models" / "litbox.mdl", [(["materials/litred.json", "materials/litmetal.json"], *box((0.4, 0.4, 0.4)))])
+
+
+SHADOW_OBJECTS = [
+    {"id": 10, "name": "floor", "model": "models/floor.mdl", "origin": "0 0 0", "visible": True},
+    {"id": 11, "name": "red box", "model": "models/litbox.mdl", "origin": "-1.1 0.42 0", "angles": "0 0.4 0",
+     "visible": True},
+    {"id": 12, "name": "metal box", "model": "models/litbox.mdl", "skin": 1, "origin": "1.1 0.42 0",
+     "angles": "0 -0.5 0", "visible": True},
+    {"id": 13, "name": "box in the air that casts no shadow", "model": "models/litbox.mdl", "origin": "0 1.5 0.6",
+     "scale": "0.5 0.5 0.5", "castshadow": False, "visible": True},
+    {"id": 14, "name": "small box in the air", "model": "models/litbox.mdl", "skin": 1, "origin": "0 1.1 -0.6",
+     "scale": "0.5 0.5 0.5", "visible": True},
+]
+
+
+def shadow_scene(lightconfig, lights, title):
+    lit_assets()
+    write_scene({
+        "camera": {"center": "0 0.3 0", "eye": "0.5 3.4 5.2", "up": "0 1 0"},
+        "general": general(ambientcolor="0.04 0.04 0.05", skylightcolor="0.06 0.06 0.08", lightconfig=lightconfig),
+        "objects": lights + SHADOW_OBJECTS,
+    }, title)
+
+
+def spot_shadow_scene():
+    """A spot light with a shadow from the left, and one that shines a picture onto the floor."""
+    shadow_scene({"spot": 2, "spotshadow": 1, "spotcookie": 1}, [
+        {"id": 1, "name": "spot with a shadow", "light": "lspot", "origin": "-3.5 3 1.5",
+         "angles": "-0.75 -1.1 0", "color": "1 0.95 0.85", "intensity": 6, "radius": 12, "innercone": 25,
+         "outercone": 35, "castshadow": True, "visible": True},
+        {"id": 2, "name": "spot with a cookie, straight down", "light": "lspot", "origin": "1.6 2.5 1.2",
+         "angles": "-1.5708 0 0", "color": "0.4 0.7 1", "intensity": 8, "radius": 6, "innercone": 20,
+         "outercone": 28, "usecookie": True, "cookie": "cookie/flashlight1", "visible": True},
+    ], "Conformance: a spot light's shadow and a spot light's cookie")
+
+
+def sun_shadow_scene():
+    """A directional light with shadows in three ranges."""
+    shadow_scene({"directional": 1, "directionalshadow": 1}, [
+        {"id": 1, "name": "sun from the upper right", "light": "ldirectional", "origin": "0 5 0",
+         "angles": "-0.9 0.8 0", "color": "1 0.95 0.9", "intensity": 2.5, "castshadow": True,
+         "cascadedistance0": 3, "cascadedistance1": 8, "cascadedistance2": 30, "visible": True},
+    ], "Conformance: a directional light's shadows")
+
+
+def point_shadow_scene():
+    """A point light between the boxes: shadows on every side."""
+    shadow_scene({"point": 2, "pointshadow": 1}, [
+        {"id": 1, "name": "point with shadows", "light": "lpoint", "origin": "0 0.9 0.3", "color": "1 0.9 0.7",
+         "intensity": 5, "radius": 7, "castshadow": True, "visible": True},
+        {"id": 2, "name": "point without", "light": "lpoint", "origin": "0 2.5 3", "color": "0.2 0.3 0.6",
+         "intensity": 2, "radius": 8, "visible": True},
+    ], "Conformance: a point light's shadows")
+
+
 def main():
     global ROOT
     for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene),
                         ("cursor-3d", cursor_scene), ("script-model", script_scene),
-                        ("lights", lights_scene)):
+                        ("lights", lights_scene), ("shadows-spot", spot_shadow_scene),
+                        ("shadows-sun", sun_shadow_scene), ("shadows-point", point_shadow_scene)):
         ROOT = MICRO / name
         build()
 

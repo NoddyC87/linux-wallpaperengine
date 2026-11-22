@@ -115,10 +115,30 @@ CScene::CScene (
 	this->m_sceneFBO->addDepth (this->getContext ().getApp ().getContext ().settings.render.msaa);
     }
 
-    // the lights newer materials are built for; shadows and cookies are not drawn yet
-    this->m_lightCounts = { scene->lightConfig.point, scene->lightConfig.spot, scene->lightConfig.tube,
-			    scene->lightConfig.directional };
-    this->m_lightBuffer.resize (this->m_lightCounts);
+    // the lights newer materials are built for, and how many of them have shadows and cookies
+    {
+	const auto& config = scene->lightConfig;
+	this->m_lightCounts = LightCounts::make (
+	    config.point, config.spot, config.tube, config.directional, config.spotShadow, config.spotCookie,
+	    config.spotShadowCookie, config.directionalShadow, config.pointShadow,
+	    this->getContext ().getApp ().getContext ().settings.render.shadows
+	);
+	this->m_lightBuffer.resize (this->m_lightCounts);
+	this->m_shadowAtlas = ShadowAtlas::make (this->m_lightCounts);
+	if (this->m_lightCounts.spotCookie + this->m_lightCounts.spotShadowCookie > 0) {
+	    // one picture for all lights that have one: the last such light's
+	    for (const auto& object : scene->objects) {
+		if (!object->is<Light> () || !object->as<Light> ()->useCookie) {
+		    continue;
+		}
+		try {
+		    this->m_lightCookie = this->getContext ().resolveTexture (object->as<Light> ()->cookie);
+		} catch (const std::exception& error) {
+		    sLog.error ("Cannot read the light cookie ", object->as<Light> ()->cookie, ": ", error.what ());
+		}
+	    }
+	}
+    }
 
     // the four lights older shaders know: a light takes the first free place, a fifth the first
     {
@@ -140,10 +160,18 @@ CScene::CScene (
     const uint32_t sceneWidth = this->m_camera->getWidth ();
     const uint32_t sceneHeight = this->m_camera->getHeight ();
 
-    this->_rt_shadowAtlas = this->create (
-	"_rt_shadowAtlas", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth, sceneHeight },
-	{ sceneWidth, sceneHeight }
-    );
+    if (this->m_shadowAtlas.tileSize > 0) {
+	// a picture of depths, one square per view of a light that casts shadows
+	const glm::vec2 size (this->m_shadowAtlas.width (), this->m_shadowAtlas.height ());
+	this->_rt_shadowAtlas
+	    = this->create ("_rt_shadowAtlas", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, size, size);
+	this->_rt_shadowAtlas->makeDepthPicture ();
+    } else {
+	this->_rt_shadowAtlas = this->create (
+	    "_rt_shadowAtlas", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth, sceneHeight },
+	    { sceneWidth, sceneHeight }
+	);
+    }
     this->alias ("_alias_lightCookie", "_rt_shadowAtlas");
 
     // Wallpaper Engine stops at 2048 layers
@@ -532,6 +560,9 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 #endif
     }
 
+    // what the lights see, for the shadows of this frame
+    this->drawShadows ();
+
     // bind the vertex array
     glBindVertexArray (this->m_vaoBuffer);
     // use the scene's framebuffer by default
@@ -729,6 +760,91 @@ void CScene::drawFade (const float amount) {
     glUseProgram (0);
 }
 
+void CScene::drawShadows () {
+    if (this->m_shadowAtlas.tileSize == 0) {
+	return;
+    }
+    if (this->m_shadowProgram == GL_NONE) {
+	// nothing but where things are
+	const char* vertex = "#version 330 core\n"
+			     "layout (location = 0) in vec3 a_Position;\n"
+			     "uniform mat4 u_Matrix;\n"
+			     "void main () { gl_Position = u_Matrix * vec4 (a_Position, 1.0); }\n";
+	const char* fragment = "#version 330 core\nvoid main () { }\n";
+	const auto compile = [] (const GLenum type, const char* source) {
+	    const GLuint shader = glCreateShader (type);
+	    glShaderSource (shader, 1, &source, nullptr);
+	    glCompileShader (shader);
+	    return shader;
+	};
+	const GLuint vertexShader = compile (GL_VERTEX_SHADER, vertex);
+	const GLuint fragmentShader = compile (GL_FRAGMENT_SHADER, fragment);
+	this->m_shadowProgram = glCreateProgram ();
+	glAttachShader (this->m_shadowProgram, vertexShader);
+	glAttachShader (this->m_shadowProgram, fragmentShader);
+	glLinkProgram (this->m_shadowProgram);
+	glDeleteShader (vertexShader);
+	glDeleteShader (fragmentShader);
+	this->m_shadowMatrix = glGetUniformLocation (this->m_shadowProgram, "u_Matrix");
+
+	// a square one unit wide, for image layers
+	const GLfloat corners[] = { -0.5f, -0.5f, 0.0f, 0.5f, -0.5f, 0.0f, 0.5f,  0.5f, 0.0f,
+				    -0.5f, -0.5f, 0.0f, 0.5f, 0.5f,  0.0f, -0.5f, 0.5f, 0.0f };
+	glGenVertexArrays (1, &this->m_shadowQuadVao);
+	glBindVertexArray (this->m_shadowQuadVao);
+	glGenBuffers (1, &this->m_shadowQuadBuffer);
+	glBindBuffer (GL_ARRAY_BUFFER, this->m_shadowQuadBuffer);
+	glBufferData (GL_ARRAY_BUFFER, sizeof (corners), corners, GL_STATIC_DRAW);
+	glEnableVertexAttribArray (0);
+	glVertexAttribPointer (0, 3, GL_FLOAT, GL_FALSE, 0, nullptr);
+	glBindBuffer (GL_ARRAY_BUFFER, 0);
+    }
+
+    glBindFramebuffer (GL_FRAMEBUFFER, this->_rt_shadowAtlas->getFramebuffer ());
+    if (this->m_reverseDepth) {
+	// the views are worked out for the usual range of depths
+	glClipControl (GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+    }
+    glViewport (0, 0, this->m_shadowAtlas.width (), this->m_shadowAtlas.height ());
+    glDisable (GL_SCISSOR_TEST);
+    glDisable (GL_BLEND);
+    glDisable (GL_CULL_FACE);
+    glEnable (GL_DEPTH_TEST);
+    glDepthFunc (GL_LESS);
+    glDepthMask (GL_TRUE);
+    glClearDepth (1.0);
+    glClear (GL_DEPTH_BUFFER_BIT);
+    // a little behind the surface, so that a surface does not shadow itself
+    glEnable (GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset (3.0f, 12.0f);
+    glUseProgram (this->m_shadowProgram);
+
+    const auto casters = this->drawOrder ();
+    for (const auto& view : this->m_lightBuffer.views) {
+	glViewportIndexedf (0, view.viewport.x, view.viewport.y, view.viewport.z, view.viewport.w);
+	for (CObject* object : casters) {
+	    if (!object->getObject ().castShadow || !object->isEffectivelyVisible ()) {
+		continue;
+	    }
+	    if (object->is<Objects::CModel> ()) {
+		object->as<Objects::CModel> ()->drawDepth (this->m_shadowMatrix, view.render);
+	    } else if (object->is<Objects::CImage> ()) {
+		const auto* image = object->as<Objects::CImage> ();
+		const glm::mat4 matrix = view.render * image->getDrawMatrix ()
+		    * glm::scale (glm::mat4 (1.0f), glm::vec3 (image->getSize (), 1.0f));
+		glUniformMatrix4fv (this->m_shadowMatrix, 1, GL_FALSE, &matrix[0][0]);
+		glBindVertexArray (this->m_shadowQuadVao);
+		glDrawArrays (GL_TRIANGLES, 0, 6);
+	    }
+	}
+    }
+
+    glDisable (GL_POLYGON_OFFSET_FILL);
+    glDisable (GL_DEPTH_TEST);
+    glUseProgram (0);
+    glBindVertexArray (this->m_vaoBuffer);
+}
+
 void CScene::updateLights () {
     if (this->m_lightCounts.any ()) {
 	std::vector<LightInput> lights;
@@ -762,9 +878,17 @@ void CScene::updateLights () {
 	    input.innerCone = light->innerCone->value->getFloat ();
 	    input.outerCone = light->outerCone->value->getFloat ();
 	    input.controlPoint = light->controlPoint->value->getVec3 ();
+	    input.shadow = light->castShadow;
+	    input.cookie = light->useCookie && this->m_lightCookie != nullptr;
+	    input.cascades = { light->cascadeDistance[0], light->cascadeDistance[1], light->cascadeDistance[2] };
 	    lights.push_back (input);
 	}
-	this->m_lightBuffer.fill (this->m_lightCounts, std::move (lights), *this->m_camera->getViewForward ());
+	this->m_lightBuffer.fill (
+	    this->m_lightCounts, std::move (lights),
+	    { .eye = *this->m_camera->getEyePosition (),
+	      .forward = *this->m_camera->getViewForward (),
+	      .flat = !this->m_perspective }
+	);
     }
 
     for (int slot = 0; slot < 4; slot++) {

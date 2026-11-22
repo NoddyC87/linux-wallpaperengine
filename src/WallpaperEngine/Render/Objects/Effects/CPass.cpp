@@ -120,6 +120,19 @@ std::shared_ptr<const CFBO> CPass::resolveFBO (const std::string& name) const {
     return fbo;
 }
 
+std::shared_ptr<const TextureProvider> CPass::resolveNamedTexture (const std::string& name) const {
+    if (name == "_alias_lightCookie") {
+	// the picture the scene's spot lights shine through, when a light has one
+	if (const auto& cookie = this->m_renderable.getScene ().getLightCookie (); cookie != nullptr) {
+	    return cookie;
+	}
+    }
+    if (name.find ("_rt_") == 0 || name.find ("_alias_") == 0) {
+	return this->resolveFBO (name);
+    }
+    return this->getContext ().resolveTexture (name);
+}
+
 void CPass::setupRenderFramebuffer () const {
     // set the framebuffer we're drawing to
     glBindFramebuffer (GL_FRAMEBUFFER, this->m_drawTo->getFramebuffer ());
@@ -436,7 +449,7 @@ void CPass::setupRenderUniforms () {
 		break;
 	    case Matrix4:
 		glUniformMatrix4fv (
-		    value->id, 1, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat4*> (value->value))
+		    value->id, value->count, GL_FALSE, glm::value_ptr (*static_cast<const glm::mat4*> (value->value))
 		);
 		break;
 	    case Matrix3:
@@ -772,9 +785,7 @@ void CPass::setupTextureUniforms () {
     // and then try with fragment's and override any existing
     for (const auto& [index, textureName] : this->m_shader->getVertex ().getTextures ()) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveTexture (textureName);
+	    auto texture = this->resolveNamedTexture (textureName);
 
 	    // create chain entry
 	    this->m_textures[index] = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -788,9 +799,7 @@ void CPass::setupTextureUniforms () {
 
     for (const auto& [index, textureName] : this->m_shader->getFragment ().getTextures ()) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveTexture (textureName);
+	    auto texture = this->resolveNamedTexture (textureName);
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -806,9 +815,7 @@ void CPass::setupTextureUniforms () {
 
     for (const auto& [index, textureName] : this->m_pass.textures) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveTexture (textureName);
+	    auto texture = this->resolveNamedTexture (textureName);
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -824,9 +831,7 @@ void CPass::setupTextureUniforms () {
 
     for (const auto& [index, textureName] : this->m_pass.usertextures) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveTexture (textureName);
+	    auto texture = this->resolveNamedTexture (textureName);
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -843,9 +848,7 @@ void CPass::setupTextureUniforms () {
     // override any texture
     for (const auto& [index, textureName] : this->m_override.textures) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveTexture (textureName);
+	    auto texture = this->resolveNamedTexture (textureName);
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -861,9 +864,7 @@ void CPass::setupTextureUniforms () {
 
     for (const auto& [index, textureName] : this->m_override.usertextures) {
 	try {
-	    auto texture = textureName.find ("_rt_") == 0 || textureName.find ("_alias_") == 0
-		? this->resolveFBO (textureName)
-		: this->getContext ().resolveTexture (textureName);
+	    auto texture = this->resolveNamedTexture (textureName);
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -971,6 +972,22 @@ void CPass::setupUniforms () {
 	    if (!list->empty ()) {
 		this->addUniformArray (name, list->data (), static_cast<int> (list->size ()));
 	    }
+	}
+	const std::pair<const char*, const std::vector<glm::vec4>*> shadowLists[] = {
+	    { "g_LFeature_ShadowProjectionTransform", &lights.shadowProjectionTransform },
+	    { "g_LFeature_ShadowPointProjection", &lights.shadowPointProjection },
+	    { "g_LFeature_ShadowPointProjectionTransform", &lights.shadowPointProjectionTransform },
+	};
+	for (const auto& [name, list] : shadowLists) {
+	    if (!list->empty ()) {
+		this->addUniformArray (name, list->data (), static_cast<int> (list->size ()));
+	    }
+	}
+	if (!lights.shadowProjection.empty ()) {
+	    this->addUniform (
+		"g_LFeature_ShadowProjection", UniformType::Matrix4, lights.shadowProjection.data (),
+		static_cast<int> (lights.shadowProjection.size ())
+	    );
 	}
     }
     this->addUniformArray ("g_LightsColorRadius", scene.getLightColours (), 4);

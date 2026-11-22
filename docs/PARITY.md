@@ -146,7 +146,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `fogheightend` | done | R6a |  |
 | `fogheightstartdensity` | done | R6a |  |
 | `fogheightenddensity` | done | R6a |  |
-| `lightconfig` | partial | R6b | The four counts (point, spot, tube, directional); numbers past what a field holds wrap, as on Windows. The shadow and cookie counts are read and not used yet |
+| `lightconfig` | done | R6b | Counts per kind and how many have shadows or cookies; numbers past what a field holds wrap, as on Windows; without shadows the shadow counts are none and lights with shadow and cookie count as cookie lights |
 | Orthographic near/far fixed at plus and minus 2000 | done | R1 |  |
 | Fit mode: cover | done | R1 | `--scaling cover`, control `display alignment` |
 | Fit mode: fit | partial | R1 | Bars take the clear colour; layers that reach outside the scene are not drawn in the bars |
@@ -177,7 +177,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
 | Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
-| Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them; which way spot and directional lights shine (down their own -z here) is inferred. Shadows, cookies and volumetrics are not drawn yet |
+| Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows and spot cookies; which way spot and directional lights shine (down their own -z here) is inferred. Volumetrics are not drawn yet |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts. Skeletons and animation are R7, shadows and reflection R6b |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
@@ -220,7 +220,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `anchor` on image layers | excluded | - | Image layers have no anchor on Windows either; only text layers do |
 | `copybackground` | partial | R2b | A pass that reads the frame while drawing into it gets a copy; the layer key itself is not consulted |
 | `perspective` | inferred | R6a | In a flat scene a layer turned about x or y is drawn with depth, at the scene's `perspectiveoverridefov`. Unchecked against Windows |
-| `castshadow` | missing | R6b | |
+| `castshadow` | inferred | R6b | Image layers cast the shadow of their rectangle (not of what is drawn in it); models cast unless told not to |
 | `ledsource` | missing | A5 | |
 | `nointerpolation` | done | R2a | Layer key and texture flag |
 | `clampuvs` | done | R2a | Layer key and texture flag |
@@ -302,19 +302,19 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `// [COMBO]` annotations with defaults | done | R2a | |
 | Combo `require` rules | partial | R2a | |
 | `#if` operator set | done | R2a | Resolved by our own evaluator: undefined names are 0, `defined`, C operators without `?:`, `SHADERVERSION` |
-| `[PASS]` annotations | missing | R6b | Only used by shadow casting |
+| `[PASS]` annotations | missing | R7 | Names the shader that draws a material into shadow pictures; needed for skinned, foliage and fur materials. Shadows here are drawn from the plain shape of models |
 | Uniform annotations with a `material` key | done | R2a | |
 | Uniform `conversion` | missing | R2b | `rad2deg` marks direction values; whether the engine converts or only the editor does is not known |
 | Sampler annotations `combo` / `components` / `formatcombo` | partial | R2b | `combo` and `formatcombo` (0 unless the pass knows the format of slot 0); `components` is not read |
 | Vector and array uniforms of any length | partial | R2b | Arrays sized by numbers, options or names defined in the shader; defaults with too few numbers are padded. Array values cannot be set from a material yet |
 | Vertex attribute table (`a_Position` and friends) | done | R2a | Types come from the attribute names |
-| `texSample2DCompare` as shadow samplers | partial | R6b | Compiles to a shadow sampler lookup; nothing renders shadows until R6b |
+| `texSample2DCompare` as shadow samplers | done | R6b |  |
 | `texLoad2D` | done | R2a |  |
 | Declarations may come after their first use (uniforms, varyings) | done | R2a | Moved to the top, duplicates dropped |
 | Uniform defaults: missing, a single number for a vector, too few numbers | done | R2a | |
 | Built-in declarations (`gl_VertexID`, `gl_InstanceID`, `gl_ViewportIndex`) | partial | R6b | Dropped; the viewport index is a plain variable until shadows render |
 | Fragment inputs taken from the vertex outputs | partial | R2b | Approximated by widening or narrowing mismatched varyings |
-| Legacy lighting include (`LightingV1`) | done | R6b | Our own text for the function, on the functions of Wallpaper Engine's lighting header; without shadows and cookies until those are drawn |
+| Legacy lighting include (`LightingV1`) | done | R6b | Our own text for the function, on the functions of Wallpaper Engine's lighting header, with shadows and cookies |
 | Uniforms such as `g_Alpha` and `g_Color` read live every draw | done | R1 |  |
 
 ### 5.2 Builtin uniforms
@@ -354,7 +354,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Spot lights (4): `g_LSpot_Color`, `g_LSpot_Origin`, `g_LSpot_Direction`, `g_LSpot_Exponent` | inferred | R6b | The direction is the light's own -z: unchecked |
 | Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | inferred | R6b | The far end is `controlpoint` in the light's own space: unchecked |
 | Directional lights (2): `g_LDirectional_Color`, `g_LDirectional_Direction` | inferred | R6b | Shines down the light's own -z: unchecked. Unused places are dark |
-| Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | missing | R6b | |
+| Shadow projection (4): `g_LFeature_ShadowProjection`, `g_LFeature_ShadowProjectionTransform`, `g_LFeature_ShadowPointProjection`, `g_LFeature_ShadowPointProjectionTransform` | done | R6b |  |
 | Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | done | R6a | With the `FOG_DIST` / `FOG_HEIGHT` options for materials that have not set `FOG` to 0 |
 | HDR (1): `g_HDRParams` | missing | R2b | |
 | Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | missing | R7 | |
@@ -401,7 +401,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
 | Reserved target `_rt_FullAlphaMask` | missing | R7 | Used by clipping masks on puppets |
 | Reserved target `_rt_MipMappedFrameBuffer` | missing | R6b | |
-| Reserved target `_rt_shadowAtlas` | missing | R6b | |
+| Reserved target `_rt_shadowAtlas` | done | R6b | A picture of depths, one square per view; `_alias_lightCookie` is the cookie of the last light that has one |
 | Sampler state: trilinear or 8x anisotropic by sampler flag | missing | R2b | unchecked |
 | Render-target mip count rule | missing | R2b | |
 | Texture wrap override | done | R2a | `--clamp` is our own option |
@@ -945,14 +945,14 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Light type `tube` | inferred | R6b | `ltube`: from its origin to `controlpoint` (unchecked) |
 | Light type `directional` | inferred | R6b | `ldirectional`: shines down its own -z (unchecked) |
 | Light keys `color`, `intensity`, `radius`, `exponent` | done | R6b | Also `innercone`, `outercone`, `controlpoint`; read every frame, so scripts and user properties change them live |
-| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | partial | R6b | Read; shadows and volumetrics are not drawn yet |
+| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | partial | R6b | `castshadow`, `usecookie`, `cookie` and the three cascade distances are used; volumetrics are not drawn yet |
 | `lightconfig` counts, sort order and caps | inferred | R6b | Kind by kind; within a kind lights with a shadow or cookie first, then the least far along the camera's view (what the engine measures against is not certain); lights past the count are left out |
-| Lighting combos derived from the light configuration | partial | R6b | `LIGHTS_POINT`, `LIGHTS_SPOT`, `LIGHTS_TUBE`, `LIGHTS_DIRECTIONAL`; the shadow and cookie switches come with shadows |
-| Spot light cookies | missing | R6b | |
-| Spot shadows | missing | R6b | |
-| Directional cascaded shadows | missing | R6b | |
-| Point light cube shadows | missing | R6b | |
-| Shadow atlas | missing | R6b | |
+| Lighting combos derived from the light configuration | done | R6b |  |
+| Spot light cookies | inferred | R6b | The picture takes the place of the cone and is as wide as the outer cone; one picture for all lights, as on Windows. Its key in the scene file (`cookie`) is unchecked |
+| Spot shadows | inferred | R6b | Seen as wide as the outer cone, from 1% of the radius to the radius (the near distance is ours) |
+| Directional cascaded shadows | inferred | R6b | Three boxes as wide as `cascadedistance0` to `2`, each centred half its width ahead of the camera (the middle of the scene in flat scenes): where Windows centres them is not known |
+| Point light cube shadows | done | R6b | Six views in one square, as the shipped lighting header reads them |
+| Shadow atlas | partial | R6b | Equal squares of 256 (low, medium), 512 (high) or 1024 (ultra) pixels, laid out once; Windows packs squares anew when lights change. What casts: models and image layers by their plain shape; no materials that cut holes, no particles or text |
 | Volumetric lighting | missing | R6b | |
 | Reflection (mip-mapped frame buffer) | missing | R6b | |
 | Ambient and skylight colours | done | R6b | |
@@ -1149,7 +1149,7 @@ Windows-only keys are listed in section 28 instead.
 | `msaa` | Anti-aliasing level (default x2) | done | R6a |
 | `resolution` | Texture resolution: full, half, auto (default full) | missing | R2a |
 | `postprocessing` | disabled, enabled, ultra, displayhdr (default disabled) | partial | R6b | disabled and enabled work; ours defaults to enabled |
-| `shadows` | Shadow quality (default medium) | missing | R6b |
+| `shadows` | Shadow quality (default medium) | done | R6b |
 | `volumetrics` | Volumetric quality (default medium) | missing | R6b |
 | `reflection` | Reflections on or off (default on) | missing | R6b |
 | `preset` | Quality preset chosen in the app: low, medium, high, ultra | missing | A4 |
@@ -1576,11 +1576,11 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 11 | 12 | 41 | 0 | 9 | 0 | 73 |
-| 3. Layers | 7 | 16 | 34 | 0 | 4 | 2 | 63 |
+| 2. Scene and camera | 11 | 11 | 42 | 0 | 9 | 0 | 73 |
+| 3. Layers | 6 | 16 | 34 | 0 | 5 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 6 | 16 | 38 | 0 | 3 | 0 | 63 |
-| 6. Textures | 6 | 5 | 28 | 0 | 2 | 0 | 41 |
+| 5. Shaders and uniforms | 5 | 15 | 40 | 0 | 3 | 0 | 63 |
+| 6. Textures | 5 | 5 | 29 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 2 | 2 | 7 | 0 | 1 | 0 | 12 |
@@ -1590,12 +1590,12 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
-| 16. 3D and lighting | 9 | 3 | 10 | 0 | 7 | 0 | 29 |
+| 16. 3D and lighting | 4 | 3 | 12 | 0 | 10 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
-| 21. Configuration keys | 71 | 14 | 2 | 0 | 0 | 0 | 87 |
+| 21. Configuration keys | 70 | 14 | 3 | 0 | 0 | 0 | 87 |
 | 22. App: Installed | 39 | 4 | 2 | 0 | 0 | 0 | 45 |
 | 23. App: property panel and presets | 22 | 6 | 11 | 0 | 0 | 0 | 39 |
 | 24. App: Workshop and Discover | 37 | 4 | 2 | 0 | 0 | 0 | 43 |
@@ -1604,4 +1604,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **438** | **167** | **505** | **0** | **96** | **40** | **1246** |
+| **Total** | **429** | **165** | **512** | **0** | **100** | **40** | **1246** |

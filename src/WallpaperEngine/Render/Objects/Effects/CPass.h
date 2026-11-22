@@ -56,6 +56,8 @@ public:
     [[nodiscard]] AlphaWritingMode getAlphaWriting () const { return this->m_pass.alphaWriting; }
     [[nodiscard]] BlendingMode getBlendingMode () const;
     [[nodiscard]] std::shared_ptr<const CFBO> resolveFBO (const std::string& name) const;
+    /** A texture by the name a shader or material gives: a render target, the light cookie, or a file */
+    [[nodiscard]] std::shared_ptr<const TextureProvider> resolveNamedTexture (const std::string& name) const;
 
     [[nodiscard]] std::shared_ptr<const FBOProvider> getFBOProvider () const;
     [[nodiscard]] const CRenderable& getRenderable () const;

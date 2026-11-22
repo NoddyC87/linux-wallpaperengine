@@ -47,6 +47,8 @@ public:
     /** The lights newer materials read, and how many of each kind those materials are built for */
     [[nodiscard]] const LightBuffer& getLightBuffer () const { return this->m_lightBuffer; }
     [[nodiscard]] const LightCounts& getLightCounts () const { return this->m_lightCounts; }
+    /** The picture spot lights with a cookie shine through; null when no light has one */
+    [[nodiscard]] const std::shared_ptr<const TextureProvider>& getLightCookie () const { return this->m_lightCookie; }
     /** Fog by distance and by height: colour, and start, length, density at start, density change */
     [[nodiscard]] const glm::vec3* getFogDistanceColour () const { return &this->m_fogDistanceColour; }
     [[nodiscard]] const glm::vec4* getFogDistanceParams () const { return &this->m_fogDistanceParams; }
@@ -166,6 +168,14 @@ private:
     glm::vec4 m_fogHeightParams = {};
     GLuint m_fadeProgram = GL_NONE;
     GLuint m_fadeVao = GL_NONE;
+    /** Draws what casts shadows into the shadow picture, from every view the lights need */
+    void drawShadows ();
+    GLuint m_shadowProgram = GL_NONE;
+    GLint m_shadowMatrix = -1;
+    GLuint m_shadowQuadVao = GL_NONE;
+    GLuint m_shadowQuadBuffer = GL_NONE;
+    ShadowAtlas m_shadowAtlas = {};
+    std::shared_ptr<const TextureProvider> m_lightCookie = nullptr;
     ObjectUniquePtr m_bloomObjectData;
     CObject* m_bloomObject = nullptr;
     std::map<int, CObject*> m_objects = {};

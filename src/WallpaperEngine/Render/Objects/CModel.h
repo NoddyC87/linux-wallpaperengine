@@ -28,6 +28,11 @@ public:
      * A mesh that grew, or whose layout changed, needs `rebuild`.
      */
     void meshChanged (size_t mesh, bool vertices, bool indices);
+    /**
+     * Draws the model's shape only, for a shadow picture: with the program in use, whose value
+     * 0 is the place of a vertex, and whose matrix at `matrixLocation` takes it to the view
+     */
+    void drawDepth (GLint matrixLocation, const glm::mat4& viewProjection);
     /** The pass of the model's materials in the order they are drawn (mesh by mesh); null past the last */
     [[nodiscard]] Effects::CPass* findPass (int index) const;
     /** The box around the model in the layer's own space; false when the model has none */
@@ -58,6 +63,8 @@ private:
 	size_t indexBytes = 0;
 	GLuint vertices = GL_NONE;
 	GLuint indices = GL_NONE;
+	/** The mesh with nothing but its places wired, for shadow pictures */
+	GLuint depthVao = GL_NONE;
 	GLsizei indexCount = 0;
 	GLenum indexType = GL_UNSIGNED_SHORT;
 	std::vector<std::unique_ptr<Draw>> draws;
