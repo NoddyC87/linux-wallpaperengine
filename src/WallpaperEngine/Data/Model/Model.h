@@ -20,6 +20,8 @@ struct ModelStruct {
     bool passthrough;
     /** Whether this models's size should be determined automatically or not */
     bool autosize;
+    /** A layer as large as the scene, unless the scene gives it a size */
+    bool projectLayer = false;
     /** Whether this models's padding should be disabled or not */
     bool nopadding;
     /** Not sure what's used for */

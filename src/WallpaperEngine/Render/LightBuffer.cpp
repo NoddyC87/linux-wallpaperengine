@@ -86,6 +86,8 @@ glm::vec4 ShadowAtlas::fractions (const int tile) const {
     return { box.x / width, box.y / height, box.z / width, box.w / height };
 }
 
+const glm::mat3* LightBuffer::pointFaces () { return PointFaces; }
+
 float LightBuffer::pointMargin (const int shadowQuality) {
     // the views overlap a little at their edges, less the finer the picture is
     return shadowQuality >= 4 ? 0.49f : shadowQuality == 3 ? 0.48f : 0.47f;
@@ -109,6 +111,7 @@ void LightBuffer::resize (const LightCounts& counts) {
     this->shadowPointProjection.assign (static_cast<size_t> (counts.pointShadow), glm::vec4 (0.0f));
     this->shadowPointProjectionTransform.assign (static_cast<size_t> (counts.pointShadow), glm::vec4 (0.0f));
     this->views.clear ();
+    this->volumes.clear ();
 }
 
 std::vector<size_t> LightBuffer::order (const std::vector<LightInput>& lights, const glm::vec3& reference) {
@@ -179,6 +182,16 @@ void LightBuffer::fill (const LightCounts& counts, std::vector<LightInput> light
 		    const int place = pointNext[group]++;
 		    this->pointColor[place] = glm::vec4 (colour, light.radius);
 		    this->pointOrigin[place] = glm::vec4 (position, light.exponent);
+		    LightVolume* volume = nullptr;
+		    if (light.volumetric) {
+			volume = &this->volumes.emplace_back ();
+			volume->origin = position;
+			volume->colour = light.colour;
+			volume->intensity = light.intensity;
+			volume->radius = reach;
+			volume->density = light.density;
+			volume->exponent = light.volumetricsExponent;
+		    }
 		    if (group == 1) {
 			// six views a quarter turn wide, two beside each other and three above each other
 			const glm::mat4 lens = glm::perspectiveRH_ZO (glm::radians (90.0f), 1.0f, nearest, reach);
@@ -186,6 +199,11 @@ void LightBuffer::fill (const LightCounts& counts, std::vector<LightInput> light
 			const float margin = pointMargin (counts.shadowQuality) * 2.0f;
 			this->shadowPointProjection[place] = { lens[2][2], lens[3][2], lens[2][3], lens[3][3] };
 			this->shadowPointProjectionTransform[place] = atlas.fractions (pointTile + place);
+			if (volume != nullptr) {
+			    volume->shadow = true;
+			    volume->pointProjection = this->shadowPointProjection[place];
+			    volume->square = this->shadowPointProjectionTransform[place];
+			}
 			for (int face = 0; face < 6; face++) {
 			    const glm::mat4 turn
 				= glm::mat4 (PointFaces[face]) * glm::translate (glm::mat4 (1.0f), -position);
@@ -223,15 +241,37 @@ void LightBuffer::fill (const LightCounts& counts, std::vector<LightInput> light
 		    this->spotOrigin[place] = glm::vec4 (position, std::cos (glm::radians (light.innerCone)));
 		    this->spotDirection[place] = glm::vec4 (forward, std::cos (glm::radians (light.outerCone)));
 		    this->spotExponent[place] = glm::vec4 (light.exponent, 0.0f, 0.0f, 0.0f);
+		    LightVolume* volume = nullptr;
+		    if (light.volumetric) {
+			volume = &this->volumes.emplace_back ();
+			volume->spot = true;
+			volume->origin = position;
+			volume->forward = forward;
+			volume->colour = light.colour;
+			volume->intensity = light.intensity;
+			volume->radius = reach;
+			volume->innerCos = this->spotOrigin[place].w;
+			volume->outerCos = this->spotDirection[place].w;
+			volume->density = light.density;
+			volume->exponent = light.volumetricsExponent;
+		    }
 		    if (group != 0) {
 			// what the light sees: as wide as its outer cone
 			const float angle = glm::radians (glm::clamp (light.outerCone * 2.0f, 1.0f, 170.0f));
 			const glm::mat4 seen = glm::perspectiveRH_ZO (angle, 1.0f, nearest, reach)
 			    * glm::lookAt (position, position + forward, up);
 			this->shadowProjection[place] = seen;
+			if (volume != nullptr) {
+			    volume->seen = seen;
+			    volume->cookie = group >= 2;
+			    volume->shadow = group != 2;
+			}
 			if (group != 2) {
 			    const int tile = group == 3 ? place : spotShadowTile + place;
 			    this->shadowProjectionTransform[place] = atlas.fractions (tile);
+			    if (volume != nullptr) {
+				volume->square = atlas.fractions (tile);
+			    }
 			    this->views.push_back ({ .render = forDrawing (seen), .viewport = atlas.pixels (tile) });
 			}
 		    }

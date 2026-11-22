@@ -648,12 +648,48 @@ def point_shadow_scene():
     ], "Conformance: a point light's shadows")
 
 
+def volumetrics_scene():
+    """Lights that show in the air: a spot light whose beam the boxes cut into, and a point light."""
+    shadow_scene({"spot": 1, "spotshadow": 1, "point": 1, "pointshadow": 1}, [
+        {"id": 1, "name": "beam from the left", "light": "lspot", "origin": "-3.5 3 1.5",
+         "angles": "-0.75 -1.1 0", "color": "1 0.9 0.7", "intensity": 5, "radius": 9, "innercone": 14,
+         "outercone": 22, "castshadow": True, "castvolumetrics": True, "density": 6,
+         "volumetricsexponent": 1, "visible": True},
+        {"id": 2, "name": "glowing point on the right", "light": "lpoint", "origin": "1.9 0.7 1.3",
+         "color": "0.3 0.6 1", "intensity": 3, "radius": 2.2, "castshadow": True, "castvolumetrics": True,
+         "density": 4, "volumetricsexponent": 2, "visible": True},
+    ], "Conformance: lights that show in the air")
+
+
+def reflection_scene():
+    """A floor that mirrors what stands on it."""
+    lit_assets()
+    (ROOT / "materials" / "mirror.json").write_text(json.dumps({"passes": [{
+        "shader": "generic4", "combos": {"LIGHTING": 1, "REFLECTION": 1},
+        "constantshadervalues": {"color": "0.35 0.35 0.4", "roughness": 0.15, "metallic": 0.6, "reflectivity": 1},
+        "textures": [None],
+    }]}, indent="\t") + "\n")
+    write_v23(ROOT / "models" / "mirrorfloor.mdl", [(["materials/mirror.json"], *box((3.0, 0.02, 2.2)))])
+    write_scene({
+        "camera": {"center": "0 0.3 0", "eye": "0.5 1.6 5.6", "up": "0 1 0"},
+        "general": general(ambientcolor="0.25 0.25 0.3", skylightcolor="0.3 0.3 0.35",
+                           lightconfig={"point": 1}),
+        "objects": [
+            {"id": 1, "name": "light", "light": "lpoint", "origin": "0 3 3", "color": "1 1 1", "intensity": 4,
+             "radius": 12, "visible": True},
+            {"id": 10, "name": "mirroring floor", "model": "models/mirrorfloor.mdl", "origin": "0 0 0",
+             "visible": True},
+        ] + [o for o in SHADOW_OBJECTS if o["id"] in (11, 12, 14)],
+    }, "Conformance: a mirroring floor")
+
+
 def main():
     global ROOT
     for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene),
                         ("cursor-3d", cursor_scene), ("script-model", script_scene),
                         ("lights", lights_scene), ("shadows-spot", spot_shadow_scene),
-                        ("shadows-sun", sun_shadow_scene), ("shadows-point", point_shadow_scene)):
+                        ("shadows-sun", sun_shadow_scene), ("shadows-point", point_shadow_scene),
+                        ("volumetrics", volumetrics_scene), ("reflection", reflection_scene)):
         ROOT = MICRO / name
         build()
 

@@ -33,6 +33,7 @@ confirmed when the row's phase starts.
 | R5b | Audio, sound, video, web |
 | R6a | 3D core |
 | R6b | Lighting, shadows, volumetrics, reflection |
+| R6c | HDR scenes: float targets and the HDR bloom chain |
 | R7 | Puppets and character animation |
 | A1a | Engine daemon, monitors, playback rules |
 | A1b | Playlist engine and the 27 transitions |
@@ -102,12 +103,12 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `bloomstrength` | done | R2b |  |
 | `bloomthreshold` | done | R2b |  |
 | `bloomtint` | done | R2b | Conformance scene `micro-bloom` |
-| `hdr` | partial | R6b | Parsed; HDR scenes are drawn with the standard chain in 8-bit targets |
-| `bloomhdrstrength` | missing | R6b | Belongs to the HDR chain |
-| `bloomhdrthreshold` | missing | R6b | Belongs to the HDR chain |
-| `bloomhdrfeather` | missing | R6b | Belongs to the HDR chain |
-| `bloomhdrscatter` | missing | R6b | Belongs to the HDR chain |
-| `bloomhdriterations` | missing | R6b | Belongs to the HDR chain |
+| `hdr` | partial | R6c | Parsed; HDR scenes are drawn with the standard chain in 8-bit targets |
+| `bloomhdrstrength` | missing | R6c | Belongs to the HDR chain |
+| `bloomhdrthreshold` | missing | R6c | Belongs to the HDR chain |
+| `bloomhdrfeather` | missing | R6c | Belongs to the HDR chain |
+| `bloomhdrscatter` | missing | R6c | Belongs to the HDR chain |
+| `bloomhdriterations` | missing | R6c | Belongs to the HDR chain |
 | `zoom` | done | R1 |  |
 | `camerafade` | missing | R1 | Parsed; what it changes is not known yet (needs a capture) |
 | `camerashake` | inferred | R1 | Formula implemented; direction of travel needs a capture |
@@ -177,14 +178,14 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
 | Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
-| Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows and spot cookies; which way spot and directional lights shine (down their own -z here) is inferred. Volumetrics are not drawn yet |
+| Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows, spot cookies and (point and spot lights) their glow in the air; which way spot and directional lights shine (down their own -z here) is inferred |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts. Skeletons and animation are R7, shadows and reflection R6b |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | Static mesh only |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
 | Solid layer template | partial | R1 | Parsed |
 | Full-screen layer (`fullscreen`) | partial | R1 | |
-| Project layer (`projectlayer`) | missing | R6b | Draws a layer onto the scene's geometry: comes with the light and shadow passes |
+| Project layer (`projectlayer`) | inferred | R6b | A layer as large as the scene when the scene gives it no size. That it is drawn before other layers on Windows is not copied |
 
 ### 3.2 Keys common to every layer
 
@@ -237,7 +238,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `nopadding` | done | R2a | Switches off the 0.15-texel edge inset |
 | `passthrough` | done | R2b |  |
 | `solidlayer` | partial | R1 | Parsed |
-| `projectlayer` | missing | R6b | See the project layer |
+| `projectlayer` | inferred | R6b | See the project layer |
 | `instanced` | missing | R6b | No shipped or installed scene found that uses it |
 | `puppet` | partial | R7 | Static mesh only |
 
@@ -400,7 +401,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Reserved target `_rt_FullFrameBuffer` | done | R2b | |
 | Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
 | Reserved target `_rt_FullAlphaMask` | missing | R7 | Used by clipping masks on puppets |
-| Reserved target `_rt_MipMappedFrameBuffer` | missing | R6b | |
+| Reserved target `_rt_MipMappedFrameBuffer` | partial | R6b | The scene as it was a frame ago (before post-processing), with smaller copies for rough surfaces. Windows draws the layers marked `reflected` into it instead: `reflected` is not followed |
 | Reserved target `_rt_shadowAtlas` | done | R6b | A picture of depths, one square per view; `_alias_lightCookie` is the cookie of the last light that has one |
 | Sampler state: trilinear or 8x anisotropic by sampler flag | missing | R2b | unchecked |
 | Render-target mip count rule | missing | R2b | |
@@ -945,7 +946,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Light type `tube` | inferred | R6b | `ltube`: from its origin to `controlpoint` (unchecked) |
 | Light type `directional` | inferred | R6b | `ldirectional`: shines down its own -z (unchecked) |
 | Light keys `color`, `intensity`, `radius`, `exponent` | done | R6b | Also `innercone`, `outercone`, `controlpoint`; read every frame, so scripts and user properties change them live |
-| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | partial | R6b | `castshadow`, `usecookie`, `cookie` and the three cascade distances are used; volumetrics are not drawn yet |
+| Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | done | R6b | `castshadow`, `usecookie`, `cookie`, `castvolumetrics`, `density`, `volumetricsexponent` and the three cascade distances; `lightsourcesize` is read and not used (what it does is not known) |
 | `lightconfig` counts, sort order and caps | inferred | R6b | Kind by kind; within a kind lights with a shadow or cookie first, then the least far along the camera's view (what the engine measures against is not certain); lights past the count are left out |
 | Lighting combos derived from the light configuration | done | R6b |  |
 | Spot light cookies | inferred | R6b | The picture takes the place of the cone and is as wide as the outer cone; one picture for all lights, as on Windows. Its key in the scene file (`cookie`) is unchecked |
@@ -953,10 +954,10 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Directional cascaded shadows | inferred | R6b | Three boxes as wide as `cascadedistance0` to `2`, each centred half its width ahead of the camera (the middle of the scene in flat scenes): where Windows centres them is not known |
 | Point light cube shadows | done | R6b | Six views in one square, as the shipped lighting header reads them |
 | Shadow atlas | partial | R6b | Equal squares of 256 (low, medium), 512 (high) or 1024 (ultra) pixels, laid out once; Windows packs squares anew when lights change. What casts: models and image layers by their plain shape; no materials that cut holes, no particles or text |
-| Volumetric lighting | missing | R6b | |
-| Reflection (mip-mapped frame buffer) | missing | R6b | |
+| Volumetric lighting | inferred | R6b | Our own pass: for every pixel the light gathered along the line of sight inside the light's reach, up to what the scene shows there, with the light's shadow and cookie; worked out at an eighth (low, medium) or a quarter (high, ultra) of the picture and smoothed. The same amounts as the shipped shaders add up, by other means; fog does not dim it |
+| Reflection (mip-mapped frame buffer) | partial | R6b | Mirroring materials (`REFLECTION`) show the frame before; see `_rt_MipMappedFrameBuffer` |
 | Ambient and skylight colours | done | R6b | |
-| Performance exit rule on low-end graphics | missing | R6b | Each quality level must hold the frame rate or be capped |
+| Performance exit rule on low-end graphics | done | R6b | Intel HD 530 at 1920x1080: every shadow, volumetric and reflection setting holds 60 frames a second on the test scenes except volumetrics on ultra (about 46). Shadows cost more with more geometry; they can be turned down or off |
 
 ## 17. Puppets
 
@@ -1577,10 +1578,10 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
 | 2. Scene and camera | 11 | 11 | 42 | 0 | 9 | 0 | 73 |
-| 3. Layers | 6 | 16 | 34 | 0 | 5 | 2 | 63 |
+| 3. Layers | 4 | 16 | 34 | 0 | 7 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
 | 5. Shaders and uniforms | 5 | 15 | 40 | 0 | 3 | 0 | 63 |
-| 6. Textures | 5 | 5 | 29 | 0 | 2 | 0 | 41 |
+| 6. Textures | 4 | 6 | 29 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 2 | 2 | 7 | 0 | 1 | 0 | 12 |
@@ -1590,7 +1591,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
-| 16. 3D and lighting | 4 | 3 | 12 | 0 | 10 | 0 | 29 |
+| 16. 3D and lighting | 1 | 3 | 14 | 0 | 11 | 0 | 29 |
 | 17. Puppets | 17 | 2 | 0 | 0 | 0 | 0 | 19 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
@@ -1604,4 +1605,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **429** | **165** | **512** | **0** | **100** | **40** | **1246** |
+| **Total** | **423** | **166** | **514** | **0** | **103** | **40** | **1246** |

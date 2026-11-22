@@ -827,6 +827,22 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    this->m_context.settings.general.stored[key] = value;
 	    return "ok";
 	}
+	if (key == "volumetrics") {
+	    // off | low | medium | high | ultra; anything else is off. Applies from the next frame.
+	    this->m_context.settings.render.volumetrics = value == "low" ? 1
+		: value == "medium"                                      ? 2
+		: value == "high"                                        ? 3
+		: value == "ultra"                                       ? 4
+									 : 0;
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
+	if (key == "reflection") {
+	    // on | off (also true | false, 1 | 0). Applies from the next frame.
+	    this->m_context.settings.render.reflection = value != "off" && value != "false" && value != "0";
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
 	static const std::set<std::string> known
 	    = { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
 	if (!known.contains (key)) {

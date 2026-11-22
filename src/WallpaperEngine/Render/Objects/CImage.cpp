@@ -120,6 +120,11 @@ CImage::CImage (Wallpapers::CScene& scene, const Image& image) :
 	);
     }
 
+    // a project layer without a size of its own is as large as the scene
+    if ((size.x == 0.0f || size.y == 0.0f) && this->getImage ().model->projectLayer) {
+	size = { scene_width, scene_height };
+    }
+
     // If the wallpaper doesn't specify a size, fall back to the texture or model dimensions
     // The model's width/height is the layer's authored size; the first texture can be something
     // else entirely (Deep Space's background lists a 480x270 flow mask first, and was drawn

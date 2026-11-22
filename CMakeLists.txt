@@ -449,6 +449,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Camera.h
     src/WallpaperEngine/Render/Camera.cpp
     src/WallpaperEngine/Render/LightBuffer.cpp
+    src/WallpaperEngine/Render/Volumetrics.cpp
     src/WallpaperEngine/Render/CObject.h
     src/WallpaperEngine/Render/CObject.cpp
     src/WallpaperEngine/Render/CTexture.cpp

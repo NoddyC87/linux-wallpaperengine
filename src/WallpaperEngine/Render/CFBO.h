@@ -46,6 +46,13 @@ public:
      * what is stored. Its framebuffer is drawn into directly.
      */
     void makeDepthPicture () const;
+    /**
+     * Gives the target smaller copies of itself, for shaders that read it blurred; they are
+     * made anew by `updateMipmaps` after the target was drawn into
+     */
+    void enableMipmaps () const;
+    void updateMipmaps () const;
+    [[nodiscard]] uint32_t getMipmapCount () const override { return this->m_mipmaps; }
     /** The framebuffer to read finished pixels from */
     [[nodiscard]] GLuint getReadFramebuffer () const;
     /** Fills the target with one colour */
@@ -68,6 +75,7 @@ private:
     mutable GLuint m_sampledFramebuffer = GL_NONE;
     mutable GLuint m_sampledColour = GL_NONE;
     mutable bool m_sampledAhead = false;
+    mutable uint32_t m_mipmaps = 1;
     void resolve () const;
     GLuint m_texture = GL_NONE;
     glm::vec4 m_resolution = {};

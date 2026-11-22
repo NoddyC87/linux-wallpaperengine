@@ -67,6 +67,32 @@ struct LightInput {
     glm::vec3 controlPoint = glm::vec3 (2.0f, 0.0f, 0.0f);
     /** Directional lights: how wide an area each of the three shadow ranges covers */
     glm::vec3 cascades = glm::vec3 (3.0f, 10.0f, 100.0f);
+    /** The light shows in the air it passes through: how thick the air is and how fast the glow falls off */
+    bool volumetric = false;
+    float density = 2.0f;
+    float volumetricsExponent = 1.0f;
+};
+
+/** A point or spot light that shows in the air, as the pass that draws the glow needs it */
+struct LightVolume {
+    bool spot = false;
+    glm::vec3 origin = glm::vec3 (0.0f);
+    glm::vec3 forward = glm::vec3 (0.0f, 0.0f, -1.0f);
+    glm::vec3 colour = glm::vec3 (0.0f);
+    float intensity = 0.0f;
+    float radius = 1.0f;
+    /** Cosines of the spot light's inner and outer half angles */
+    float innerCos = 1.0f;
+    float outerCos = 0.0f;
+    float density = 2.0f;
+    float exponent = 1.0f;
+    /** The light has a shadow: its view (spot) or depth numbers (point), and its square of the shadow picture */
+    bool shadow = false;
+    /** A spot light that shines through the scene's cookie; `seen` is its view then too */
+    bool cookie = false;
+    glm::mat4 seen = glm::mat4 (0.0f);
+    glm::vec4 pointProjection = glm::vec4 (0.0f);
+    glm::vec4 square = glm::vec4 (0.0f);
 };
 
 /** Where the scene is seen from, for sorting lights and placing directional shadows */
@@ -116,6 +142,10 @@ struct LightBuffer {
     std::vector<glm::vec4> shadowPointProjection, shadowPointProjectionTransform;
     /** The views to draw into the shadow picture this frame */
     std::vector<ShadowView> views;
+    /** The lights that show in the air this frame */
+    std::vector<LightVolume> volumes;
+    /** How a point light's six shadow views are turned (towards +x, -x, +y, -y, +z, -z) */
+    [[nodiscard]] static const glm::mat3* pointFaces ();
 
     /** Makes every list as long as the counts say, all zero */
     void resize (const LightCounts& counts);

@@ -588,8 +588,13 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	glClear (GL_DEPTH_BUFFER_BIT);
     }
 
+    bool finished = false;
     for (const auto& cur : this->drawOrder ()) {
 	const auto& debug = this->getContext ().getApp ().getContext ().settings.render.debug;
+	if (cur == this->m_bloomObject && !finished) {
+	    this->afterLayers ();
+	    finished = true;
+	}
 	if (debug.objectFilter.has_value () && cur->getId () != debug.objectFilter.value ()) {
 	    continue;
 	}
@@ -603,6 +608,9 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 	}
 
 	cur->render ();
+    }
+    if (!finished) {
+	this->afterLayers ();
     }
 
     if (const float fade = this->m_camera->getFade (); fade > 0.0f) {
@@ -760,6 +768,49 @@ void CScene::drawFade (const float amount) {
     glUseProgram (0);
 }
 
+std::shared_ptr<const CFBO> CScene::getReflectionPicture () {
+    if (this->m_reflection == nullptr) {
+	const glm::vec2 size (this->m_sceneFBO->getRealWidth (), this->m_sceneFBO->getRealHeight ());
+	this->m_reflection
+	    = this->create ("_rt_MipMappedFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, size, size);
+	this->m_reflection->enableMipmaps ();
+    }
+    return this->m_reflection;
+}
+
+void CScene::afterLayers () {
+    const auto& settings = this->getContext ().getApp ().getContext ().settings.render;
+    const auto width = static_cast<GLint> (this->m_sceneFBO->getRealWidth ());
+    const auto height = static_cast<GLint> (this->m_sceneFBO->getRealHeight ());
+
+    if (settings.volumetrics > 0 && !this->m_lightBuffer.volumes.empty ()) {
+	this->m_volumetrics.draw (
+	    { .framebuffer = this->m_sceneFBO->getFramebuffer (),
+	      .width = width,
+	      .height = height,
+	      .hasDepth = this->m_perspective,
+	      .reverseDepth = this->m_reverseDepth,
+	      .inverseViewProjection = glm::inverse (*this->m_camera->getViewProjection ()),
+	      .shadows = this->m_shadowAtlas.tileSize > 0 ? this->_rt_shadowAtlas->getTextureID (0) : GL_NONE,
+	      .cookie = this->m_lightCookie != nullptr ? this->m_lightCookie->getTextureID (0) : GL_NONE,
+	      .quality = settings.volumetrics,
+	      .shadowQuality = this->m_lightCounts.shadowQuality },
+	    this->m_lightBuffer.volumes
+	);
+	glBindVertexArray (this->m_vaoBuffer);
+    }
+
+    if (this->m_reflection != nullptr && settings.reflection) {
+	// what mirroring surfaces show in the next frame
+	glBindFramebuffer (GL_READ_FRAMEBUFFER, this->m_sceneFBO->getReadFramebuffer ());
+	glBindFramebuffer (GL_DRAW_FRAMEBUFFER, this->m_reflection->getFramebuffer ());
+	glBlitFramebuffer (0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	this->m_reflection->updateMipmaps ();
+    }
+    glBindFramebuffer (GL_FRAMEBUFFER, this->m_sceneFBO->getFramebuffer ());
+    glViewport (0, 0, width, height);
+}
+
 void CScene::drawShadows () {
     if (this->m_shadowAtlas.tileSize == 0) {
 	return;
@@ -881,6 +932,9 @@ void CScene::updateLights () {
 	    input.shadow = light->castShadow;
 	    input.cookie = light->useCookie && this->m_lightCookie != nullptr;
 	    input.cascades = { light->cascadeDistance[0], light->cascadeDistance[1], light->cascadeDistance[2] };
+	    input.volumetric = light->castVolumetrics;
+	    input.density = light->density->value->getFloat ();
+	    input.volumetricsExponent = light->volumetricsExponent->value->getFloat ();
 	    lights.push_back (input);
 	}
 	this->m_lightBuffer.fill (

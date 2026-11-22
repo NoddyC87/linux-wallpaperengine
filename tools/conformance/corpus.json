@@ -500,6 +500,26 @@
       "note": "A point light between the boxes: shadows away from it on every side; a second point light without shadows"
     },
     {
+      "id": "micro-volumetrics",
+      "source": "micro:volumetrics",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "Lights that show in the air: a spot light's beam with its shadows, a point light's glow, stopping at what is in the way"
+    },
+    {
+      "id": "micro-reflection",
+      "source": "micro:reflection",
+      "size": "1280x720",
+      "frames": [
+        5
+      ],
+      "tolerance": 0.0005,
+      "note": "A floor that mirrors the boxes standing on it (from the frame before), through Wallpaper Engine's own lit material"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

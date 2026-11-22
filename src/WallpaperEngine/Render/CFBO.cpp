@@ -157,6 +157,28 @@ GLuint CFBO::getFramebuffer () const {
 
 GLuint CFBO::getDepthbuffer () const { return this->m_depthbuffer; }
 
+void CFBO::enableMipmaps () const {
+    uint32_t levels = 1;
+    for (auto size = static_cast<uint32_t> (std::max (this->m_resolution.x, this->m_resolution.y)); size > 1;
+	 size /= 2) {
+	levels++;
+    }
+    this->m_mipmaps = levels;
+    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+    glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glGenerateMipmap (GL_TEXTURE_2D);
+    glBindTexture (GL_TEXTURE_2D, 0);
+}
+
+void CFBO::updateMipmaps () const {
+    if (this->m_mipmaps <= 1) {
+	return;
+    }
+    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+    glGenerateMipmap (GL_TEXTURE_2D);
+    glBindTexture (GL_TEXTURE_2D, 0);
+}
+
 void CFBO::makeDepthPicture () const {
     GLint previous = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previous);

@@ -1,0 +1,18 @@
+{
+	"passes": [
+		{
+			"shader": "generic4",
+			"combos": {
+				"LIGHTING": 1
+			},
+			"constantshadervalues": {
+				"color": "0.75 0.75 0.75",
+				"roughness": 0.6,
+				"metallic": 0
+			},
+			"textures": [
+				null
+			]
+		}
+	]
+}

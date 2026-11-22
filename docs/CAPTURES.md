@@ -113,3 +113,7 @@ Two stills settle what is still inferred about 3D scenes:
   fall and how soft their edges are; `shadows-spot` also shows how a spot light's cookie (the
   blue rings) lies on the floor, and `shadows-sun` how far from the camera a directional
   light's shadows reach.
+- `tools/conformance/micro/volumetrics` and `tools/conformance/micro/reflection`: one still
+  each (`micro-volumetrics.png`, `micro-reflection.png`), with volumetrics on "medium" and
+  reflections on. The first shows how bright and how grainy a light's beam and glow are; the
+  second how strongly a mirroring floor shows what stands on it.

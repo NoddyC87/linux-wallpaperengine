@@ -10,6 +10,7 @@
 #include "WallpaperEngine/Data/Parsers/MdlParser.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/LightBuffer.h"
+#include "WallpaperEngine/Render/Volumetrics.h"
 
 using namespace WallpaperEngine::Data::Parsers;
 using Catch::Approx;
@@ -646,4 +647,64 @@ TEST_CASE ("Shadows: the shader text reads each light's own view") {
 	text.find ("CalculateProjectedCoordsCascades(worldPos, g_LFeature_ShadowProjection[4])") != std::string::npos
     );
     REQUIRE (text.find ("PerformPointShadowMapping(") != std::string::npos);
+}
+
+TEST_CASE ("Volumetric light: the lights that show in the air, with their shadow and cookie") {
+    using namespace WallpaperEngine::Render;
+    LightInput spot;
+    spot.kind = LightInput::Spot;
+    spot.world = glm::translate (glm::mat4 (1.0f), glm::vec3 (1, 2, 3));
+    spot.colour = { 1.0f, 0.5f, 0.25f };
+    spot.intensity = 3.0f;
+    spot.radius = 8.0f;
+    spot.innerCone = 0.0f;
+    spot.outerCone = 60.0f;
+    spot.shadow = true;
+    spot.volumetric = true;
+    spot.density = 5.0f;
+    spot.volumetricsExponent = 1.5f;
+
+    LightInput point = spot;
+    point.kind = LightInput::Point;
+    point.shadow = false;
+
+    LightInput quiet = point;
+    quiet.volumetric = false;
+
+    LightBuffer buffer;
+    const LightCounts counts = LightCounts::make (2, 1, 0, 0, 1, 0, 0, 0, 0, 2);
+    buffer.fill (counts, { quiet, point, spot }, {});
+    // point lights come before spot lights
+    REQUIRE (buffer.volumes.size () == 2);
+    const LightVolume& glow = buffer.volumes[0];
+    REQUIRE_FALSE (glow.spot);
+    REQUIRE_FALSE (glow.shadow);
+    REQUIRE (glow.origin == glm::vec3 (1, 2, 3));
+    // the colour without the intensity: the pass that draws the glow weighs them itself
+    REQUIRE (glow.colour == glm::vec3 (1.0f, 0.5f, 0.25f));
+    REQUIRE (glow.intensity == 3.0f);
+    REQUIRE (glow.density == 5.0f);
+    REQUIRE (glow.exponent == 1.5f);
+
+    const LightVolume& beam = buffer.volumes[1];
+    REQUIRE (beam.spot);
+    REQUIRE (beam.shadow);
+    REQUIRE_FALSE (beam.cookie);
+    REQUIRE (beam.forward.z == Approx (-1.0f));
+    REQUIRE (beam.innerCos == Approx (1.0f));
+    REQUIRE (beam.outerCos == Approx (0.5f));
+    REQUIRE (beam.seen == buffer.shadowProjection[0]);
+    REQUIRE (beam.square == ShadowAtlas::make (counts).fractions (0));
+
+    // without shadows the same light still shows, unshadowed
+    buffer.fill (LightCounts::make (2, 1, 0, 0, 1, 0, 0, 0, 0, 0), { spot }, {});
+    REQUIRE (buffer.volumes.size () == 1);
+    REQUIRE_FALSE (buffer.volumes[0].shadow);
+
+    // finer settings take more steps and work on a larger picture
+    REQUIRE (Volumetrics::samples (1, false) < Volumetrics::samples (4, false));
+    REQUIRE (Volumetrics::samples (2, true) > Volumetrics::samples (2, false));
+    REQUIRE (Volumetrics::samples (9, true) == Volumetrics::samples (4, true));
+    REQUIRE (Volumetrics::reduction (2) == 8);
+    REQUIRE (Volumetrics::reduction (3) == 4);
 }

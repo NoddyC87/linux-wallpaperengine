@@ -690,6 +690,26 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    this->settings.general.stored["shadows"] = value;
 	});
 
+    configurationGroup.add_argument ("--volumetrics")
+	.help ("The glow of lights in the air, in scenes that have it: off, low, medium, high or ultra")
+	.choices ("off", "low", "medium", "high", "ultra")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.volumetrics = value == "low" ? 1
+		: value == "medium"                            ? 2
+		: value == "high"                              ? 3
+		: value == "ultra"                             ? 4
+							       : 0;
+	    this->settings.general.stored["volumetrics"] = value;
+	});
+
+    configurationGroup.add_argument ("--reflection")
+	.help ("Surfaces that mirror the scene, in scenes that have them: on or off")
+	.choices ("on", "off")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.reflection = value != "off";
+	    this->settings.general.stored["reflection"] = value;
+	});
+
     configurationGroup.add_argument ("--control-socket")
 	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });

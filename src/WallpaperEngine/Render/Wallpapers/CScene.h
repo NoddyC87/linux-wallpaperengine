@@ -4,6 +4,7 @@
 
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/LightBuffer.h"
+#include "WallpaperEngine/Render/Volumetrics.h"
 
 #include "WallpaperEngine/Render/CWallpaper.h"
 #include "WallpaperEngine/Scripting/SceneBindings.h"
@@ -49,6 +50,11 @@ public:
     [[nodiscard]] const LightCounts& getLightCounts () const { return this->m_lightCounts; }
     /** The picture spot lights with a cookie shine through; null when no light has one */
     [[nodiscard]] const std::shared_ptr<const TextureProvider>& getLightCookie () const { return this->m_lightCookie; }
+    /**
+     * The picture mirroring surfaces read: the scene as it was a frame ago, with smaller copies
+     * for rough surfaces. Made when first asked for; scenes without such surfaces never pay for it.
+     */
+    [[nodiscard]] std::shared_ptr<const CFBO> getReflectionPicture ();
     /** Fog by distance and by height: colour, and start, length, density at start, density change */
     [[nodiscard]] const glm::vec3* getFogDistanceColour () const { return &this->m_fogDistanceColour; }
     [[nodiscard]] const glm::vec4* getFogDistanceParams () const { return &this->m_fogDistanceParams; }
@@ -175,6 +181,10 @@ private:
     GLuint m_shadowQuadVao = GL_NONE;
     GLuint m_shadowQuadBuffer = GL_NONE;
     ShadowAtlas m_shadowAtlas = {};
+    /** What is drawn after the layers and before post-processing: the glow of lights, the copy for reflections */
+    void afterLayers ();
+    Volumetrics m_volumetrics;
+    std::shared_ptr<const CFBO> m_reflection = nullptr;
     std::shared_ptr<const TextureProvider> m_lightCookie = nullptr;
     ObjectUniquePtr m_bloomObjectData;
     CObject* m_bloomObject = nullptr;

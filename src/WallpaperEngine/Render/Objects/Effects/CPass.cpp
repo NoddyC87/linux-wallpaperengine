@@ -127,6 +127,9 @@ std::shared_ptr<const TextureProvider> CPass::resolveNamedTexture (const std::st
 	    return cookie;
 	}
     }
+    if (name == "_rt_MipMappedFrameBuffer") {
+	return this->m_renderable.getScene ().getReflectionPicture ();
+    }
     if (name.find ("_rt_") == 0 || name.find ("_alias_") == 0) {
 	return this->resolveFBO (name);
     }
