@@ -3,7 +3,12 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <utility>
+
+#include <glm/gtc/matrix_transform.hpp>
+
+#include <nlohmann/json.hpp>
 
 #include "WallpaperEngine/Data/Model/UserSetting.h"
 
@@ -79,8 +84,11 @@ void PuppetRig::Layer::setVisible (const bool visible) {
 
 PuppetRig::PuppetRig (const MdlFile& model, const std::vector<ImageAnimationLayerUniquePtr>& layers) : m_model (model) {
     this->m_base.reserve (model.bones.size ());
-    for (const auto& bone : model.bones) {
-	this->m_base.push_back (PuppetAnimator::rest (bone));
+    for (size_t i = 0; i < model.bones.size (); i++) {
+	this->m_base.push_back (PuppetAnimator::rest (model.bones[i]));
+	if (auto physics = BonePhysics::parse (model.bones[i].constraints)) {
+	    this->m_physics.push_back ({ .bone = static_cast<int> (i), .settings = *physics });
+	}
     }
     for (const auto& source : layers) {
 	if (source == nullptr) {
@@ -228,6 +236,7 @@ void PuppetRig::step (const double seconds) {
 	this->destroy (serial);
     }
     this->solve ();
+    this->simulate (seconds);
 }
 
 void PuppetRig::solve () {
@@ -344,4 +353,227 @@ void PuppetRig::setWorldTransform (const int bone, const glm::mat4& transform) {
     const auto& world = this->skeleton ().world;
     const glm::mat4 inParent = parent >= 0 && parent < bone ? glm::inverse (world[parent]) * transform : transform;
     this->setLocalPose (bone, PuppetAnimator::decompose (inParent));
+}
+
+namespace {
+glm::vec3 vectorOf (const nlohmann::json& value, const glm::vec3& fallback) {
+    if (!value.is_string ()) {
+	return fallback;
+    }
+    glm::vec3 out = fallback;
+    if (std::sscanf (value.get<std::string> ().c_str (), "%f %f %f", &out.x, &out.y, &out.z) < 2) {
+	return fallback;
+    }
+    return out;
+}
+
+float numberOf (const nlohmann::json& object, const char* name, const float fallback) {
+    const auto found = object.find (name);
+    return found != object.end () && found->is_number () ? found->get<float> () : fallback;
+}
+
+bool flagOf (const nlohmann::json& object, const char* name, const bool fallback = false) {
+    const auto found = object.find (name);
+    return found != object.end () && found->is_boolean () ? found->get<bool> () : fallback;
+}
+
+/** How hard gravity pulls, in model units a second squared, for a bone of mass 100 (inferred) */
+constexpr float Gravity = 400.0f;
+/** Steps the motion is worked out in, a second: small enough to stay steady at any stiffness */
+constexpr double StepsPerSecond = 240.0;
+} // namespace
+
+std::optional<BonePhysics> BonePhysics::parse (const std::string& json) {
+    if (json.empty () || json.front () != '{') {
+	return std::nullopt;
+    }
+    const auto object = nlohmann::json::parse (json, nullptr, false);
+    if (!object.is_object ()) {
+	return std::nullopt;
+    }
+    BonePhysics out;
+    // a bone moves on its own when it swings or gives way, as a spring ("se") or held stiff ("re")
+    const bool moving = flagOf (object, "se") || flagOf (object, "re");
+    out.rotation = moving && flagOf (object, "r");
+    out.translation = moving && flagOf (object, "t");
+    if (!out.rotation && !out.translation) {
+	return std::nullopt;
+    }
+    out.rotationStiffness = numberOf (object, "rs", 0.0f);
+    out.rotationFriction = numberOf (object, "rf", 0.0f);
+    out.rotationInertia = numberOf (object, "ri", 0.0f);
+    out.translationStiffness = numberOf (object, "ts", 0.0f);
+    out.translationFriction = numberOf (object, "tf", 0.0f);
+    out.translationInertia = numberOf (object, "ti", 0.0f);
+    out.gravity = flagOf (object, "ge");
+    if (const auto found = object.find ("gd"); found != object.end ()) {
+	out.gravityDirection = vectorOf (*found, out.gravityDirection);
+    }
+    out.mass = numberOf (object, "m", 100.0f);
+    if (const auto found = object.find ("tp"); found != object.end ()) {
+	out.tip = vectorOf (*found, out.tip);
+    }
+    out.tip *= numberOf (object, "tm", 100.0f) / 100.0f;
+    out.limitAngles = flagOf (object, "la");
+    if (const auto found = object.find ("lamin"); found != object.end ()) {
+	out.angleMin = vectorOf (*found, out.angleMin);
+    }
+    if (const auto found = object.find ("lamax"); found != object.end ()) {
+	out.angleMax = vectorOf (*found, out.angleMax);
+    }
+    out.limitTranslation = flagOf (object, "lt");
+    out.translationMax = numberOf (object, "ltmax", out.translationMax);
+    out.translationAxes = { flagOf (object, "tax", true), flagOf (object, "tay", true), flagOf (object, "taz", true) };
+    return out;
+}
+
+void PuppetRig::simulate (const double seconds) {
+    if (this->m_physics.empty () || seconds <= 0.0) {
+	return;
+    }
+    auto& skeleton = this->m_skeleton;
+    const auto& bones = this->m_model.bones;
+    // a long pause (a skipped frame, the wallpaper held) is not played out
+    const double span = std::min (seconds, 0.1);
+    const int steps = std::max (1, static_cast<int> (std::ceil (span * StepsPerSecond)));
+    const auto h = static_cast<float> (span / steps);
+
+    bool moved = false;
+    for (auto& motion : this->m_physics) {
+	const int i = motion.bone;
+	if (i < 0 || static_cast<size_t> (i) >= skeleton.world.size ()) {
+	    continue;
+	}
+	const BonePhysics& settings = motion.settings;
+	// where the animations (and the bones above, already moved) put it
+	const int parent = bones[i].parent;
+	const glm::mat4 parentWorld = parent >= 0 && parent < i ? skeleton.world[parent] : glm::mat4 (1.0f);
+	glm::mat4 world = parentWorld * PuppetAnimator::matrix (skeleton.local[i]);
+	const glm::vec3 joint = glm::vec3 (world[3]);
+	const glm::vec3 pull = settings.gravity
+	    ? glm::normalize (settings.gravityDirection + glm::vec3 (1e-9f)) * Gravity * settings.mass / 100.0f
+	    : glm::vec3 (0.0f);
+
+	if (!motion.started) {
+	    motion.started = true;
+	    motion.tip = glm::vec3 (world * glm::vec4 (settings.tip, 1.0f));
+	    motion.tipSpeed = glm::vec3 (0.0f);
+	    motion.shift = glm::vec3 (0.0f);
+	    motion.shiftSpeed = glm::vec3 (0.0f);
+	    motion.joint = joint;
+	    motion.jointSpeed = glm::vec3 (0.0f);
+	}
+	// how the joint itself was moved by the animations: what a bone that gives way lags behind
+	const glm::vec3 jointSpeed = (joint - motion.joint) / static_cast<float> (span);
+	const glm::vec3 jointPush = (jointSpeed - motion.jointSpeed) / static_cast<float> (span);
+	motion.joint = joint;
+	motion.jointSpeed = jointSpeed;
+
+	if (settings.translation) {
+	    const float stiffness = std::max (settings.translationStiffness, 0.0f);
+	    const float friction = std::clamp (settings.translationFriction, 0.0f, 100.0f) / 100.0f * 20.0f;
+	    const float inertia = std::clamp (1.0f - settings.translationInertia / 100.0f, 0.0f, 2.0f);
+	    for (int step = 0; step < steps; step++) {
+		const glm::vec3 force
+		    = -stiffness * motion.shift - friction * motion.shiftSpeed + pull - jointPush * inertia;
+		motion.shiftSpeed += force * h;
+		motion.shift += motion.shiftSpeed * h;
+		motion.shift *= glm::vec3 (settings.translationAxes);
+		motion.shiftSpeed *= glm::vec3 (settings.translationAxes);
+		if (settings.limitTranslation && glm::length (motion.shift) > settings.translationMax) {
+		    motion.shift = glm::normalize (motion.shift) * settings.translationMax;
+		    motion.shiftSpeed = glm::vec3 (0.0f);
+		}
+	    }
+	    world = glm::translate (glm::mat4 (1.0f), motion.shift) * world;
+	}
+
+	if (settings.rotation) {
+	    const glm::vec3 pivot = glm::vec3 (world[3]);
+	    const glm::vec3 target = glm::vec3 (world * glm::vec4 (settings.tip, 1.0f));
+	    const float length = glm::length (target - pivot);
+	    if (length > 1e-3f) {
+		const float stiffness = std::max (std::abs (settings.rotationStiffness), 1.0f)
+		    * std::clamp (1.0f - settings.rotationInertia / 100.0f, 0.1f, 2.0f);
+		const float friction = std::clamp (settings.rotationFriction, 0.0f, 100.0f) / 100.0f * 20.0f;
+		for (int step = 0; step < steps; step++) {
+		    const glm::vec3 force = stiffness * (target - motion.tip) - friction * motion.tipSpeed + pull;
+		    motion.tipSpeed += force * h;
+		    motion.tip += motion.tipSpeed * h;
+		    // the end stays as far from the joint as the bone is long; the swing stays flat
+		    glm::vec3 arm = motion.tip - pivot;
+		    arm.z = target.z - pivot.z;
+		    motion.tip = pivot + (glm::length (arm) > 1e-6f ? glm::normalize (arm) * length : target - pivot);
+		}
+		const glm::vec2 from = glm::vec2 (target - pivot);
+		const glm::vec2 to = glm::vec2 (motion.tip - pivot);
+		float turn = std::atan2 (from.x * to.y - from.y * to.x, glm::dot (from, to));
+		if (settings.limitAngles) {
+		    const float clamped = std::clamp (turn, settings.angleMin.z, settings.angleMax.z);
+		    if (clamped != turn) {
+			turn = clamped;
+			// held at the limit: the end goes no further
+			const float c = std::cos (turn), s = std::sin (turn);
+			motion.tip
+			    = pivot + glm::vec3 (from.x * c - from.y * s, from.x * s + from.y * c, target.z - pivot.z);
+			motion.tipSpeed = glm::vec3 (0.0f);
+		    }
+		}
+		world = glm::translate (glm::mat4 (1.0f), pivot)
+		    * glm::rotate (glm::mat4 (1.0f), turn, glm::vec3 (0, 0, 1))
+		    * glm::translate (glm::mat4 (1.0f), -pivot) * world;
+	    }
+	}
+
+	// back into the bone's pose in its parent, so the bones below follow
+	PuppetAnimator::Pose pose = PuppetAnimator::decompose (glm::inverse (parentWorld) * world);
+	skeleton.local[i] = pose;
+	skeleton.world[i] = world;
+	for (size_t child = static_cast<size_t> (i) + 1; child < bones.size (); child++) {
+	    const int above = bones[child].parent;
+	    if (above >= 0 && static_cast<size_t> (above) < child) {
+		skeleton.world[child] = skeleton.world[above] * PuppetAnimator::matrix (skeleton.local[child]);
+	    }
+	}
+	moved = true;
+    }
+    if (moved) {
+	skeleton = PuppetAnimator::compose (this->m_model, std::move (skeleton.local));
+    }
+}
+
+void PuppetRig::impulse (const int bone, const glm::vec3& push, const glm::vec3& turn) {
+    for (auto& motion : this->m_physics) {
+	if (bone >= 0 && motion.bone != bone) {
+	    continue;
+	}
+	motion.tipSpeed += push + glm::cross (turn, motion.tip - motion.joint);
+	motion.shiftSpeed += push;
+    }
+}
+
+void PuppetRig::resetPhysics (const int bone) {
+    for (auto& motion : this->m_physics) {
+	if (bone < 0 || motion.bone == bone) {
+	    motion.started = false;
+	}
+    }
+}
+
+int PuppetRig::hitBone (const glm::vec2& point) {
+    const auto& palette = this->skeleton ().palette;
+    int found = -1;
+    for (size_t i = 0; i < this->m_model.bones.size () && i < palette.size (); i++) {
+	const auto& bone = this->m_model.bones[i];
+	if (!bone.hasHitBox) {
+	    continue;
+	}
+	// the box moves with the bone, from where it is in the model as stored
+	const glm::vec4 local = glm::inverse (palette[i] * bone.hitBox) * glm::vec4 (point, 0.0f, 1.0f);
+	if (std::abs (local.x) <= bone.hitBoxSize.x / 2.0f && std::abs (local.y) <= bone.hitBoxSize.y / 2.0f) {
+	    // later bones lie over earlier ones
+	    found = static_cast<int> (i);
+	}
+    }
+    return found;
 }

@@ -158,8 +158,12 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 			{ "animationEvents", true },
 			{ "scriptLayers", true },
 			{ "scriptBones", "inferred" },
-			{ "modelVersions", { 13, 17, 23 } },
-			{ "physics", false },
+			{ "modelVersions", { 13, 17, 19, 21, 23 } },
+			{ "physics", "inferred" },
+			{ "hitBoxes", "inferred" },
+			{ "inverseKinematics", false },
+			{ "attachments", false },
+			{ "clippingMasks", false },
 			{ "morphs", false } };
     caps["led"] = false;
 

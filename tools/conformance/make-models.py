@@ -709,9 +709,11 @@ void main() {
 """
 
 
-def write_puppet(path, mode, events=()):
+def write_puppet(path, mode, events=(), physics=None, boxes=False, shake=False):
     """A strip of nine rows of vertices on a chain of three bones that sways once a second;
-    `events` are (frame, name) pairs scripts are told about."""
+    `events` are (frame, name) pairs scripts are told about. `physics` gives bones settings to
+    move on their own (bone number: settings), `boxes` a hit box per bone, and `shake` makes the
+    animation move the root bone from side to side instead of bending the others."""
     import math
     width, height, rows = 80.0, 400.0, 9
     joints = [-200.0, -66.0, 67.0]  # where each bone starts, from the bottom
@@ -747,8 +749,21 @@ def write_puppet(path, mode, events=()):
         local = joints[i] - (joints[i - 1] if i else 0.0)
         matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, local, 0, 1]
         skeleton += name.encode() + b"\0" + struct.pack("<II", 1, i - 1 if i else 0xffffffff)
-        skeleton += struct.pack("<I", 64) + struct.pack("<16f", *matrix) + b"\0"
+        settings = json.dumps((physics or {}).get(i, {})) if physics and i in physics else ""
+        skeleton += struct.pack("<I", 64) + struct.pack("<16f", *matrix) + settings.encode() + b"\0"
     skeleton += struct.pack("<HBI", 0, 0, 0)
+    # no lookup tables or chains; then a box per bone around its part of the strip
+    skeleton += struct.pack("<HH", 0, 0)
+    if boxes:
+        skeleton += struct.pack("<B", 1)
+        for i in range(3):
+            end = joints[i + 1] if i < 2 else height / 2
+            middle, length = (joints[i] + end) / 2, end - joints[i]
+            skeleton += struct.pack("<3f", width, length, 10.0)
+            skeleton += struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, middle, 0, 1)
+    else:
+        skeleton += struct.pack("<B", 0)
+    skeleton += struct.pack("<B", 0)
     section("MDLS0002", skeleton)
 
     frames = 30
@@ -759,7 +774,11 @@ def write_puppet(path, mode, events=()):
         for frame in range(frames + 1):
             turn = 0.35 * math.sin(math.pi * frame / frames) * (1 if i else 0)
             local = joints[i] - (joints[i - 1] if i else 0.0)
-            track += struct.pack("<9f", 0, local, 0, 0, 0, turn, 1, 1, 1)
+            side = 0.0
+            if shake:
+                turn = 0.0
+                side = 60 * math.sin(2 * math.pi * frame / frames) if i == 0 else 0.0
+            track += struct.pack("<9f", side, local, 0, 0, 0, turn, 1, 1, 1)
         animation += struct.pack("<I", 0) + blob(track)
     animation += struct.pack("<IBB", 0, 0, 0) + struct.pack("<I", len(events))
     for frame, name in events:
@@ -920,6 +939,73 @@ def puppet_script_scene():
     }, "Conformance: puppets driven by scripts")
 
 
+SCRIPT_PHYSICS = """'use strict';
+// a push to the swinging end once the scene has settled; the pointer rests on the middle bone's box
+let pushed = false;
+let frames = 0;
+export function update(value) {
+	frames++;
+	if (!pushed && frames === 3) {
+		thisLayer.applyBonePhysicsImpulse('tip', new Vec3(900, 0, 0), new Vec3(0, 0, 0));
+		pushed = true;
+	}
+	return value;
+}
+export function cursorEnter(event) {
+	if (event.hitBox === 'middle') {
+		thisScene.getLayer('hit box marker').visible = true;
+	}
+}
+"""
+
+# the tip swings: a spring with some friction (setting names as Wallpaper Engine's editor stores them)
+SWING = {"r": True, "se": True, "rs": 60, "rf": 15, "ri": 0, "raz": True, "tp": "0 133 0", "tm": 100}
+
+
+def puppet_physics_scene():
+    """Puppets whose bones move on their own: lagging behind, pulled by gravity, pushed by a script;
+    and the bone boxes cursor events name."""
+    for folder in ("models", "materials", "shaders"):
+        (ROOT / folder).mkdir(parents=True, exist_ok=True)
+    (ROOT / "shaders" / "micropuppet.vert").write_text(PUPPET_VERTEX)
+    (ROOT / "shaders" / "micropuppet.frag").write_text(PUPPET_FRAGMENT)
+    material("puppet", {"tint": "0.9 0.75 0.3"}, shader="micropuppet", blending="translucent", cullmode="nocull",
+             depthtest="disabled", depthwrite="disabled")
+    puppets = {
+        "still": dict(shake=True),
+        "trailing": dict(shake=True, physics={1: SWING, 2: SWING}),
+        "hanging": dict(physics={2: {**SWING, "rs": 5, "ge": True, "gd": "1 -1 0", "m": 100}}),
+        "pushed": dict(physics={2: SWING}, boxes=True),
+    }
+    for name, options in puppets.items():
+        write_puppet(ROOT / "models" / f"{name}_puppet.mdl", "loop", **options)
+        (ROOT / "models" / f"{name}.json").write_text(json.dumps(
+            {"material": "materials/puppet.json", "puppet": f"models/{name}_puppet.mdl"}, indent="\t") + "\n")
+
+    def layer(i, name, model, x, layers=(), **more):
+        return {"id": i, "name": name, "image": f"models/{model}.json", "origin": f"{x} 360 0", "scale": "1 1 1",
+                "angles": "0 0 0", "size": "300 440", "visible": True, "animationlayers": list(layers), **more}
+
+    def shaking(i):
+        return [{"id": i, "animation": 7, "name": "shake", "rate": 1.0, "blend": 1.0, "visible": True}]
+    write_scene({
+        "camera": {"center": "0 0 -1", "eye": "0 0 0", "up": "0 1 0"},
+        "general": {
+            "ambientcolor": "0.3 0.3 0.3", "bloom": False, "clearcolor": "0.05 0.06 0.1", "cameraparallax": False,
+            "orthogonalprojection": {"width": 1280, "height": 720}, "skylightcolor": "0.3 0.3 0.3",
+        },
+        "objects": [
+            layer(1, "shaken, stiff", "still", 200, shaking(30)),
+            layer(2, "shaken, the upper bones trail behind", "trailing", 480, shaking(31)),
+            layer(3, "the end pulled down and to the right", "hanging", 760),
+            layer(4, "the end pushed by a script", "pushed", 1040, solid=True,
+                  origin={"script": SCRIPT_PHYSICS, "value": "1040 360 0"}),
+            {"id": 10, "name": "hit box marker", "image": "models/util/solidlayer.json", "size": "60 60",
+             "origin": "1180 660 0", "color": "0.3 0.9 0.4", "visible": False},
+        ],
+    }, "Conformance: puppet bones that move on their own")
+
+
 def write_column(path):
     """A column of three blocks stacked on a chain of three bones, version 23 with bone numbers
     and weights; one animation bends it to and fro, with fades in and out."""
@@ -1007,7 +1093,7 @@ def main():
                         ("shadows-sun", sun_shadow_scene), ("shadows-point", point_shadow_scene),
                         ("volumetrics", volumetrics_scene), ("reflection", reflection_scene),
                         ("puppet", puppet_scene), ("puppet-script", puppet_script_scene),
-                        ("model-animated", model_animated_scene)):
+                        ("model-animated", model_animated_scene), ("puppet-physics", puppet_physics_scene)):
         ROOT = MICRO / name
         build()
 

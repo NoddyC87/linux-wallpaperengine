@@ -137,5 +137,13 @@ Two stills settle what is still inferred about 3D scenes:
 - `tools/conformance/micro/model-animated`: a recording of the first two seconds
   (`micro-model-animated.mp4`): how the column fading in starts, and whether the column played
   once by a script stops bent or goes back to rest.
+- Workshop 3227072870 (Puppet Simulation Preview): a ten-second recording
+  (`workshop-3227072870.mp4`) with the pointer moved across it a few times. It is the only sample
+  with bone physics switched on; our physics is our own (the solver was not decoded) and is tuned
+  from this recording: how far the hair strands swing and how quickly they settle.
+- `tools/conformance/micro/puppet-physics`: a recording of the first two seconds
+  (`micro-puppet-physics.mp4`) with the pointer resting on the right-hand strip's middle: how far
+  the trailing and the pushed strips swing, how far gravity bends the third, and whether the
+  green square appears (the `hitBox` cursor events name).
 - Any two of the puppet wallpapers in the conformance corpus (Workshop 2541606883, 2515150033,
   2327387222, 3096277901, 3094637759, 3383204832), a five-second recording each.

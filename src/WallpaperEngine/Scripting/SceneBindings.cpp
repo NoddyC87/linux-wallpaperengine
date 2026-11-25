@@ -1,5 +1,7 @@
 #include "SceneBindings.h"
 
+#include "WallpaperEngine/Render/PuppetRig.h"
+
 #include "ScriptLocale.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 #include "WallpaperEngine/Render/Camera.h"
@@ -728,10 +730,19 @@ void SceneBindings::cursorEvents () {
 	if (handle == 0) {
 	    return;
 	}
+	std::vector<std::pair<std::string, ScriptValue>> fields { { "worldPosition", world },
+								  { "localPosition", local } };
+	// a puppet: the bone whose box the pointer is on, by name (by number when it has none)
+	if (auto* rig = this->rigOf (id); rig != nullptr && this->m_scene.getObject (id) != nullptr
+	    && this->m_scene.getObject (id)->getObject ().is<Image> ()) {
+	    const glm::vec2 size = this->m_scene.getObject (id)->getObject ().as<Image> ()->size;
+	    if (const int bone = rig->hitBone (glm::vec2 (local) - size * 0.5f); bone >= 0) {
+		const std::string& name = rig->model ().bones[bone].name;
+		fields.emplace_back ("hitBox", name.empty () ? std::to_string (bone) : name);
+	    }
+	}
 	// to the layer's own scripts and to the scripts of the scene itself
-	engine.dispatch (
-	    event, { makeRecord ({ { "worldPosition", world }, { "localPosition", local } }) }, handle, true
-	);
+	engine.dispatch (event, { makeRecord (std::move (fields)) }, handle, true);
     };
 
     std::set<int> reached;

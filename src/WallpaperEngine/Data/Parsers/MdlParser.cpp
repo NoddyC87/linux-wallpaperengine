@@ -77,6 +77,13 @@ public:
 	return std::max (this->m_at, std::min<size_t> (end, this->m_data.size ()));
     }
     void seek (const size_t at) { this->m_at = std::min (at, this->m_data.size ()); }
+    [[nodiscard]] size_t at () const { return this->m_at; }
+    /** The same data cut off at `end`, read from where this reader is: a section read on its own */
+    [[nodiscard]] Reader until (const size_t end) const {
+	Reader out (this->m_data.first (std::min (end, this->m_data.size ())));
+	out.seek (this->m_at);
+	return out;
+    }
     void skip (const size_t bytes) { this->seek (this->m_at + std::min (bytes, this->left ())); }
 
 private:
@@ -113,6 +120,7 @@ SkeletonCounts readSkeleton (Reader& reader, const int version, MdlFile& file) {
 	    }
 	}
 	reader.skip (bytes);
+	bone.pose = bone.bind;
 	bone.constraints = reader.text ();
 	file.bones.push_back (std::move (bone));
     }
@@ -123,9 +131,60 @@ SkeletonCounts readSkeleton (Reader& reader, const int version, MdlFile& file) {
 	    reader.skip (8 + sizeof (glm::mat4));
 	}
 	if (reader.value<uint8_t> () != 0) {
-	    reader.skip (sizeof (glm::mat4) * (boneCount + counts.records));
+	    // every bone's pose when nothing moves it, then one matrix per record
+	    for (auto& bone : file.bones) {
+		for (int column = 0; column < 4; column++) {
+		    for (int row = 0; row < 4; row++) {
+			bone.pose[column][row] = reader.value<float> ();
+		    }
+		}
+	    }
+	    reader.skip (sizeof (glm::mat4) * counts.records);
 	}
 	counts.constraints = reader.value<uint32_t> ();
+	// curve entries per bone, lookup tables and chains: passed over
+	for (uint32_t i = 0; i < counts.constraints && reader.left () > 0; i++) {
+	    reader.skip (12);
+	    const uint32_t flags = version > 3 ? reader.value<uint32_t> () : 0;
+	    if ((flags & 2) != 0) {
+		reader.skip (8);
+	    }
+	}
+	const auto tables = reader.value<uint16_t> ();
+	reader.skip (4u * tables);
+	for (uint32_t i = 0; i < tables && reader.left () > 0; i++) {
+	    reader.skip (16u * reader.value<uint16_t> ());
+	}
+	const auto chains = reader.value<uint16_t> ();
+	for (uint32_t i = 0; i < chains && reader.left () > 0; i++) {
+	    reader.skip (4);
+	    reader.skip (4u * reader.value<uint32_t> ());
+	    const auto links = reader.value<uint16_t> ();
+	    for (uint32_t link = 0; link < links && reader.left () > 0; link++) {
+		reader.skip (4);
+		const auto parts = reader.value<uint16_t> ();
+		for (uint32_t part = 0; part < parts && reader.left () > 0; part++) {
+		    reader.skip (16);
+		    reader.skip (4u * reader.value<uint16_t> ());
+		}
+	    }
+	}
+	// a box per bone: its size, then where it is
+	if (reader.left () > 0 && reader.value<uint8_t> () != 0) {
+	    for (auto& bone : file.bones) {
+		for (int axis = 0; axis < 3; axis++) {
+		    bone.hitBoxSize[axis] = reader.value<float> ();
+		}
+		for (int column = 0; column < 4; column++) {
+		    for (int row = 0; row < 4; row++) {
+			bone.hitBox[column][row] = reader.value<float> ();
+		    }
+		}
+		// the editor's untouched default is a box half a unit wide
+		bone.hasHitBox
+		    = bone.hitBoxSize != glm::vec3 (0.5f) && bone.hitBoxSize.x > 0.0f && bone.hitBoxSize.y > 0.0f;
+	    }
+	}
     }
     return counts;
 }
@@ -171,10 +230,22 @@ void readAnimations (
 	    blobs (skeleton.records, true);
 	    blobs (skeleton.constraints, true);
 	}
+	// one float a frame per bone: kept as the bone's curves (what they mean is settled by use)
+	const auto curves = [&reader, &animation, tracks] (std::vector<float> MdlTrack::* into) {
+	    const size_t wanted = (static_cast<size_t> (animation.frames) + 1) * sizeof (float);
+	    for (uint32_t n = 0; n < tracks && reader.left () > 0; n++) {
+		const auto bytes = reader.blob ();
+		if (n < animation.tracks.size () && bytes.size () == wanted) {
+		    auto& out = animation.tracks[n].*into;
+		    out.resize (bytes.size () / sizeof (float));
+		    std::memcpy (out.data (), bytes.data (), bytes.size ());
+		}
+	    }
+	};
 	if (version >= 3) {
 	    blobs (reader.value<uint32_t> (), false);
 	    if (reader.value<uint8_t> () != 0) {
-		blobs (tracks, false);
+		curves (&MdlTrack::curveA);
 	    }
 	}
 	if (version >= 4 && reader.value<uint8_t> () != 0) {
@@ -194,7 +265,7 @@ void readAnimations (
 	    reader.skip (24);
 	}
 	if (version >= 6 && reader.value<uint8_t> () != 0) {
-	    blobs (tracks, false);
+	    curves (&MdlTrack::curveB);
 	}
 	const auto events = reader.value<uint32_t> ();
 	for (uint32_t event = 0; event < events && reader.left () > 0; event++) {
@@ -415,10 +486,11 @@ MdlFile MdlParser::parse (const std::span<const uint8_t> data) {
 	    file.sections.push_back (section);
 	    const size_t end = reader.sectionEnd ();
 	    const int sectionVersion = section.size () > 4 ? std::atoi (section.c_str () + 4) : 0;
+	    Reader inside = reader.until (end);
 	    if (section.compare (0, 4, "MDLS") == 0 && file.bones.empty ()) {
-		skeleton = readSkeleton (reader, sectionVersion, file);
+		skeleton = readSkeleton (inside, sectionVersion, file);
 	    } else if (section.compare (0, 4, "MDLA") == 0 && file.animations.empty ()) {
-		readAnimations (reader, sectionVersion, skeleton, meshCount, file);
+		readAnimations (inside, sectionVersion, skeleton, meshCount, file);
 	    }
 	    reader.seek (end);
 	}

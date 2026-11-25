@@ -552,6 +552,22 @@
       "note": "Puppets driven by scripts: a layer made by a script fading in, bones turned, a layer held on a frame, a single play at twice the speed whose end shows the green square, and an animation event that shows the blue square; the magenta square means a script check failed"
     },
     {
+      "id": "micro-puppet-physics",
+      "source": "micro:puppet-physics",
+      "size": "1280x720",
+      "frames": [
+        8,
+        20,
+        40
+      ],
+      "tolerance": 0.0005,
+      "args": [
+        "--pointer",
+        "0.8125,0.5"
+      ],
+      "note": "Puppet bones that move on their own: a shaken strip beside one whose upper bones trail behind, an end pulled down and to the right by gravity, and an end pushed by a script; the pointer rests on the last strip's middle bone, whose hit box shows the green square"
+    },
+    {
       "id": "micro-model-animated",
       "source": "micro:model-animated",
       "size": "1280x720",

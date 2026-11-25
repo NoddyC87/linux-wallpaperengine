@@ -393,9 +393,40 @@ void SceneBindings::bindBones (ScriptTarget& target, const int objectId) {
 	return nothing ();
     });
 
-    // bone physics and blend shapes come with the next stage: answered without effect for now
-    target.method ("applyBonePhysicsImpulse", [] (const Arguments&) -> ScriptValue { return nothing (); });
-    target.method ("resetBonePhysicsSimulation", [] (const Arguments&) -> ScriptValue { return nothing (); });
+    // the bone is optional: without it every bone that moves on its own is meant
+    const auto physicsBone
+	= [this, objectId] (const Arguments& arguments, const size_t vectors) -> std::pair<PuppetRig*, int> {
+	PuppetRig* rig = this->rigOf (objectId);
+	if (rig == nullptr || arguments.size () <= vectors || components (arguments[0]) >= 2) {
+	    return { rig, -1 };
+	}
+	if (const auto* number = std::get_if<double> (&arguments[0])) {
+	    return { rig, static_cast<int> (*number) };
+	}
+	const int index = rig->bone (toText (arguments[0]));
+	return { rig, index >= 0 ? index : -2 };
+    };
+    target.method ("applyBonePhysicsImpulse", [physicsBone] (const Arguments& arguments) -> ScriptValue {
+	const auto [rig, index] = physicsBone (arguments, 2);
+	if (rig == nullptr || index == -2) {
+	    return nothing ();
+	}
+	// (bone, push, turn) or (push, turn)
+	const size_t first = index >= 0 || arguments.size () > 2 ? 1 : 0;
+	const glm::vec3 push = arguments.size () > first ? glm::vec3 (toVector (arguments[first])) : glm::vec3 (0.0f);
+	const glm::vec3 turn
+	    = arguments.size () > first + 1 ? glm::vec3 (toVector (arguments[first + 1])) : glm::vec3 (0.0f);
+	rig->impulse (index, push, turn);
+	return nothing ();
+    });
+    target.method ("resetBonePhysicsSimulation", [physicsBone] (const Arguments& arguments) -> ScriptValue {
+	const auto [rig, index] = physicsBone (arguments, 0);
+	if (rig != nullptr && index != -2) {
+	    rig->resetPhysics (index);
+	}
+	return nothing ();
+    });
+    // blend shapes: none of the puppets seen has one (no sample to check them against)
     target.method ("getBlendShapeIndex", [] (const Arguments&) -> ScriptValue { return -1.0; });
     target.method ("getBlendShapeWeight", [] (const Arguments&) -> ScriptValue { return 0.0; });
     target.method ("setBlendShapeWeight", [] (const Arguments&) -> ScriptValue { return nothing (); });

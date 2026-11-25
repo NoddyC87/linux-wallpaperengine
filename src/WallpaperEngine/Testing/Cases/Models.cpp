@@ -745,7 +745,18 @@ TEST_CASE ("HDR glow: how many halvings, where the glow sets in, and how strong 
 
 namespace {
 /** A puppet file: one triangle hanging on two bones, the second of which turns a quarter in one animation */
-std::vector<uint8_t> puppetFile (const char* skeletonTag, const char* animationTag, const int animationVersion) {
+struct PuppetExtras {
+    /** The tip bone's settings */
+    std::string tipSettings = "{\"a\":null}";
+    /** A pose per bone after the bones (the tip turned a quarter) */
+    bool pose = false;
+    /** A hit box per bone */
+    bool boxes = false;
+};
+
+std::vector<uint8_t> puppetFile (
+    const char* skeletonTag, const char* animationTag, const int animationVersion, const PuppetExtras& extras = {}
+) {
     Writer file;
     file.text ("MDLV0017").value<uint32_t> (0).value<uint32_t> (1).value<uint32_t> (1);
     file.text ("materials/a.json").value<uint32_t> (0);
@@ -792,8 +803,30 @@ std::vector<uint8_t> puppetFile (const char* skeletonTag, const char* animationT
     skeleton.text ("");
     skeleton.text ("tip").value<uint32_t> (1).value<uint32_t> (0);
     matrix (skeleton, 0, 1);
-    skeleton.text ("{\"a\":null}");
-    skeleton.value<uint16_t> (0).value<uint8_t> (0).value<uint32_t> (0);
+    skeleton.text (extras.tipSettings.c_str ());
+    skeleton.value<uint16_t> (0).value<uint8_t> (extras.pose ? 1 : 0);
+    if (extras.pose) {
+	// the root as it is, the tip turned a quarter about z
+	const float poses[2][16] = { { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 },
+				     { 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 1 } };
+	for (const auto& pose : poses) {
+	    for (float n : pose) {
+		skeleton.value<float> (n);
+	    }
+	}
+    }
+    skeleton.value<uint32_t> (0).value<uint16_t> (0).value<uint16_t> (0).value<uint8_t> (extras.boxes ? 1 : 0);
+    if (extras.boxes) {
+	// boxes two wide and one high, around each bone's part of the triangle
+	for (int bone = 0; bone < 2; bone++) {
+	    skeleton.value<float> (2.0f).value<float> (1.0f).value<float> (1.0f);
+	    const float box[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, bone == 0 ? 0.5f : 1.5f, 0, 1 };
+	    for (float n : box) {
+		skeleton.value<float> (n);
+	    }
+	}
+    }
+    skeleton.value<uint8_t> (0);
     section (skeletonTag, skeleton);
 
     Writer animations;
@@ -1022,4 +1055,96 @@ TEST_CASE ("Puppet bones: poses set by scripts, angles and whole matrices") {
     // the mesh follows, normals included when the mesh has them
     const auto moved = PuppetAnimator::skinVertices (model.meshes[0], rig.skeleton ().palette);
     REQUIRE (moved == model.meshes[0].vertices);
+}
+
+TEST_CASE ("Puppet files: the bones' own pose, hit boxes, and sections read on their own") {
+    using namespace WallpaperEngine::Render;
+    const MdlFile plain = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4));
+    REQUIRE (plain.bones[1].pose == plain.bones[1].bind);
+    REQUIRE_FALSE (plain.bones[1].hasHitBox);
+    // what follows the skeleton is read whatever the skeleton leaves unread
+    REQUIRE (plain.animations.size () == 1);
+
+    const MdlFile posed = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4, { .pose = true, .boxes = true }));
+    REQUIRE (posed.animations.size () == 1);
+    REQUIRE (posed.bones[1].bind[3] == glm::vec4 (0, 1, 0, 1));
+    REQUIRE (posed.bones[1].pose[0][1] == 1.0f);
+    // the pose is what nothing playing shows, and what the mesh is moved from: the tip's vertex
+    // one above its joint swings left
+    const auto palette = PuppetAnimator::palette (posed, {});
+    REQUIRE (glm::vec3 (palette[1] * glm::vec4 (0, 2, 0, 1)).x == Approx (-1.0f));
+
+    REQUIRE (posed.bones[0].hasHitBox);
+    REQUIRE (posed.bones[0].hitBoxSize == glm::vec3 (2, 1, 1));
+    const std::vector<WallpaperEngine::Data::Model::ImageAnimationLayerUniquePtr> none;
+    const MdlFile boxed = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4, { .boxes = true }));
+    PuppetRig rig (boxed, none);
+    REQUIRE (rig.hitBone ({ 0.0f, 0.2f }) == 0);
+    REQUIRE (rig.hitBone ({ 0.5f, 1.6f }) == 1);
+    REQUIRE (rig.hitBone ({ 3.0f, 0.5f }) == -1);
+    // the box goes with its bone
+    PuppetAnimator::Pose turned = rig.skeleton ().local[1];
+    turned.rotation = PuppetAnimator::fromAngles ({ 0, 0, 1.5707964f });
+    rig.setLocalPose (1, turned);
+    REQUIRE (rig.hitBone ({ -0.5f, 1.0f }) == 1);
+    REQUIRE (rig.hitBone ({ 0.5f, 1.6f }) == -1);
+}
+
+TEST_CASE ("Bone physics: settings, swinging behind, settling, gravity and pushes") {
+    using namespace WallpaperEngine::Render;
+    REQUIRE_FALSE (BonePhysics::parse ("").has_value ());
+    REQUIRE_FALSE (BonePhysics::parse ("{\"a\":null,\"tp\":\"10 0 0\"}").has_value ());
+    // a bone swings only when it is a spring ("se") or stiff ("re") as well
+    REQUIRE_FALSE (BonePhysics::parse ("{\"r\":true}").has_value ());
+    const auto read = BonePhysics::parse (
+	"{\"r\":true,\"se\":true,\"rs\":250,\"rf\":35,\"ri\":-5,\"ge\":true,\"gd\":\"0 -1 0\","
+	"\"m\":20,\"tp\":\"156.9 0 0\",\"tm\":50,\"la\":true,\"lamin\":\"0 0 -1\",\"lamax\":\"0 0 0.5\"}"
+    );
+    REQUIRE (read.has_value ());
+    REQUIRE (read->rotation);
+    REQUIRE_FALSE (read->translation);
+    REQUIRE (read->rotationStiffness == 250.0f);
+    REQUIRE (read->mass == 20.0f);
+    REQUIRE (read->tip.x == Approx (78.45f));
+    REQUIRE (read->angleMax.z == 0.5f);
+
+    const std::vector<WallpaperEngine::Data::Model::ImageAnimationLayerUniquePtr> none;
+    const auto tipOf = [] (PuppetRig& rig) { return glm::vec3 (rig.skeleton ().world[1] * glm::vec4 (0, 1, 0, 1)); };
+
+    // a swinging tip: at rest it stays where it is
+    const std::string swing = "{\"r\":true,\"se\":true,\"rs\":60,\"rf\":20,\"tp\":\"0 1 0\"}";
+    MdlFile model = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4, { .tipSettings = swing }));
+    PuppetRig still (model, none);
+    REQUIRE (still.hasPhysics ());
+    REQUIRE_FALSE (still.idle ());
+    for (int frame = 0; frame < 30; frame++) {
+	still.step (1.0 / 30.0);
+    }
+    REQUIRE (tipOf (still).x == Approx (0.0f).margin (1e-3));
+
+    // pushed: it swings, and comes back
+    still.impulse (1, { 5.0f, 0.0f, 0.0f }, glm::vec3 (0.0f));
+    still.step (1.0 / 30.0);
+    REQUIRE (tipOf (still).x > 0.05f);
+    for (int frame = 0; frame < 300; frame++) {
+	still.step (1.0 / 30.0);
+    }
+    REQUIRE (tipOf (still).x == Approx (0.0f).margin (1e-2));
+    REQUIRE (glm::length (tipOf (still) - glm::vec3 (0, 1, 0)) < 1.5f);
+
+    // gravity to the side, with a soft spring: it leans that way and stays there, within its limit
+    const std::string hanging = "{\"r\":true,\"se\":true,\"rs\":1,\"rf\":50,\"ge\":true,\"gd\":\"1 0 0\","
+				"\"tp\":\"0 1 0\",\"la\":true,\"lamin\":\"0 0 -0.5\",\"lamax\":\"0 0 0.5\"}";
+    model = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4, { .tipSettings = hanging }));
+    PuppetRig leaning (model, none);
+    for (int frame = 0; frame < 300; frame++) {
+	leaning.step (1.0 / 30.0);
+    }
+    const glm::vec3 leant = tipOf (leaning) - glm::vec3 (0, 1, 0);
+    // turned right (clockwise, a negative turn) by the limit at most
+    REQUIRE (leant.x > 0.3f);
+    REQUIRE (std::atan2 (leant.x, leant.y) == Approx (0.5f).margin (1e-3));
+    leaning.resetPhysics (-1);
+    leaning.step (1.0 / 30.0);
+    REQUIRE (tipOf (leaning).x < leant.x);
 }

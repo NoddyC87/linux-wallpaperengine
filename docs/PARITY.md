@@ -181,7 +181,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows, spot cookies and (point and spot lights) their glow in the air; which way spot and directional lights shine (down their own -z here) is inferred |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts; models with a skeleton play their `animationlayers` (R7). Root motion is not played |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
-| Puppet image layer (`puppet` in the model JSON) | partial | R7 | The mesh moved by its bones with the animations of the layer's `animationlayers`; model versions 13, 17 and 23 checked on Workshop wallpapers. Bone limits and physics, attachments, morph targets and clipping masks are not followed yet |
+| Puppet image layer (`puppet` in the model JSON) | partial | R7 | The flat picture goes through the layer's effects first and the moving mesh puts the result into the scene, so effect masks follow the parts; bones' own pose (parts stored apart on a sheet), depth of parts ignored; model versions 13, 17, 19, 21 and 23 checked on Workshop wallpapers. Attachments, morph targets and clipping masks are not followed: no puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
 | Solid layer template | partial | R1 | Parsed |
 | Full-screen layer (`fullscreen`) | partial | R1 | |
@@ -198,7 +198,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `angles` | done | R1 | Radians, about x then y then z |
 | `visible` | done | R1 | Read every frame |
 | `parent` | done | R1 | Chain capped at 32 levels; the exact depth rule of Windows is not reproduced |
-| `attachment` | missing | R7 | |
+| `attachment` | missing | R7 | Parsed nowhere yet: no puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | `dependencies` | done | R1 | Plain ids and `{id, index, type}` objects |
 | `parallaxDepth` | done | R1 | |
 | `sortorder` | inferred | R1 | Used with `customsortorder`; ascending order assumed, needs a capture |
@@ -359,7 +359,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Fog (4): `g_FogDistanceColor`, `g_FogDistanceParams`, `g_FogHeightColor`, `g_FogHeightParams` | done | R6a | With the `FOG_DIST` / `FOG_HEIGHT` options for materials that have not set `FOG` to 0 |
 | HDR (1): `g_HDRParams` | missing | R6c | What Windows puts there is not decoded; only the editor's and real HDR output seem to need it |
 | Skinning (3): `g_Bones`, `g_BonesAlpha`, `g_BlendMap` | partial | R7 | Meshes are moved by their bones before they reach the graphics card, so shaders are built without `SKINNING` and need none of the three; `g_BonesAlpha` and `g_BlendMap` have no stand-in |
-| Morph targets (4): `g_MorphOffsets`, `g_MorphWeights`, `g_MorphBoneTransform`, `g_MorphBoneRules` | missing | R7 | |
+| Morph targets (4): `g_MorphOffsets`, `g_MorphWeights`, `g_MorphBoneTransform`, `g_MorphBoneRules` | missing | R7 | No puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 
 ## 6. Textures
 
@@ -400,7 +400,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Texture resolution setting (full / half / auto) | partial | A1a | `--texture-resolution half` loads one mip level down and sets `g_TextureReductionScale`; `auto` and the live setting are A1a |
 | Reserved target `_rt_FullFrameBuffer` | done | R2b | |
 | Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
-| Reserved target `_rt_FullAlphaMask` | missing | R7 | Used by clipping masks on puppets |
+| Reserved target `_rt_FullAlphaMask` | missing | R7 | Used by clipping masks on puppets; no puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Reserved target `_rt_MipMappedFrameBuffer` | partial | R6b | The scene as it was a frame ago (before post-processing), with smaller copies for rough surfaces. Windows draws the layers marked `reflected` into it instead: `reflected` is not followed |
 | Reserved target `_rt_shadowAtlas` | done | R6b | A picture of depths, one square per view; `_alias_lightCookie` is the cookie of the last light that has one |
 | Sampler state: trilinear or 8x anisotropic by sampler flag | missing | R2b | unchecked |
@@ -775,7 +775,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Layer: `getTransformMatrix`, `rotateObjectSpace` | done | R5a | |
 | Layer: `lookAt`, `lookAtYaw` | inferred | R5a | Which axis faces the target is unchecked |
 | Layer: `solid`; image layer: `perspective` | done | R5a | `solid` decides cursor events; `perspective` is live |
-| Layer: attachment methods (`getAttachmentIndex`, `getAttachmentMatrix`, `getAttachmentOrigin`, `getAttachmentAngles`) | missing | R7 | |
+| Layer: attachment methods (`getAttachmentIndex`, `getAttachmentMatrix`, `getAttachmentOrigin`, `getAttachmentAngles`) | missing | R7 | No puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Image and text layers: `getEffect`, `getEffectCount` | done | R5a | |
 | Effect: `getMaterial`, `getMaterialCount`, `setMaterialProperty` | done | R5a | |
 | Effect: `executeMaterialFunction` | partial | R5a | Accepted; effect functions are not run yet |
@@ -800,7 +800,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Model layer: animation layer methods, `rootmotion` | partial | R7 | `perspective`, `castshadow`, `rootmotion` (kept; root motion is not played), materials (`getMaterial`, `setMaterialProperty`), and the animation layer methods. Bone methods are offered on model layers too |
 | Model data object (`applyData`, `replaceData`, vertex formats) | done | R6a | `applyData` needs the buffer made dynamic and may not grow it, as on Windows; `replaceData` may change everything and take shapes away. That `replaceData` is refused inside `update` is not copied |
 | Animation layer object | done | R7 | See section 17 |
-| Bone and blend-shape methods | partial | R7 | See section 17 |
+| Bone and blend-shape methods | partial | R7 | Bones and bone physics; blend shapes missing. See section 17 |
 
 ### 12.5 Events
 
@@ -964,24 +964,24 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | Puppet mesh (bind pose) | done | R7 | One mesh over the picture, drawn into the layer's own picture first; a puppet layer without effects gets a pass that puts it into the scene |
-| Skeleton section | done | R7 | Bones with their parent, rest place and constraint text; versions 1, 2 and 4 checked on Workshop wallpapers. What follows the bones (helpers, constraint curves, physics chains) is passed over |
+| Skeleton section | done | R7 | Bones with their parent, place and settings; the bones' own pose (when the parts are stored apart) and hit boxes; versions 1 to 4 checked on Workshop wallpapers, every one read to its last byte. Helper records, constraint curves, lookup tables and chains are passed over |
 | Animation section | done | R7 | Id, name, mode, rate, frames, one track of place, turn and size per bone, events; versions 1, 4 and 6 checked on Workshop wallpapers |
-| Attachment section | missing | R7 | |
-| Morph target section | missing | R7 | |
+| Attachment section | missing | R7 | Skipped by its length. No puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
+| Morph target section | missing | R7 | Skipped by its length. No puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Bone palette upload with `SKINNING` / `BONECOUNT` | partial | R7 | The palette is worked out and applied to the vertices here instead of in the shader. On 3D models places, normals and tangents are turned with the bones; on puppets only places (puppet normals stay as drawn) |
 | `animationlayers` on a layer (`id`, `animation`, `rate`, `blend`, `visible`) | done | R7 | Also `additive`; rate, blend and visible follow user properties and scripts live |
 | Animation layer blending (additive, blend in, blend out, blend time) | inferred | R7 | `blend`, `additive`, and fades in and out over `blendtime` (at most half the animation; a fade in happens once, a fade out at every end) as Windows works them out. How turns are combined when adding is our choice |
 | Animation layer script object (`play`, `pause`, `stop`, `isPlaying`, `setFrame`, `getFrame`, `frameCount`, `duration`, `addEndedCallback`) | done | R7 | Also `name`, `fps`, `rate`, `blend`, `visible`, `additive`, `blendin`, `blendout`, `blendtime`. Ended callbacks fire at every end of a looping layer; for a mirrored one at the end of each there-and-back (inferred) |
 | `createAnimationLayer`, `destroyAnimationLayer`, `getAnimationLayer`, `getAnimationLayerCount`, `playSingleAnimation` | done | R7 | On puppet image layers and model layers; animations by name or id, settings object with `autosort` and `index`. A single play is placed before trailing additive layers unless told otherwise (inferred) and is removed at its end |
-| Bone constraints and physics | missing | R7 | |
-| Inverse kinematics solver (10 iterations) | missing | R7 | |
-| Clipping masks | missing | R7 | |
+| Bone constraints and physics | inferred | R7 | The editor's settings are read (swing `r`, give `t`, spring or stiff `se`/`re`, stiffness, friction and inertia `rs`/`rf`/`ri`/`ts`/`tf`/`ti`, gravity `ge`/`gd`/`m`, end `tp`/`tm`, limits `la`/`lamin`/`lamax`/`lt`/`ltmax`, axes `tax`/`tay`/`taz`). The solver itself was not decoded: a spring, friction and gravity on the bone's end and joint of our own, steady and checked on Workshop 3227072870; needs a recording to tune |
+| Inverse kinematics solver (10 iterations) | missing | R7 | No puppet with `ik` switched on was found |
+| Clipping masks | missing | R7 | The mesh's part list is read past; no puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Bone script methods (`getBoneIndex`, `getBoneParentIndex`, `getBoneTransform`, `setBoneTransform`, local transform, angles and origin variants) | inferred | R7 | Also `getBoneCount`. A pose set by a script is kept and is where animations start from: bones an animation moves follow the animation (inferred; needs a capture). Angles in degrees, transforms in the model's own space |
-| Bone physics script methods (`applyBonePhysicsImpulse`, `resetBonePhysicsSimulation`) | missing | R7 | Callable, without effect, until bone physics (R7-3) |
-| Blend-shape script methods (`getBlendShapeIndex`, `getBlendShapeWeight`, `setBlendShapeWeight`) | missing | R7 | Callable, without effect (index -1), until morph targets (R7-3) |
+| Bone physics script methods (`applyBonePhysicsImpulse`, `resetBonePhysicsSimulation`) | inferred | R7 | With or without the bone; a push in model units a second, a turn as a spin of the bone's end |
+| Blend-shape script methods (`getBlendShapeIndex`, `getBlendShapeWeight`, `setBlendShapeWeight`) | missing | R7 | Callable, without effect (index -1): no puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Animation events reaching scripts | done | R7 | `animationEvent(event, layer)` to the scripts of the layer, with `name` and `frame`, once each time playback passes the event's frame |
-| Bone hit boxes for cursor events | missing | R7 | |
-| Layer `attachment` to a bone | missing | R7 | |
+| Bone hit boxes for cursor events | inferred | R7 | The box per bone in the skeleton section (size, then where it is), moved with its bone; cursor events on a puppet carry `hitBox`, the bone's name (its number when it has none). Which box wins where boxes overlap is our choice (the later bone) |
+| Layer `attachment` to a bone | missing | R7 | No puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Animated 3D models (skeleton and `animationlayers` on model layers) | done | R7 | Moved on the processor like puppets, shadows included; root motion is not played. No built-in or Workshop sample has one: checked on a test scene |
 
 ## 18. Engine process, monitors, playback rules
@@ -1593,7 +1593,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
 | 16. 3D and lighting | 1 | 3 | 14 | 0 | 11 | 0 | 29 |
-| 17. Puppets | 9 | 1 | 8 | 0 | 2 | 0 | 20 |
+| 17. Puppets | 6 | 1 | 8 | 0 | 5 | 0 | 20 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
@@ -1606,4 +1606,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **405** | **166** | **529** | **0** | **107** | **40** | **1247** |
+| **Total** | **402** | **166** | **529** | **0** | **110** | **40** | **1247** |

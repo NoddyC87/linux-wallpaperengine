@@ -1,0 +1,95 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.06 0.1",
+		"cameraparallax": false,
+		"orthogonalprojection": {
+			"width": 1280,
+			"height": 720
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "shaken, stiff",
+			"image": "models/still.json",
+			"origin": "200 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 30,
+					"animation": 7,
+					"name": "shake",
+					"rate": 1.0,
+					"blend": 1.0,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 2,
+			"name": "shaken, the upper bones trail behind",
+			"image": "models/trailing.json",
+			"origin": "480 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 31,
+					"animation": 7,
+					"name": "shake",
+					"rate": 1.0,
+					"blend": 1.0,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 3,
+			"name": "the end pulled down and to the right",
+			"image": "models/hanging.json",
+			"origin": "760 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": []
+		},
+		{
+			"id": 4,
+			"name": "the end pushed by a script",
+			"image": "models/pushed.json",
+			"origin": {
+				"script": "'use strict';\n// a push to the swinging end once the scene has settled; the pointer rests on the middle bone's box\nlet pushed = false;\nlet frames = 0;\nexport function update(value) {\n\tframes++;\n\tif (!pushed && frames === 3) {\n\t\tthisLayer.applyBonePhysicsImpulse('tip', new Vec3(900, 0, 0), new Vec3(0, 0, 0));\n\t\tpushed = true;\n\t}\n\treturn value;\n}\nexport function cursorEnter(event) {\n\tif (event.hitBox === 'middle') {\n\t\tthisScene.getLayer('hit box marker').visible = true;\n\t}\n}\n",
+				"value": "1040 360 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [],
+			"solid": true
+		},
+		{
+			"id": 10,
+			"name": "hit box marker",
+			"image": "models/util/solidlayer.json",
+			"size": "60 60",
+			"origin": "1180 660 0",
+			"color": "0.3 0.9 0.4",
+			"visible": false
+		}
+	]
+}

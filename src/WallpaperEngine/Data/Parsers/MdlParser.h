@@ -44,10 +44,22 @@ struct MdlBone {
     uint32_t flags = 0;
     /** The bone it hangs on; -1 for a bone that hangs on nothing */
     int parent = -1;
-    /** Where the bone is in its parent while the model is at rest */
+    /** Where the bone is in its parent in the mesh as stored: the vertices hang on it from here */
     glm::mat4 bind = glm::mat4 (1.0f);
+    /**
+     * Where the bone is in its parent when no animation moves it, and what animations that add
+     * are measured from. The same as `bind` unless the file gives its own (puppets whose parts
+     * are stored apart, as on a sheet, and put together by their bones)
+     */
+    glm::mat4 pose = glm::mat4 (1.0f);
     /** How the bone may move (limits, physics), as JSON; often empty */
     std::string constraints;
+    /** A box that moves with the bone, for telling scripts which part the pointer is on */
+    bool hasHitBox = false;
+    /** Its whole width, height and depth */
+    glm::vec3 hitBoxSize = glm::vec3 (0.0f);
+    /** Where it is in the model as stored (its middle and its turn) */
+    glm::mat4 hitBox = glm::mat4 (1.0f);
 };
 
 /** What one bone does over an animation: a place, a turn and a size for every frame */
@@ -56,6 +68,9 @@ struct MdlTrack {
     uint32_t flags = 0;
     /** Nine numbers per frame: place x y z, turn about x y z (radians), size x y z */
     std::vector<float> samples;
+    /** One number per frame, in files from animation version 3 and 6 on; empty when absent */
+    std::vector<float> curveA;
+    std::vector<float> curveB;
 };
 
 struct MdlAnimation {

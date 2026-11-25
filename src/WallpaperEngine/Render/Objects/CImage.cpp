@@ -348,22 +348,18 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
     }
 
     const size_t vertexCount = mesh.vertexCount ();
-    std::vector<GLfloat> texcoords (vertexCount * 2);
     this->m_puppetRawPositions.resize (vertexCount * 3);
     for (size_t index = 0; index < vertexCount; index++) {
 	const uint8_t* vertex = mesh.vertices.data () + index * mesh.stride;
 	std::memcpy (this->m_puppetRawPositions.data () + index * 3, vertex, sizeof (GLfloat) * 3);
-	std::memcpy (texcoords.data () + index * 2, vertex + uvOffset, sizeof (GLfloat) * 2);
     }
+    // where every vertex lies in the flat picture: what it shows of the layer's own picture
+    this->m_puppetRestPositions = this->m_puppetRawPositions;
 
     // the animations the scene plays on it
     this->m_puppetRig = std::make_unique<PuppetRig> (this->m_puppetModel, this->getImage ().animationLayers);
 
     this->updatePuppetPositionBuffer (size);
-
-    glGenBuffers (1, &this->m_puppetTexCoord);
-    glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetTexCoord);
-    glBufferData (GL_ARRAY_BUFFER, texcoords.size () * sizeof (GLfloat), texcoords.data (), GL_STATIC_DRAW);
 
     glGenBuffers (1, &this->m_puppetIndices);
     glBindBuffer (GL_ELEMENT_ARRAY_BUFFER, this->m_puppetIndices);
@@ -396,19 +392,38 @@ void CImage::updatePuppetPositionBuffer (const glm::vec2& size) {
 	return;
     }
 
+    // places in the layer, from its middle with y up, as the layer's quad in the scene
     std::vector<GLfloat> positions;
     positions.reserve (this->m_puppetRawPositions.size ());
     for (size_t index = 0; index + 2 < this->m_puppetRawPositions.size (); index += 3) {
-	positions.push_back (size.x / 2.0f + this->m_puppetRawPositions[index]);
-	positions.push_back (size.y / 2.0f - this->m_puppetRawPositions[index + 1]);
-	positions.push_back (this->m_puppetRawPositions[index + 2]);
+	positions.push_back (this->m_puppetRawPositions[index]);
+	positions.push_back (this->m_puppetRawPositions[index + 1]);
+	// a puppet is flat: its depth only orders its parts in the editor, and would push them out of the picture
+	positions.push_back (0.0f);
     }
-
     if (this->m_puppetSpacePosition == GL_NONE) {
 	glGenBuffers (1, &this->m_puppetSpacePosition);
     }
     glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetSpacePosition);
     glBufferData (GL_ARRAY_BUFFER, positions.size () * sizeof (GLfloat), positions.data (), GL_DYNAMIC_DRAW);
+
+    if (size == this->m_puppetTexCoordSize && this->m_puppetTexCoord != GL_NONE) {
+	return;
+    }
+    // what each vertex shows: the layer's own picture (the flat image after its effects) where
+    // the vertex lies in the flat picture, as the layer's quad maps it
+    std::vector<GLfloat> texcoords;
+    texcoords.reserve (this->m_puppetRestPositions.size () / 3 * 2);
+    for (size_t index = 0; index + 2 < this->m_puppetRestPositions.size (); index += 3) {
+	texcoords.push_back (this->m_puppetRestPositions[index] / size.x + 0.5f);
+	texcoords.push_back (0.5f - this->m_puppetRestPositions[index + 1] / size.y);
+    }
+    if (this->m_puppetTexCoord == GL_NONE) {
+	glGenBuffers (1, &this->m_puppetTexCoord);
+    }
+    glBindBuffer (GL_ARRAY_BUFFER, this->m_puppetTexCoord);
+    glBufferData (GL_ARRAY_BUFFER, texcoords.size () * sizeof (GLfloat), texcoords.data (), GL_STATIC_DRAW);
+    this->m_puppetTexCoordSize = size;
 }
 
 void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
@@ -430,17 +445,6 @@ void CImage::setupPuppetGeometryCallback (Effects::CPass* pass) const {
 	    }
 	},
 	[this] () {
-	    GLint currentFramebuffer = 0;
-	    glGetIntegerv (GL_DRAW_FRAMEBUFFER_BINDING, &currentFramebuffer);
-	    if (currentFramebuffer != static_cast<GLint> (this->getScene ().getFBO ()->getFramebuffer ())) {
-		GLfloat previousClearColor[4] = {};
-		glGetFloatv (GL_COLOR_CLEAR_VALUE, previousClearColor);
-		glClearColor (0.0f, 0.0f, 0.0f, 0.0f);
-		glClear (GL_COLOR_BUFFER_BIT);
-		glClearColor (
-		    previousClearColor[0], previousClearColor[1], previousClearColor[2], previousClearColor[3]
-		);
-	    }
 	    // a puppet's mesh is flat and seen from one side only; which way its triangles turn
 	    // depends on how it was made, so none are left out
 	    glDisable (GL_CULL_FACE);
@@ -693,8 +697,8 @@ void CImage::setup () {
 	this->m_passes.back ()->useNeutralColour ();
     }
 
-    // A puppet's mesh is drawn into the layer's own picture, which is then put into the scene:
-    // a puppet layer without effects gets a pass that does only that
+    // A puppet's flat picture goes through the layer's effects in the layer's own picture, which
+    // its mesh then puts into the scene: a puppet layer without effects gets a pass that does that
     if (this->m_hasPuppetMesh && this->m_passes.size () == 1 && !debug.baseOnly) {
 	this->m_materials.colorBlending.material
 	    = MaterialParser::load (this->getScene ().getScene ().project, "materials/util/effectpassthrough.json");
@@ -743,19 +747,12 @@ void CImage::setupPasses () {
 	std::shared_ptr<const CFBO> prevDrawTo = drawTo;
 	bool writesToTarget = false;
 	const bool isFirstPass = first;
-	GLuint spacePosition = (isFirstPass)
-	    ? (this->m_hasPuppetMesh ? this->m_puppetSpacePosition : this->getCopySpacePosition ())
-	    : this->getPassSpacePosition ();
+	GLuint spacePosition = (isFirstPass) ? this->getCopySpacePosition () : this->getPassSpacePosition ();
 	const glm::mat4* projection
 	    = (isFirstPass) ? &this->m_modelViewProjectionCopy : &this->m_modelViewProjectionPass;
 	const glm::mat4* inverseProjection
 	    = (isFirstPass) ? &this->m_modelViewProjectionCopyInverse : &this->m_modelViewProjectionPassInverse;
 	first = false;
-
-	if (isFirstPass && this->m_hasPuppetMesh) {
-	    pass->setBlendingMode (BlendingMode_Translucent);
-	    this->setupPuppetGeometryCallback (pass);
-	}
 
 	pass->setModelMatrix (&this->m_modelMatrix);
 	pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
@@ -769,6 +766,11 @@ void CImage::setupPasses () {
 	    drawTo = this->getScene ().getFBO ();
 	    projection = &this->m_modelViewProjectionScreen;
 	    inverseProjection = &this->m_modelViewProjectionScreenInverse;
+	    // a puppet: the layer's picture, effects and all, is put into the scene through its
+	    // moving mesh
+	    if (this->m_hasPuppetMesh) {
+		this->setupPuppetGeometryCallback (pass);
+	    }
 	}
 
 	pass->setDestination (drawTo);

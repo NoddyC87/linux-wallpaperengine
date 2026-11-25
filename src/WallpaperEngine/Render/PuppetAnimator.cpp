@@ -67,7 +67,7 @@ PuppetAnimator::Pose PuppetAnimator::sample (const MdlTrack& track, const uint32
 	     glm::mix (a.scale, b.scale, between) };
 }
 
-PuppetAnimator::Pose PuppetAnimator::rest (const MdlBone& bone) { return decompose (bone.bind); }
+PuppetAnimator::Pose PuppetAnimator::rest (const MdlBone& bone) { return decompose (bone.pose); }
 
 PuppetAnimator::Pose PuppetAnimator::decompose (const glm::mat4& matrix) {
     Pose pose;
@@ -135,19 +135,24 @@ PuppetAnimator::solve (const MdlFile& model, const std::vector<PuppetLayer>& lay
 	}
     }
 
+    return compose (model, std::move (poses));
+}
+
+PuppetAnimator::Skeleton PuppetAnimator::compose (const MdlFile& model, std::vector<Pose> local) {
     // where every bone is, at rest and posed; a bone whose parent does not come before it hangs on nothing
+    const size_t count = model.bones.size ();
     Skeleton out;
     std::vector<glm::mat4> atRest (count);
     out.world.resize (count);
     out.palette.resize (count);
-    for (size_t i = 0; i < count; i++) {
+    for (size_t i = 0; i < count && i < local.size (); i++) {
 	const int parent = model.bones[i].parent;
 	const bool hangs = parent >= 0 && static_cast<size_t> (parent) < i;
 	atRest[i] = hangs ? atRest[parent] * model.bones[i].bind : model.bones[i].bind;
-	out.world[i] = hangs ? out.world[parent] * matrix (poses[i]) : matrix (poses[i]);
+	out.world[i] = hangs ? out.world[parent] * matrix (local[i]) : matrix (local[i]);
 	out.palette[i] = out.world[i] * glm::inverse (atRest[i]);
     }
-    out.local = std::move (poses);
+    out.local = std::move (local);
     return out;
 }
 

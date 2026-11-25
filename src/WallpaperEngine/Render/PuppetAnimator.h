@@ -39,7 +39,7 @@ public:
     [[nodiscard]] static float frameAt (const Data::Parsers::MdlAnimation& animation, double time);
     /** What a bone does at a frame of an animation */
     [[nodiscard]] static Pose sample (const Data::Parsers::MdlTrack& track, uint32_t frames, float frame);
-    /** A bone's pose at rest */
+    /** A bone's pose when no animation moves it */
     [[nodiscard]] static Pose rest (const Data::Parsers::MdlBone& bone);
     [[nodiscard]] static glm::mat4 matrix (const Pose& pose);
     /** A matrix taken apart into place, turn and size (no shear) */
@@ -61,6 +61,8 @@ public:
      * Poses the skeleton from the animations playing on it. Layers are taken in order, each over
      * the ones before; they start from `base` (one pose per bone) when given, else from rest.
      */
+    /** Every bone's place in the model and its move for skinning, from the bones' poses */
+    [[nodiscard]] static Skeleton compose (const Data::Parsers::MdlFile& model, std::vector<Pose> local);
     [[nodiscard]] static Skeleton solve (
 	const Data::Parsers::MdlFile& model, const std::vector<PuppetLayer>& layers,
 	const std::vector<Pose>* base = nullptr

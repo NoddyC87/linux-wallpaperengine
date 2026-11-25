@@ -122,6 +122,9 @@ private:
     GLsizei m_puppetIndexCount = 0;
     bool m_hasPuppetMesh = false;
     std::vector<GLfloat> m_puppetRawPositions = {};
+    /** Where the vertices lie in the flat picture, and the layer size the texture coordinates were made for */
+    std::vector<GLfloat> m_puppetRestPositions = {};
+    glm::vec2 m_puppetTexCoordSize = glm::vec2 (0.0f);
     /** The puppet's model (mesh, skeleton, animations) and how far each animation layer has played */
     Data::Parsers::MdlFile m_puppetModel = {};
     std::unique_ptr<PuppetRig> m_puppetRig;
