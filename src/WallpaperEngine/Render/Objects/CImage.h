@@ -133,6 +133,16 @@ private:
     glm::mat4 m_modelViewProjectionPass = {};
     glm::mat4 m_modelViewProjectionCopy = {};
     glm::mat4 m_modelViewProjectionScreenInverse = {};
+    /**
+     * What the layer's effects are told about where the layer is (g_Effect* uniforms). Wallpaper
+     * Engine scales the layer's matrices by half its size, so a -1 to 1 square stands for the
+     * layer: shaders map the pointer into the layer with the inverse, and screen-space effects
+     * (god rays, shine) find the screen from a pass's -1 to 1 quad. The pass that draws the layer
+     * into the scene keeps the unscaled model and projection, as it draws the layer's own quad.
+     */
+    glm::mat4 m_effectModel = glm::mat4 (1.0f);
+    glm::mat4 m_effectProjection = glm::mat4 (1.0f);
+    glm::mat4 m_effectProjectionInverse = glm::mat4 (1.0f);
     glm::mat4 m_modelViewProjectionPassInverse = {};
     glm::mat4 m_modelViewProjectionCopyInverse = {};
 

@@ -52,6 +52,21 @@ public:
     void setMesh (bool mesh) { this->m_mesh = mesh; }
     void setModelMatrix (const glm::mat4* model);
     void setViewProjectionMatrix (const glm::mat4* viewProjection);
+    /** What an image layer's effects are told about the layer (see CImage::EffectMatrices) */
+    struct EffectMatrices {
+	const glm::mat4* model;
+	const glm::mat4* modelViewProjection;
+	const glm::mat4* modelViewProjectionInverse;
+	const glm::mat4* textureProjection;
+	const glm::mat4* textureProjectionInverse;
+	const glm::mat4* layerModel;
+    };
+    /**
+     * Gives the pass the layer's own matrices for the g_Effect* and g_LayerModelMatrix uniforms.
+     * Passes never given them use the pass's own model and projection, and identity for the
+     * texture projection.
+     */
+    void setEffectMatrices (const EffectMatrices& matrices);
     void setBlendingMode (BlendingMode blendingmode);
     [[nodiscard]] AlphaWritingMode getAlphaWriting () const { return this->m_pass.alphaWriting; }
     [[nodiscard]] BlendingMode getBlendingMode () const;
@@ -208,6 +223,14 @@ private:
     bool m_mesh = false;
     const glm::mat4* m_modelMatrix;
     const glm::mat4* m_viewProjectionMatrix;
+    /** The layer's matrices for effects; follow the pass's own until setEffectMatrices */
+    bool m_ownEffectMatrices = false;
+    const glm::mat4* m_effectModelMatrix = nullptr;
+    const glm::mat4* m_effectModelViewProjectionMatrix = nullptr;
+    const glm::mat4* m_effectModelViewProjectionMatrixInverse = nullptr;
+    const glm::mat4* m_effectTextureProjectionMatrix = nullptr;
+    const glm::mat4* m_effectTextureProjectionMatrixInverse = nullptr;
+    const glm::mat4* m_layerModelMatrix = nullptr;
 
     /**
      * Contains the final map of textures to be used

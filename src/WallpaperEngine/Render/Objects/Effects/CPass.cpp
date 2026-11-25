@@ -395,6 +395,9 @@ void CPass::bindTextureOverrides (uint32_t currentTexture, std::shared_ptr<const
 void CPass::setupRenderReferenceUniforms () {
     // add reference uniforms
     for (const auto& value : this->m_referenceUniforms | std::views::values) {
+	if (*value->value == nullptr) {
+	    continue;
+	}
 	switch (value->type) {
 	    case Double:
 		glUniform1d (value->id, *static_cast<const double*> (*value->value));
@@ -594,15 +597,41 @@ void CPass::setPreviousInput (std::shared_ptr<const TextureProvider> input) {
     this->m_previousInput = std::move (input);
 }
 
+namespace {
+const glm::mat4 kIdentity (1.0f);
+} // namespace
+
 void CPass::setModelViewProjectionMatrix (const glm::mat4* projection) {
     this->m_modelViewProjectionMatrix = projection;
+    if (!this->m_ownEffectMatrices) {
+	this->m_effectModelViewProjectionMatrix = projection;
+    }
 }
 
 void CPass::setModelViewProjectionMatrixInverse (const glm::mat4* projection) {
     this->m_modelViewProjectionMatrixInverse = projection;
+    if (!this->m_ownEffectMatrices) {
+	this->m_effectModelViewProjectionMatrixInverse = projection;
+    }
 }
 
-void CPass::setModelMatrix (const glm::mat4* model) { this->m_modelMatrix = model; }
+void CPass::setModelMatrix (const glm::mat4* model) {
+    this->m_modelMatrix = model;
+    if (!this->m_ownEffectMatrices) {
+	this->m_effectModelMatrix = model;
+	this->m_layerModelMatrix = model;
+    }
+}
+
+void CPass::setEffectMatrices (const EffectMatrices& matrices) {
+    this->m_ownEffectMatrices = true;
+    this->m_effectModelMatrix = matrices.model;
+    this->m_effectModelViewProjectionMatrix = matrices.modelViewProjection;
+    this->m_effectModelViewProjectionMatrixInverse = matrices.modelViewProjectionInverse;
+    this->m_effectTextureProjectionMatrix = matrices.textureProjection;
+    this->m_effectTextureProjectionMatrixInverse = matrices.textureProjectionInverse;
+    this->m_layerModelMatrix = matrices.layerModel;
+}
 
 void CPass::setViewProjectionMatrix (const glm::mat4* viewProjection) { this->m_viewProjectionMatrix = viewProjection; }
 
@@ -693,16 +722,6 @@ void CPass::setupShaders () {
     // how many lights of each kind the scene's lit materials read
     LightBuffer::combos (this->m_renderable.getScene ().getLightCounts (), this->m_combos);
 
-    // TODO: THE VALUES ARE THE SAME AS THE ENUMERATION, SO MAYBE IT HAS TO BE SPECIFIED FOR THE TEXTURE 0 OF ALL
-    // ELEMENTS?
-    if (texture0 != nullptr) {
-	if (texture0->getFormat () == TextureFormat_RG88) {
-	    this->m_combos.insert_or_assign ("TEX0FORMAT", 8);
-	} else if (texture0->getFormat () == TextureFormat_R8) {
-	    this->m_combos.insert_or_assign ("TEX0FORMAT", 9);
-	}
-    }
-
     // TODO: REVIEW THE SHADER TEXTURES HERE, THE ONES PASSED ON TO THE SHADER SHOULD NOT BE IN THE LIST
     // TODO: USED TO BUILD THE TEXTURES LATER
     // use the combos copied from the pass so it includes the texture format
@@ -712,6 +731,34 @@ void CPass::setupShaders () {
     TextureMap passTextures = this->m_pass.textures;
     for (const auto& [index, texture] : this->m_pass.usertextures) {
 	passTextures.insert_or_assign (index, texture);
+    }
+
+    // TEX<slot>FORMAT: shaders decode some formats differently (two-channel normal maps, one-channel
+    // masks, compressed normals). Wallpaper Engine's format numbers are ours, 0 to 12; anything
+    // else, render targets and slots filled by the shader's own defaults read as plain RGBA.
+    const auto formatCombo = [this] (const int slot, const TextureFormat format) {
+	if (format >= TextureFormat_ARGB8888 && format <= TextureFormat_BC7) {
+	    this->m_combos.insert_or_assign ("TEX" + std::to_string (slot) + "FORMAT", static_cast<int> (format));
+	}
+    };
+    if (texture0 != nullptr) {
+	formatCombo (0, texture0->getFormat ());
+    }
+    TextureMap namedTextures = passTextures;
+    for (const auto& [index, texture] : this->m_override.textures) {
+	namedTextures.insert_or_assign (index, texture);
+    }
+    for (const auto& [index, name] : namedTextures) {
+	if (index == 0 || name.empty () || name.find ("_rt_") == 0 || name.find ("_alias_") == 0) {
+	    continue;
+	}
+	try {
+	    if (const auto texture = this->resolveNamedTexture (name); texture != nullptr) {
+		formatCombo (index, texture->getFormat ());
+	    }
+	} catch (const std::exception&) {
+	    // a missing texture is reported where the slot is filled
+	}
     }
 
     this->m_shader = new Render::Shaders::Shader (
@@ -945,13 +992,13 @@ void CPass::setupUniforms () {
     // add model-view-projection matrix
     this->addUniform ("g_ModelViewProjectionMatrixInverse", &this->m_modelViewProjectionMatrixInverse);
     this->addUniform ("g_ModelViewProjectionMatrix", &this->m_modelViewProjectionMatrix);
-    this->addUniform ("g_EffectModelViewProjectionMatrix", &this->m_modelViewProjectionMatrix);
+    this->addUniform ("g_EffectModelViewProjectionMatrix", &this->m_effectModelViewProjectionMatrix);
     this->addUniform ("g_ModelMatrix", &this->m_modelMatrix);
-    this->addUniform ("g_EffectModelMatrix", &this->m_modelMatrix);
+    this->addUniform ("g_EffectModelMatrix", &this->m_effectModelMatrix);
     this->addUniform ("g_NormalModelMatrix", &this->m_normalModelMatrix);
     this->addUniform ("g_ModelMatrixInverse", &this->m_modelMatrixInverse);
-    this->addUniform ("g_LayerModelMatrix", &this->m_modelMatrix);
-    this->addUniform ("g_EffectModelViewProjectionMatrixInverse", &this->m_modelViewProjectionMatrixInverse);
+    this->addUniform ("g_LayerModelMatrix", &this->m_layerModelMatrix);
+    this->addUniform ("g_EffectModelViewProjectionMatrixInverse", &this->m_effectModelViewProjectionMatrixInverse);
     // a flat scene is looked at straight on; particle systems replace these with their own
     // 2D scenes are seen from in front; 3D scenes from wherever their camera is this frame
     this->addUniform ("g_EyePosition", scene.getCamera ().getEyePosition ());
@@ -1021,8 +1068,12 @@ void CPass::setupUniforms () {
     this->addUniform ("g_ViewProjectionMatrix", &this->m_viewProjectionMatrix);
     this->addUniform ("g_PointerPosition", scene.getMousePosition ());
     this->addUniform ("g_PointerPositionLast", scene.getMousePositionLast ());
-    this->addUniform ("g_EffectTextureProjectionMatrix", glm::mat4 (1.0));
-    this->addUniform ("g_EffectTextureProjectionMatrixInverse", glm::mat4 (1.0));
+    if (this->m_effectTextureProjectionMatrix == nullptr) {
+	this->m_effectTextureProjectionMatrix = &kIdentity;
+	this->m_effectTextureProjectionMatrixInverse = &kIdentity;
+    }
+    this->addUniform ("g_EffectTextureProjectionMatrix", &this->m_effectTextureProjectionMatrix);
+    this->addUniform ("g_EffectTextureProjectionMatrixInverse", &this->m_effectTextureProjectionMatrixInverse);
     this->addUniform ("g_TexelSize", glm::vec2 (1.0 / scene.getWidth (), 1.0 / scene.getHeight ()));
     this->addUniform ("g_TexelSizeHalf", glm::vec2 (0.5 / scene.getWidth (), 0.5 / scene.getHeight ()));
     this->addUniform ("g_AudioSpectrum16Left", recorder.audio16Left, 16);

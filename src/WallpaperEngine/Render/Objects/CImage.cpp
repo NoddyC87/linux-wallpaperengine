@@ -756,6 +756,16 @@ void CImage::setupPasses () {
 
 	pass->setModelMatrix (&this->m_modelMatrix);
 	pass->setViewProjectionMatrix (&this->m_viewProjectionMatrix);
+	pass->setEffectMatrices (
+	    {
+		.model = &this->m_effectModel,
+		.modelViewProjection = &this->m_effectProjection,
+		.modelViewProjectionInverse = &this->m_effectProjectionInverse,
+		.textureProjection = &this->m_effectProjection,
+		.textureProjectionInverse = &this->m_effectProjectionInverse,
+		.layerModel = &this->m_drawMatrix,
+	    }
+	);
 
 	writesToTarget = this->configurePassTarget (pass, drawTo, asInput, effectInput, inTargetEffectSequence);
 	// determine if it's the last element in the list as this is a screen-copy-like process
@@ -766,6 +776,17 @@ void CImage::setupPasses () {
 	    drawTo = this->getScene ().getFBO ();
 	    projection = &this->m_modelViewProjectionScreen;
 	    inverseProjection = &this->m_modelViewProjectionScreenInverse;
+	    // drawing the layer's own quad: the unscaled matrices, the texture projection stays
+	    pass->setEffectMatrices (
+		{
+		    .model = &this->m_drawMatrix,
+		    .modelViewProjection = &this->m_modelViewProjectionScreen,
+		    .modelViewProjectionInverse = &this->m_modelViewProjectionScreenInverse,
+		    .textureProjection = &this->m_effectProjection,
+		    .textureProjectionInverse = &this->m_effectProjectionInverse,
+		    .layerModel = &this->m_drawMatrix,
+		}
+	    );
 	    // a puppet: the layer's picture, effects and all, is put into the scene through its
 	    // moving mesh
 	    if (this->m_hasPuppetMesh) {
@@ -958,8 +979,9 @@ void CImage::applyQuadInset (float& x, float& y, float& width, float& height) co
     // in the neighbouring texel (or the padding of a texture that is larger than its picture)
     const auto& model = *this->getImage ().model;
     const auto texture = this->getTexture ();
+    // (sprite sheets too: only fullscreen, nopadding, passthrough and solid layers go without)
     if (model.fullscreen || model.nopadding || model.passthrough || model.solidlayer || texture == nullptr
-	|| texture->isAnimated () || texture->getTextureWidth (0) == 0 || texture->getTextureHeight (0) == 0) {
+	|| texture->getTextureWidth (0) == 0 || texture->getTextureHeight (0) == 0) {
 	return;
     }
     x = 0.15f / static_cast<float> (texture->getTextureWidth (0));
@@ -1160,6 +1182,10 @@ void CImage::updateScreenSpacePosition () {
 
     this->m_modelViewProjectionScreen = mvp;
     this->m_modelViewProjectionScreenInverse = glm::inverse (mvp);
+    const glm::mat4 half = glm::scale (glm::mat4 (1.0f), glm::vec3 (this->m_size / 2.0f, 1.0f));
+    this->m_effectModel = this->m_drawMatrix * half;
+    this->m_effectProjection = mvp * half;
+    this->m_effectProjectionInverse = glm::inverse (this->m_effectProjection);
     if (this->getImage ().model->passthrough) {
 	// A passthrough layer samples the scene behind it. Its copy pass is given the layer's own
 	// quad, so with the layer's matrix every texel reads the scene exactly where it will be
