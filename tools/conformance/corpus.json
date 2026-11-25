@@ -541,6 +541,28 @@
       "note": "Puppets: a mesh moved by a chain of three bones; at rest, swaying, at half the rate, at half the strength, with a second animation added on top, and with a hidden animation and one that plays once and stops"
     },
     {
+      "id": "micro-puppet-script",
+      "source": "micro:puppet-script",
+      "size": "1280x720",
+      "frames": [
+        8,
+        20
+      ],
+      "tolerance": 0.0005,
+      "note": "Puppets driven by scripts: a layer made by a script fading in, bones turned, a layer held on a frame, a single play at twice the speed whose end shows the green square, and an animation event that shows the blue square; the magenta square means a script check failed"
+    },
+    {
+      "id": "micro-model-animated",
+      "source": "micro:model-animated",
+      "size": "1280x720",
+      "frames": [
+        8,
+        20
+      ],
+      "tolerance": 0.0005,
+      "note": "3D models moved by their bones: a column of three blocks at rest, bending, played once by a script at half speed, and fading in; lighting follows the turned faces"
+    },
+    {
       "id": "micro-video-texture",
       "source": "micro:video-texture",
       "kind": "video",

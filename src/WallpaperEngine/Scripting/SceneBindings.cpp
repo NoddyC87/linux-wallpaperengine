@@ -847,6 +847,9 @@ void SceneBindings::tick () {
 	);
     }
 
+    // what puppets' and models' animations passed and which of them ended
+    this->rigEvents ();
+
     // videos that reached their end: the functions scripts left for that
     if (!this->m_videoEnded.empty ()) {
 	std::set<int> ended;

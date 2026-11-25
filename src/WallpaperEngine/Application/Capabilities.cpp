@@ -143,7 +143,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "transparentSorting", true },
 	{ "msaa", { 1, 2, 4, 8 } },
 	{ "sprites", true },
-	{ "skinning", false },
+	{ "skinning", "cpu" },
 	{ "reflection", "previous-frame" },
 	{ "volumetrics", { "lpoint", "lspot" } },
 	{ "shadows", { "spot", "directional", "point" } },
@@ -154,6 +154,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     };
     caps["puppets"] = { { "staticMesh", true },
 			{ "animation", true },
+			{ "fades", true },
+			{ "animationEvents", true },
+			{ "scriptLayers", true },
+			{ "scriptBones", "inferred" },
 			{ "modelVersions", { 13, 17, 23 } },
 			{ "physics", false },
 			{ "morphs", false } };

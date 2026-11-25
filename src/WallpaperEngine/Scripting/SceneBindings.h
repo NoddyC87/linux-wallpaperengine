@@ -16,6 +16,9 @@ class CScene;
 namespace WallpaperEngine::Render::Objects {
 class CImage;
 }
+namespace WallpaperEngine::Render {
+class PuppetRig;
+}
 namespace WallpaperEngine::Data::Model {
 class Object;
 class Image;
@@ -67,6 +70,14 @@ private:
     int textureAnimationTarget (int layer, int objectId);
     int particleInstanceTarget (int layer, int objectId);
     int videoTextureTarget (int layer, int objectId);
+    /** Animation layers and bones of puppets and 3D models (AnimationBindings.cpp) */
+    void bindAnimationLayers (ScriptTarget& target, int handle, int objectId);
+    void bindBones (ScriptTarget& target, int objectId);
+    int animationLayerTarget (int layer, int objectId, int serial);
+    /** Passes on what the puppets' and models' animations did in the last frame */
+    void rigEvents ();
+    /** The animations of a puppet or model layer; null when it has none */
+    [[nodiscard]] Render::PuppetRig* rigOf (int objectId) const;
     /** The image that draws a layer's material and effects (a text draws through one); may be null */
     [[nodiscard]] Render::Objects::CImage* imageOf (int objectId) const;
 
@@ -87,6 +98,9 @@ private:
     std::map<int, int> m_textureAnimations;
     std::map<int, int> m_particleInstances;
     std::map<int, int> m_videoTextures;
+    /** Animation layers scripts hold, by scene id of the layer and the animation layer's serial */
+    std::map<std::pair<int, int>, int> m_animationLayers;
+    std::map<std::pair<int, int>, std::vector<int>> m_animationEnded;
     /** Functions scripts want called when a layer's video ends: scene id of the layer, callback */
     std::vector<std::pair<int, int>> m_videoEnded;
     /** The models scripts built, by name: every shape as the script gave it */

@@ -117,6 +117,11 @@ struct ImageAnimationLayer {
     UserSettingUniquePtr animation;
     /** Added on top of the layers before it, instead of taking their place */
     bool additive = false;
+    std::string name;
+    /** Fades in from its start and out towards its end, over `blendTime` seconds */
+    bool blendIn = false;
+    bool blendOut = false;
+    float blendTime = 0.5f;
 };
 
 struct ImageData {
@@ -738,8 +743,10 @@ struct ModelLayerData {
     std::vector<MaterialUniquePtr> materials;
     /** In a flat scene: drawn with depth, so that turning it shows it from the side */
     bool perspective = false;
-    /** Whether an animation may move the whole model (kept for scripts until models are animated) */
+    /** Whether an animation may move the whole model (kept for scripts: no root motion is played yet) */
     bool rootMotion = true;
+    /** The animations playing on the model, as the scene starts them */
+    std::vector<ImageAnimationLayerUniquePtr> animationLayers;
 };
 
 class ModelLayer : public Object, public ModelLayerData {

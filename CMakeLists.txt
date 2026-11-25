@@ -452,6 +452,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Volumetrics.cpp
     src/WallpaperEngine/Render/HdrBloom.cpp
     src/WallpaperEngine/Render/PuppetAnimator.cpp
+    src/WallpaperEngine/Render/PuppetRig.cpp
     src/WallpaperEngine/Render/CObject.h
     src/WallpaperEngine/Render/CObject.cpp
     src/WallpaperEngine/Render/CTexture.cpp
@@ -573,6 +574,7 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Scripting/SceneBindings.cpp
     src/WallpaperEngine/Scripting/LayerBindings.cpp
     src/WallpaperEngine/Scripting/ModelBindings.cpp
+    src/WallpaperEngine/Scripting/AnimationBindings.cpp
 
     src/WallpaperEngine/Maths.h
     src/WallpaperEngine/Maths.cpp)

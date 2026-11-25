@@ -1,6 +1,6 @@
 #pragma once
 
-#include "WallpaperEngine/Render/PuppetAnimator.h"
+#include "WallpaperEngine/Render/PuppetRig.h"
 #include <list>
 
 #include "CRenderable.h"
@@ -32,6 +32,8 @@ public:
 
     void setup () override;
     void render () override;
+    /** The animations and skeleton of the layer's puppet; null when it has none */
+    [[nodiscard]] PuppetRig* getPuppetRig () const { return this->m_puppetRig.get (); }
     /** Once per frame: refreshes the layer's texture; a video that nothing shows for a while is held */
     void updateTexture ();
     /**
@@ -122,7 +124,7 @@ private:
     std::vector<GLfloat> m_puppetRawPositions = {};
     /** The puppet's model (mesh, skeleton, animations) and how far each animation layer has played */
     Data::Parsers::MdlFile m_puppetModel = {};
-    std::vector<PuppetLayer> m_puppetLayers = {};
+    std::unique_ptr<PuppetRig> m_puppetRig;
 
     glm::mat4 m_modelViewProjectionScreen = {};
     glm::mat4 m_modelViewProjectionPass = {};

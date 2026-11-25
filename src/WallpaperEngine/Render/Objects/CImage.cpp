@@ -357,10 +357,7 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
     }
 
     // the animations the scene plays on it
-    this->m_puppetLayers.clear ();
-    for (const auto& layer : this->getImage ().animationLayers) {
-	this->m_puppetLayers.push_back ({ .additive = layer->additive });
-    }
+    this->m_puppetRig = std::make_unique<PuppetRig> (this->m_puppetModel, this->getImage ().animationLayers);
 
     this->updatePuppetPositionBuffer (size);
 
@@ -378,27 +375,19 @@ bool CImage::loadPuppetMesh (const glm::vec2& size) {
     sLog.out (
 	"Loaded puppet ", file, ": version ", this->m_puppetModel.version, ", ", vertexCount, " vertices, ",
 	this->m_puppetModel.bones.size (), " bones, ", this->m_puppetModel.animations.size (), " animations, ",
-	this->m_puppetLayers.size (), " animation layers"
+	this->m_puppetRig->layers ().size (), " animation layers"
     );
     return true;
 }
 
 void CImage::animatePuppet () {
-    if (!this->m_hasPuppetMesh || this->m_puppetLayers.empty () || this->m_puppetModel.bones.empty ()
-	|| this->m_puppetModel.animations.empty ()) {
+    if (!this->m_hasPuppetMesh || this->m_puppetRig == nullptr || !this->m_puppetRig->animated ()
+	|| this->m_puppetRig->idle ()) {
 	return;
     }
-    const float step = *this->getScene ().getFrametime ();
-    const auto& layers = this->getImage ().animationLayers;
-    for (size_t i = 0; i < this->m_puppetLayers.size () && i < layers.size (); i++) {
-	PuppetLayer& state = this->m_puppetLayers[i];
-	state.animation = static_cast<uint64_t> (std::max (layers[i]->animation->value->getInt (), 0));
-	state.visible = layers[i]->visible->value->getBool ();
-	state.blend = layers[i]->blend->value->getFloat ();
-	state.time += static_cast<double> (step) * layers[i]->rate->value->getFloat ();
-    }
-    const auto palette = PuppetAnimator::palette (this->m_puppetModel, this->m_puppetLayers);
-    this->m_puppetRawPositions = PuppetAnimator::skin (this->m_puppetModel.meshes.front (), palette);
+    this->m_puppetRig->step (*this->getScene ().getFrametime ());
+    this->m_puppetRawPositions
+	= PuppetAnimator::skin (this->m_puppetModel.meshes.front (), this->m_puppetRig->skeleton ().palette);
     this->updatePuppetPositionBuffer (this->m_size);
 }
 

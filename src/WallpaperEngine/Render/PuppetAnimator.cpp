@@ -9,13 +9,21 @@
 using namespace WallpaperEngine::Render;
 using namespace WallpaperEngine::Data::Parsers;
 
-namespace {
-/** A turn about x, then y, then z, as layers are turned */
-glm::quat fromAngles (const glm::vec3& angles) {
+glm::quat PuppetAnimator::fromAngles (const glm::vec3& angles) {
     return glm::angleAxis (angles.z, glm::vec3 (0, 0, 1)) * glm::angleAxis (angles.y, glm::vec3 (0, 1, 0))
 	* glm::angleAxis (angles.x, glm::vec3 (1, 0, 0));
 }
-} // namespace
+
+glm::vec3 PuppetAnimator::toAngles (const glm::quat& rotation) {
+    // R = Rz * Ry * Rx: column-major m[column][row]
+    const glm::mat3 m = glm::mat3_cast (rotation);
+    const float y = std::asin (std::clamp (-m[0][2], -1.0f, 1.0f));
+    if (std::abs (m[0][2]) < 0.9999f) {
+	return { std::atan2 (m[1][2], m[2][2]), y, std::atan2 (m[0][1], m[0][0]) };
+    }
+    // straight up or down: the turn about z takes all of it
+    return { 0.0f, y, std::atan2 (-m[1][0], m[1][1]) };
+}
 
 float PuppetAnimator::frameAt (const MdlAnimation& animation, const double time) {
     const auto last = static_cast<double> (animation.frames);
@@ -59,10 +67,12 @@ PuppetAnimator::Pose PuppetAnimator::sample (const MdlTrack& track, const uint32
 	     glm::mix (a.scale, b.scale, between) };
 }
 
-PuppetAnimator::Pose PuppetAnimator::rest (const MdlBone& bone) {
+PuppetAnimator::Pose PuppetAnimator::rest (const MdlBone& bone) { return decompose (bone.bind); }
+
+PuppetAnimator::Pose PuppetAnimator::decompose (const glm::mat4& matrix) {
     Pose pose;
-    pose.position = glm::vec3 (bone.bind[3]);
-    glm::mat3 turn (bone.bind);
+    pose.position = glm::vec3 (matrix[3]);
+    glm::mat3 turn (matrix);
     for (int axis = 0; axis < 3; axis++) {
 	const float length = glm::length (turn[axis]);
 	pose.scale[axis] = length;
@@ -79,12 +89,17 @@ glm::mat4 PuppetAnimator::matrix (const Pose& pose) {
 }
 
 std::vector<glm::mat4> PuppetAnimator::palette (const MdlFile& model, const std::vector<PuppetLayer>& layers) {
+    return solve (model, layers).palette;
+}
+
+PuppetAnimator::Skeleton
+PuppetAnimator::solve (const MdlFile& model, const std::vector<PuppetLayer>& layers, const std::vector<Pose>* base) {
     const size_t count = model.bones.size ();
     std::vector<Pose> resting (count);
     for (size_t i = 0; i < count; i++) {
 	resting[i] = rest (model.bones[i]);
     }
-    std::vector<Pose> poses = resting;
+    std::vector<Pose> poses = base != nullptr && base->size () == count ? *base : resting;
 
     for (const auto& layer : layers) {
 	if (!layer.visible || layer.blend <= 0.0f) {
@@ -121,15 +136,19 @@ std::vector<glm::mat4> PuppetAnimator::palette (const MdlFile& model, const std:
     }
 
     // where every bone is, at rest and posed; a bone whose parent does not come before it hangs on nothing
-    std::vector<glm::mat4> atRest (count), posed (count), result (count);
+    Skeleton out;
+    std::vector<glm::mat4> atRest (count);
+    out.world.resize (count);
+    out.palette.resize (count);
     for (size_t i = 0; i < count; i++) {
 	const int parent = model.bones[i].parent;
 	const bool hangs = parent >= 0 && static_cast<size_t> (parent) < i;
 	atRest[i] = hangs ? atRest[parent] * model.bones[i].bind : model.bones[i].bind;
-	posed[i] = hangs ? posed[parent] * matrix (poses[i]) : matrix (poses[i]);
-	result[i] = posed[i] * glm::inverse (atRest[i]);
+	out.world[i] = hangs ? out.world[parent] * matrix (poses[i]) : matrix (poses[i]);
+	out.palette[i] = out.world[i] * glm::inverse (atRest[i]);
     }
-    return result;
+    out.local = std::move (poses);
+    return out;
 }
 
 std::vector<float> PuppetAnimator::skin (const MdlMesh& mesh, const std::vector<glm::mat4>& palette) {
@@ -168,6 +187,67 @@ std::vector<float> PuppetAnimator::skin (const MdlMesh& mesh, const std::vector<
 	    }
 	}
 	std::memcpy (out.data () + vertex * 3, &moved, sizeof (moved));
+    }
+    return out;
+}
+
+std::vector<uint8_t> PuppetAnimator::skinVertices (const MdlMesh& mesh, const std::vector<glm::mat4>& palette) {
+    std::vector<uint8_t> out = mesh.vertices;
+    int position = -1, normal = -1, tangent = -1, indices = -1, weights = -1;
+    for (const auto& attribute : MdlParser::layout (mesh.vertexFlags)) {
+	const std::string name = attribute.name;
+	if (name == "a_Position") {
+	    position = attribute.offset;
+	} else if (name == "a_Normal") {
+	    normal = attribute.offset;
+	} else if (name == "a_Tangent4") {
+	    tangent = attribute.offset;
+	} else if (name == "a_BlendIndices") {
+	    indices = attribute.offset;
+	} else if (name == "a_BlendWeights") {
+	    weights = attribute.offset;
+	}
+    }
+    if (position < 0 || indices < 0 || weights < 0 || palette.empty ()) {
+	return out;
+    }
+    const size_t count = mesh.vertexCount ();
+    for (size_t vertex = 0; vertex < count; vertex++) {
+	uint8_t* data = out.data () + vertex * mesh.stride;
+	uint32_t bone[4];
+	float weight[4];
+	std::memcpy (bone, data + indices, sizeof (bone));
+	std::memcpy (weight, data + weights, sizeof (weight));
+	glm::mat4 blended (0.0f);
+	float total = 0.0f;
+	for (int k = 0; k < 4; k++) {
+	    if (weight[k] <= 0.0f || bone[k] >= palette.size ()) {
+		continue;
+	    }
+	    blended += palette[bone[k]] * weight[k];
+	    total += weight[k];
+	}
+	if (total <= 0.0f) {
+	    continue;
+	}
+	// what is left of a vertex's weights keeps it where it is
+	blended += glm::mat4 (1.0f) * std::max (1.0f - total, 0.0f);
+	const auto move = [data, &blended] (const int offset, const float w) {
+	    glm::vec3 value;
+	    std::memcpy (&value, data + offset, sizeof (value));
+	    value = glm::vec3 (blended * glm::vec4 (value, w));
+	    if (w == 0.0f && glm::length (value) > 1e-12f) {
+		value = glm::normalize (value);
+	    }
+	    std::memcpy (data + offset, &value, sizeof (value));
+	};
+	move (position, 1.0f);
+	if (normal >= 0) {
+	    move (normal, 0.0f);
+	}
+	if (tangent >= 0) {
+	    move (tangent, 0.0f);
+	}
     }
     return out;
 }

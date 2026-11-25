@@ -1,0 +1,4 @@
+{
+	"material": "materials/puppet.json",
+	"puppet": "models/strip_puppet.mdl"
+}

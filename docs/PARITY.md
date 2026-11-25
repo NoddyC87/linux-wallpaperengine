@@ -179,7 +179,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
 | Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
 | Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows, spot cookies and (point and spot lights) their glow in the air; which way spot and directional lights shine (down their own -z here) is inferred |
-| Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts. Skeletons and animation are R7, shadows and reflection R6b |
+| Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts; models with a skeleton play their `animationlayers` (R7). Root motion is not played |
 | Camera paths layer (`camera` + `path`) | partial | R6a | A camera layer places the camera (the last visible one wins; it looks down its own -z) and gives `fov` and `zoom`. Paths of its own are not played: no sample to learn their form from |
 | Puppet image layer (`puppet` in the model JSON) | partial | R7 | The mesh moved by its bones with the animations of the layer's `animationlayers`; model versions 13, 17 and 23 checked on Workshop wallpapers. Bone limits and physics, attachments, morph targets and clipping masks are not followed yet |
 | Compose layer (`passthrough` model) | done | R2b | Copies what is behind it through its own quad, so it stays exact when scaled, mirrored or rotated |
@@ -797,10 +797,10 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Sound layer: `play`, `stop`, `pause`, `isPlaying`, `volume` | done | R5b | `play` after `pause` goes on from the same place |
 | Particle layer: `play`, `pause`, `stop`, `isPlaying`, `emitParticles`, instance overrides | done | R5a | `instance`: alpha, size, count, speed, lifetime, rate, colorn, controlpoint0-7; control point angles are not there |
 | Camera paths layer: `fov`, `zoom`, `queuemode` | partial | R6a | `fov` and `zoom` are live; `queuemode` is kept only, as the layer's own paths are not played |
-| Model layer: animation layer methods, `rootmotion` | partial | R7 | `perspective`, `castshadow` and `rootmotion` (kept), materials (`getMaterial`, `setMaterialProperty`), `getAnimationLayerCount` (0). Animation layers come with R7 |
+| Model layer: animation layer methods, `rootmotion` | partial | R7 | `perspective`, `castshadow`, `rootmotion` (kept; root motion is not played), materials (`getMaterial`, `setMaterialProperty`), and the animation layer methods. Bone methods are offered on model layers too |
 | Model data object (`applyData`, `replaceData`, vertex formats) | done | R6a | `applyData` needs the buffer made dynamic and may not grow it, as on Windows; `replaceData` may change everything and take shapes away. That `replaceData` is refused inside `update` is not copied |
-| Animation layer object | missing | R7 | See section 17 |
-| Bone and blend-shape methods | missing | R7 | See section 17 |
+| Animation layer object | done | R7 | See section 17 |
+| Bone and blend-shape methods | partial | R7 | See section 17 |
 
 ### 12.5 Events
 
@@ -812,7 +812,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `resizeScreen` | done | R5a | Not called when the scene starts |
 | `applyUserProperties` | done | R5a | Once after `init` with every property, then with the ones that changed |
 | `applyGeneralSettings` | partial | R5a | Once after `init` with `language`; the value's form on Windows is unchecked, and nothing changes it later |
-| `animationEvent` | done | R5a | For keyframe animations; puppet animations come with R7 |
+| `animationEvent` | done | R5a | For keyframe animations, and puppet and model animations (R7) |
 | `cursorHitTest` | missing | R5a | Not in the 2.8 script API declaration; never sent by the engine |
 | `cursorEnter` | done | R5a |  |
 | `cursorLeave` | done | R5a |  |
@@ -937,7 +937,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Transparent layer sorting | inferred | R6a | See `transparentsorting` |
 | Distance fog | done | R6a |  |
 | Height fog | done | R6a |  |
-| Model file reader (versions 4, 14, 17, 23) | done | R6a | Meshes of every version up to 23, 16- and 32-bit indices. Sections after the meshes (skeleton, animation) are skipped until R7. Bad data is dropped, where Windows stops the program |
+| Model file reader (versions 4, 14, 17, 23) | done | R6a | Meshes of every version up to 23, 16- and 32-bit indices, and the skeleton and animation sections (R7). Bad data is dropped, where Windows stops the program |
 | Model layers with materials | done | R6a | One pass per material pass and mesh; vertex values wired by name |
 | Instanced models | missing | R6b | No shipped or installed scene found that uses it |
 | Legacy four-light uniforms | inferred | R6a | Values inferred from the shipped shaders |
@@ -968,20 +968,21 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Animation section | done | R7 | Id, name, mode, rate, frames, one track of place, turn and size per bone, events; versions 1, 4 and 6 checked on Workshop wallpapers |
 | Attachment section | missing | R7 | |
 | Morph target section | missing | R7 | |
-| Bone palette upload with `SKINNING` / `BONECOUNT` | partial | R7 | The palette is worked out and applied to the vertices here instead of in the shader: the same picture for materials that do not light the mesh; normals are not turned with the bones |
+| Bone palette upload with `SKINNING` / `BONECOUNT` | partial | R7 | The palette is worked out and applied to the vertices here instead of in the shader. On 3D models places, normals and tangents are turned with the bones; on puppets only places (puppet normals stay as drawn) |
 | `animationlayers` on a layer (`id`, `animation`, `rate`, `blend`, `visible`) | done | R7 | Also `additive`; rate, blend and visible follow user properties and scripts live |
-| Animation layer blending (additive, blend in, blend out, blend time) | partial | R7 | `blend` and `additive`; fading in and out over `blendtime` is missing. How turns are combined when adding is our choice |
-| Animation layer script object (`play`, `pause`, `stop`, `isPlaying`, `setFrame`, `getFrame`, `frameCount`, `duration`, `addEndedCallback`) | missing | R7 | |
-| `createAnimationLayer`, `destroyAnimationLayer`, `getAnimationLayer`, `getAnimationLayerCount`, `playSingleAnimation` | missing | R7 | |
+| Animation layer blending (additive, blend in, blend out, blend time) | inferred | R7 | `blend`, `additive`, and fades in and out over `blendtime` (at most half the animation; a fade in happens once, a fade out at every end) as Windows works them out. How turns are combined when adding is our choice |
+| Animation layer script object (`play`, `pause`, `stop`, `isPlaying`, `setFrame`, `getFrame`, `frameCount`, `duration`, `addEndedCallback`) | done | R7 | Also `name`, `fps`, `rate`, `blend`, `visible`, `additive`, `blendin`, `blendout`, `blendtime`. Ended callbacks fire at every end of a looping layer; for a mirrored one at the end of each there-and-back (inferred) |
+| `createAnimationLayer`, `destroyAnimationLayer`, `getAnimationLayer`, `getAnimationLayerCount`, `playSingleAnimation` | done | R7 | On puppet image layers and model layers; animations by name or id, settings object with `autosort` and `index`. A single play is placed before trailing additive layers unless told otherwise (inferred) and is removed at its end |
 | Bone constraints and physics | missing | R7 | |
 | Inverse kinematics solver (10 iterations) | missing | R7 | |
 | Clipping masks | missing | R7 | |
-| Bone script methods (`getBoneIndex`, `getBoneParentIndex`, `getBoneTransform`, `setBoneTransform`, local transform, angles and origin variants) | missing | R7 | |
-| Bone physics script methods (`applyBonePhysicsImpulse`, `resetBonePhysicsSimulation`) | missing | R7 | |
-| Blend-shape script methods (`getBlendShapeIndex`, `getBlendShapeWeight`, `setBlendShapeWeight`) | missing | R7 | |
-| Animation events reaching scripts | missing | R7 | |
+| Bone script methods (`getBoneIndex`, `getBoneParentIndex`, `getBoneTransform`, `setBoneTransform`, local transform, angles and origin variants) | inferred | R7 | Also `getBoneCount`. A pose set by a script is kept and is where animations start from: bones an animation moves follow the animation (inferred; needs a capture). Angles in degrees, transforms in the model's own space |
+| Bone physics script methods (`applyBonePhysicsImpulse`, `resetBonePhysicsSimulation`) | missing | R7 | Callable, without effect, until bone physics (R7-3) |
+| Blend-shape script methods (`getBlendShapeIndex`, `getBlendShapeWeight`, `setBlendShapeWeight`) | missing | R7 | Callable, without effect (index -1), until morph targets (R7-3) |
+| Animation events reaching scripts | done | R7 | `animationEvent(event, layer)` to the scripts of the layer, with `name` and `frame`, once each time playback passes the event's frame |
 | Bone hit boxes for cursor events | missing | R7 | |
 | Layer `attachment` to a bone | missing | R7 | |
+| Animated 3D models (skeleton and `animationlayers` on model layers) | done | R7 | Moved on the processor like puppets, shadows included; root motion is not played. No built-in or Workshop sample has one: checked on a test scene |
 
 ## 18. Engine process, monitors, playback rules
 
@@ -1587,12 +1588,12 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 9. Post-processing | 0 | 2 | 8 | 0 | 2 | 0 | 12 |
 | 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
 | 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
-| 12. SceneScript | 7 | 16 | 95 | 0 | 6 | 1 | 125 |
+| 12. SceneScript | 5 | 17 | 96 | 0 | 6 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
 | 16. 3D and lighting | 1 | 3 | 14 | 0 | 11 | 0 | 29 |
-| 17. Puppets | 13 | 2 | 4 | 0 | 0 | 0 | 19 |
+| 17. Puppets | 9 | 1 | 8 | 0 | 2 | 0 | 20 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
@@ -1605,4 +1606,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **411** | **166** | **524** | **0** | **105** | **40** | **1246** |
+| **Total** | **405** | **166** | **529** | **0** | **107** | **40** | **1247** |

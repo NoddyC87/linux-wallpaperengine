@@ -350,6 +350,9 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
     if (object.is<Image> ()) {
 	const auto* image = object.as<Image> ();
 	auto* mutableImage = const_cast<Image*> (image);
+	// puppets: animation layers and bones (layers without a puppet have none of either)
+	this->bindAnimationLayers (target, handle, id);
+	this->bindBones (target, id);
 	bindValue (target, "scale", image->scale);
 	bindValue (target, "angles", image->angles, As::Degrees);
 	bindValue (target, "visible", image->visible, As::Flag);
@@ -539,7 +542,6 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	    "perspective", [model] () -> ScriptValue { return model->perspective; },
 	    [model] (const ScriptValue& value) { model->perspective = toBool (value, model->perspective); }
 	);
-	// kept for scripts: nothing casts shadows or plays animations yet
 	target.property (
 	    "castshadow", [model] () -> ScriptValue { return model->castShadow; },
 	    [model] (const ScriptValue& value) { model->castShadow = toBool (value, model->castShadow); }
@@ -548,7 +550,8 @@ void SceneBindings::bindLayerKind (ScriptTarget& target, const int handle, const
 	    "rootmotion", [model] () -> ScriptValue { return model->rootMotion; },
 	    [model] (const ScriptValue& value) { model->rootMotion = toBool (value, model->rootMotion); }
 	);
-	target.method ("getAnimationLayerCount", [] (const Arguments&) -> ScriptValue { return 0.0; });
+	this->bindAnimationLayers (target, handle, id);
+	this->bindBones (target, id);
 
 	const auto count = [model] () {
 	    int passes = 0;

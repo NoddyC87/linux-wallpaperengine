@@ -4,11 +4,13 @@
 #include <vector>
 
 #include "WallpaperEngine/Render/Objects/CRenderable.h"
+#include "WallpaperEngine/Render/PuppetRig.h"
 
 namespace WallpaperEngine::Render::Objects {
 /**
  * A 3D model layer: the meshes of a compiled model, each drawn with its own material.
- * Skeletons and animations are not played yet: a model with them is drawn in its rest pose.
+ * A model with a skeleton plays its animation layers; its meshes are moved by the bones on the
+ * processor before they are drawn.
  */
 class CModel final : public CRenderable {
 public:
@@ -19,6 +21,8 @@ public:
     void render () override;
 
     [[nodiscard]] const ModelLayer& getModel () const { return this->m_model; }
+    /** The model's animations and skeleton; null when it has no bones */
+    [[nodiscard]] PuppetRig* getRig () const { return this->m_rig.get (); }
     /** The layer's meshes or materials were replaced: everything that draws them is made again */
     void rebuild ();
     /** Lets go of everything that draws the model (before its meshes or materials are replaced) */
@@ -71,10 +75,13 @@ private:
     };
 
     void build ();
+    /** Plays the model's animations on by a frame and moves its meshes with its bones */
+    void animate ();
 
     const ModelLayer& m_model;
     std::shared_ptr<FBOProvider> m_passFBOProvider;
     std::vector<Part> m_parts;
+    std::unique_ptr<PuppetRig> m_rig;
 
     glm::mat4 m_modelMatrix = glm::mat4 (1.0f);
     glm::mat4 m_viewProjection = glm::mat4 (1.0f);

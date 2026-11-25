@@ -709,8 +709,9 @@ void main() {
 """
 
 
-def write_puppet(path, mode):
-    """A strip of five rows of vertices on a chain of three bones that sways once a second."""
+def write_puppet(path, mode, events=()):
+    """A strip of nine rows of vertices on a chain of three bones that sways once a second;
+    `events` are (frame, name) pairs scripts are told about."""
     import math
     width, height, rows = 80.0, 400.0, 9
     joints = [-200.0, -66.0, 67.0]  # where each bone starts, from the bottom
@@ -760,7 +761,9 @@ def write_puppet(path, mode):
             local = joints[i] - (joints[i - 1] if i else 0.0)
             track += struct.pack("<9f", 0, local, 0, 0, 0, turn, 1, 1, 1)
         animation += struct.pack("<I", 0) + blob(track)
-    animation += struct.pack("<IBB", 0, 0, 0) + struct.pack("<I", 0)
+    animation += struct.pack("<IBB", 0, 0, 0) + struct.pack("<I", len(events))
+    for frame, name in events:
+        animation += struct.pack("<I", frame) + name.encode() + b"\0"
     section("MDLA0004", animation)
     path.write_bytes(out + b"\0")
 
@@ -805,6 +808,197 @@ def puppet_scene():
     }, "Conformance: puppets moved by their bones")
 
 
+SCRIPT_PUPPETS = """'use strict';
+// Scripts driving puppets: layers made, paused, played once and destroyed; bones turned; animation
+// events and ended callbacks. Anything that does not answer as expected shows the magenta square.
+let failures = '';
+function expect(what, value, wanted) {
+	if (Math.abs(value - wanted) > 1e-3) {
+		failures += what + ' is ' + value + ', not ' + wanted + '; ';
+	}
+}
+
+export function init(value) {
+	const fading = thisScene.getLayer('made by a script, fading in');
+	const made = fading.createAnimationLayer({ animation: 'sway', blendin: true, blendtime: 0.5 });
+	expect('layers after one is made', fading.getAnimationLayerCount(), 1);
+	expect('frames', made.frameCount, 30);
+	expect('frames a second', made.fps, 30);
+	expect('seconds', made.duration, 1);
+	expect('playing', made.isPlaying() ? 1 : 0, 1);
+
+	const bent = thisScene.getLayer('bent by a script');
+	expect('bones', bent.getBoneCount(), 3);
+	expect('the tip', bent.getBoneIndex('tip'), 2);
+	expect('the parent of the tip', bent.getBoneParentIndex('tip'), 1);
+	expect('no such bone', bent.getBoneIndex('none'), -1);
+	expect('the middle bone starts at', bent.getLocalBoneOrigin('middle').y, 134);
+	bent.setLocalBoneAngles('middle', new Vec3(0, 0, 25));
+	bent.setLocalBoneAngles(2, new Vec3(0, 0, -40));
+	expect('the middle bone turned by', bent.getLocalBoneAngles('middle').z, 25);
+	const extra = bent.createAnimationLayer('sway');
+	expect('destroyed', bent.destroyAnimationLayer(extra) ? 1 : 0, 1);
+	expect('layers after destroying', bent.getAnimationLayerCount(), 0);
+
+	const held = thisScene.getLayer('held on frame 15');
+	const still = held.createAnimationLayer('sway');
+	still.setFrame(15);
+	still.pause();
+	expect('the frame it was put on', still.getFrame(), 15);
+
+	const once = thisScene.getLayer('played once at twice the speed');
+	const single = once.playSingleAnimation('sway', { rate: 2 });
+	single.addEndedCallback(() => {
+		thisScene.getLayer('ended marker').visible = true;
+	});
+
+	const told = thisScene.getLayer('told of an event at frame 12');
+	expect("the scene's layer by its name", told.getAnimationLayer('sway').rate, 1);
+	expect("the scene's layer by its number", told.getAnimationLayer(0).frameCount, 30);
+	return value;
+}
+
+export function update(value) {
+	thisScene.getLayer('failure marker').visible = failures !== '';
+	if (failures !== '') {
+		console.log(failures);
+		failures = '';
+	}
+	return value;
+}
+"""
+
+SCRIPT_EVENTS = """'use strict';
+// shows the marker when the animation passes its event
+export function animationEvent(event, layer) {
+	if (event.name === 'kick' && event.frame === 12 && layer.name === 'sway') {
+		thisScene.getLayer('event marker').visible = true;
+	}
+}
+"""
+
+
+def puppet_script_scene():
+    """Puppets driven by scripts."""
+    for folder in ("models", "materials", "shaders"):
+        (ROOT / folder).mkdir(parents=True, exist_ok=True)
+    (ROOT / "shaders" / "micropuppet.vert").write_text(PUPPET_VERTEX)
+    (ROOT / "shaders" / "micropuppet.frag").write_text(PUPPET_FRAGMENT)
+    material("puppet", {"tint": "0.9 0.75 0.3"}, shader="micropuppet", blending="translucent", cullmode="nocull",
+             depthtest="disabled", depthwrite="disabled")
+    write_puppet(ROOT / "models" / "strip_puppet.mdl", "loop", events=[(12, "kick")])
+    (ROOT / "models" / "strip.json").write_text(json.dumps(
+        {"material": "materials/puppet.json", "puppet": "models/strip_puppet.mdl"}, indent="\t") + "\n")
+
+    def layer(i, name, x, layers=(), **more):
+        return {"id": i, "name": name, "image": "models/strip.json", "origin": f"{x} 360 0", "scale": "1 1 1",
+                "angles": "0 0 0", "size": "300 440", "visible": True, "animationlayers": list(layers), **more}
+
+    def marker(i, name, x, colour, **more):
+        return {"id": i, "name": name, "image": "models/util/solidlayer.json", "size": "60 60",
+                "origin": f"{x} 660 0", "color": colour, "visible": False, **more}
+
+    write_scene({
+        "camera": {"center": "0 0 -1", "eye": "0 0 0", "up": "0 1 0"},
+        "general": {
+            "ambientcolor": "0.3 0.3 0.3", "bloom": False, "clearcolor": "0.05 0.06 0.1", "cameraparallax": False,
+            "orthogonalprojection": {"width": 1280, "height": 720}, "skylightcolor": "0.3 0.3 0.3",
+        },
+        "objects": [
+            layer(1, "made by a script, fading in", 140,
+                  origin={"script": SCRIPT_PUPPETS, "value": "140 360 0"}),
+            layer(2, "bent by a script", 340),
+            layer(3, "held on frame 15", 540),
+            layer(4, "played once at twice the speed", 740),
+            layer(5, "told of an event at frame 12", 940,
+                  [{"id": 50, "animation": 7, "name": "sway", "rate": 1.0, "blend": 1.0, "visible": True}],
+                  scale={"script": SCRIPT_EVENTS, "value": "1 1 1"}),
+            marker(10, "ended marker", 740, "0.3 0.9 0.4"),
+            marker(11, "event marker", 940, "0.3 0.6 1.0"),
+            marker(12, "failure marker", 1180, "1 0 1"),
+        ],
+    }, "Conformance: puppets driven by scripts")
+
+
+def write_column(path):
+    """A column of three blocks stacked on a chain of three bones, version 23 with bone numbers
+    and weights; one animation bends it to and fro, with fades in and out."""
+    import math
+    stride_flags = POSITION | NORMAL | 0x800000 | 0x1000000 | TEXCOORD
+    vertices, indices = b"", []
+    for bone in range(3):
+        base = len(vertices) // (3 * 4 + 3 * 4 + 16 + 16 + 8)
+        block, block_indices = box((0.25, 0.25, 0.25))
+        for x, y, z, nx, ny, nz, u, v in block:
+            vertices += struct.pack("<6f", x, y + 0.25 + bone * 0.5, z, nx, ny, nz)
+            vertices += struct.pack("<4I", bone, 0, 0, 0) + struct.pack("<4f", 1, 0, 0, 0) + struct.pack("<2f", u, v)
+        indices += [base + i for i in block_indices]
+    index_data = struct.pack(f"<{len(indices)}H", *indices)
+    out = b"MDLV0023\0" + struct.pack("<III", 0, 1, 1) + b"materials/orange.json\0" + struct.pack("<I", 0)
+    out += struct.pack("<6f", -0.25, 0, -0.25, 0.25, 1.5, 0.25)
+    out += struct.pack("<I", stride_flags) + blob(vertices) + blob(index_data)
+    out += struct.pack("<BBI", 0, 0, 0)
+
+    def section(tag, body):
+        nonlocal out
+        out += tag.encode() + b"\0"
+        out += struct.pack("<I", len(out) + 4 + len(body)) + body
+
+    skeleton = struct.pack("<I", 3)
+    for i, name in enumerate(("base", "middle", "top")):
+        matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0.5 if i else 0.0, 0, 1]
+        skeleton += name.encode() + b"\0" + struct.pack("<II", 1, i - 1 if i else 0xffffffff)
+        skeleton += struct.pack("<I", 64) + struct.pack("<16f", *matrix) + b"\0"
+    skeleton += struct.pack("<HBI", 0, 0, 0)
+    section("MDLS0002", skeleton)
+
+    frames = 30
+    animation = struct.pack("<I", 1) + struct.pack("<Q", 3) + b"bend\0" + b"loop\0"
+    animation += struct.pack("<fIII", 30.0, frames, 0, 3)
+    for i in range(3):
+        track = b""
+        for frame in range(frames + 1):
+            turn = 0.5 * math.sin(2 * math.pi * frame / frames) * (1 if i else 0)
+            track += struct.pack("<9f", 0, 0.5 if i else 0.0, 0, turn, 0, turn * 0.6, 1, 1, 1)
+        animation += struct.pack("<I", 0) + blob(track)
+    animation += struct.pack("<IBB", 0, 0, 0) + struct.pack("<I", 0)
+    section("MDLA0004", animation)
+    path.write_bytes(out + b"\0")
+
+
+SCRIPT_COLUMN = """'use strict';
+// the second column plays its animation once, from a script, at half speed
+export function init(value) {
+	thisLayer.playSingleAnimation('bend', { rate: 0.5 });
+	return value;
+}
+"""
+
+
+def model_animated_scene():
+    """3D models moved by their bones."""
+    write_assets()
+    material("orange", {"tint": "0.95 0.55 0.2"})
+    write_column(ROOT / "models" / "column.mdl")
+
+    def column(i, name, x, layers=(), **more):
+        return {"id": i, "name": name, "model": "models/column.mdl", "origin": f"{x} 0 0", "angles": "0 0.4 0",
+                "visible": True, "animationlayers": list(layers), **more}
+
+    write_scene({
+        "camera": {"center": "0 0.75 0", "eye": "0 1.6 4.6", "up": "0 1 0"},
+        "general": general(),
+        "objects": LIGHTS + [
+            column(10, "at rest", -1.8),
+            column(11, "bending", -0.6, [{"id": 20, "animation": 3, "rate": 1.0, "blend": 1.0, "visible": True}]),
+            column(12, "played once by a script", 0.6, origin={"script": SCRIPT_COLUMN, "value": "0.6 0 0"}),
+            column(13, "fading in", 1.8,
+                   [{"id": 21, "animation": 3, "rate": 1.0, "blend": 1.0, "visible": True, "blendin": True,
+                     "blendtime": 0.5}]),
+        ],
+    }, "Conformance: 3D models moved by their bones")
+
+
 def main():
     global ROOT
     for name, build in (("model-3d", model_scene), ("camera-path", path_scene), ("camera-layer", layer_scene),
@@ -812,7 +1006,8 @@ def main():
                         ("lights", lights_scene), ("shadows-spot", spot_shadow_scene),
                         ("shadows-sun", sun_shadow_scene), ("shadows-point", point_shadow_scene),
                         ("volumetrics", volumetrics_scene), ("reflection", reflection_scene),
-                        ("puppet", puppet_scene)):
+                        ("puppet", puppet_scene), ("puppet-script", puppet_script_scene),
+                        ("model-animated", model_animated_scene)):
         ROOT = MICRO / name
         build()
 

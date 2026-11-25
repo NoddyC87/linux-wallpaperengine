@@ -1,0 +1,117 @@
+{
+	"camera": {
+		"center": "0 0 -1",
+		"eye": "0 0 0",
+		"up": "0 1 0"
+	},
+	"general": {
+		"ambientcolor": "0.3 0.3 0.3",
+		"bloom": false,
+		"clearcolor": "0.05 0.06 0.1",
+		"cameraparallax": false,
+		"orthogonalprojection": {
+			"width": 1280,
+			"height": 720
+		},
+		"skylightcolor": "0.3 0.3 0.3"
+	},
+	"objects": [
+		{
+			"id": 1,
+			"name": "made by a script, fading in",
+			"image": "models/strip.json",
+			"origin": {
+				"script": "'use strict';\n// Scripts driving puppets: layers made, paused, played once and destroyed; bones turned; animation\n// events and ended callbacks. Anything that does not answer as expected shows the magenta square.\nlet failures = '';\nfunction expect(what, value, wanted) {\n\tif (Math.abs(value - wanted) > 1e-3) {\n\t\tfailures += what + ' is ' + value + ', not ' + wanted + '; ';\n\t}\n}\n\nexport function init(value) {\n\tconst fading = thisScene.getLayer('made by a script, fading in');\n\tconst made = fading.createAnimationLayer({ animation: 'sway', blendin: true, blendtime: 0.5 });\n\texpect('layers after one is made', fading.getAnimationLayerCount(), 1);\n\texpect('frames', made.frameCount, 30);\n\texpect('frames a second', made.fps, 30);\n\texpect('seconds', made.duration, 1);\n\texpect('playing', made.isPlaying() ? 1 : 0, 1);\n\n\tconst bent = thisScene.getLayer('bent by a script');\n\texpect('bones', bent.getBoneCount(), 3);\n\texpect('the tip', bent.getBoneIndex('tip'), 2);\n\texpect('the parent of the tip', bent.getBoneParentIndex('tip'), 1);\n\texpect('no such bone', bent.getBoneIndex('none'), -1);\n\texpect('the middle bone starts at', bent.getLocalBoneOrigin('middle').y, 134);\n\tbent.setLocalBoneAngles('middle', new Vec3(0, 0, 25));\n\tbent.setLocalBoneAngles(2, new Vec3(0, 0, -40));\n\texpect('the middle bone turned by', bent.getLocalBoneAngles('middle').z, 25);\n\tconst extra = bent.createAnimationLayer('sway');\n\texpect('destroyed', bent.destroyAnimationLayer(extra) ? 1 : 0, 1);\n\texpect('layers after destroying', bent.getAnimationLayerCount(), 0);\n\n\tconst held = thisScene.getLayer('held on frame 15');\n\tconst still = held.createAnimationLayer('sway');\n\tstill.setFrame(15);\n\tstill.pause();\n\texpect('the frame it was put on', still.getFrame(), 15);\n\n\tconst once = thisScene.getLayer('played once at twice the speed');\n\tconst single = once.playSingleAnimation('sway', { rate: 2 });\n\tsingle.addEndedCallback(() => {\n\t\tthisScene.getLayer('ended marker').visible = true;\n\t});\n\n\tconst told = thisScene.getLayer('told of an event at frame 12');\n\texpect(\"the scene's layer by its name\", told.getAnimationLayer('sway').rate, 1);\n\texpect(\"the scene's layer by its number\", told.getAnimationLayer(0).frameCount, 30);\n\treturn value;\n}\n\nexport function update(value) {\n\tthisScene.getLayer('failure marker').visible = failures !== '';\n\tif (failures !== '') {\n\t\tconsole.log(failures);\n\t\tfailures = '';\n\t}\n\treturn value;\n}\n",
+				"value": "140 360 0"
+			},
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": []
+		},
+		{
+			"id": 2,
+			"name": "bent by a script",
+			"image": "models/strip.json",
+			"origin": "340 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": []
+		},
+		{
+			"id": 3,
+			"name": "held on frame 15",
+			"image": "models/strip.json",
+			"origin": "540 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": []
+		},
+		{
+			"id": 4,
+			"name": "played once at twice the speed",
+			"image": "models/strip.json",
+			"origin": "740 360 0",
+			"scale": "1 1 1",
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": []
+		},
+		{
+			"id": 5,
+			"name": "told of an event at frame 12",
+			"image": "models/strip.json",
+			"origin": "940 360 0",
+			"scale": {
+				"script": "'use strict';\n// shows the marker when the animation passes its event\nexport function animationEvent(event, layer) {\n\tif (event.name === 'kick' && event.frame === 12 && layer.name === 'sway') {\n\t\tthisScene.getLayer('event marker').visible = true;\n\t}\n}\n",
+				"value": "1 1 1"
+			},
+			"angles": "0 0 0",
+			"size": "300 440",
+			"visible": true,
+			"animationlayers": [
+				{
+					"id": 50,
+					"animation": 7,
+					"name": "sway",
+					"rate": 1.0,
+					"blend": 1.0,
+					"visible": true
+				}
+			]
+		},
+		{
+			"id": 10,
+			"name": "ended marker",
+			"image": "models/util/solidlayer.json",
+			"size": "60 60",
+			"origin": "740 660 0",
+			"color": "0.3 0.9 0.4",
+			"visible": false
+		},
+		{
+			"id": 11,
+			"name": "event marker",
+			"image": "models/util/solidlayer.json",
+			"size": "60 60",
+			"origin": "940 660 0",
+			"color": "0.3 0.6 1.0",
+			"visible": false
+		},
+		{
+			"id": 12,
+			"name": "failure marker",
+			"image": "models/util/solidlayer.json",
+			"size": "60 60",
+			"origin": "1180 660 0",
+			"color": "1 0 1",
+			"visible": false
+		}
+	]
+}

@@ -42,6 +42,29 @@ public:
     /** A bone's pose at rest */
     [[nodiscard]] static Pose rest (const Data::Parsers::MdlBone& bone);
     [[nodiscard]] static glm::mat4 matrix (const Pose& pose);
+    /** A matrix taken apart into place, turn and size (no shear) */
+    [[nodiscard]] static Pose decompose (const glm::mat4& matrix);
+    /** Turns about x, then y, then z, in radians, as a turn; and back */
+    [[nodiscard]] static glm::quat fromAngles (const glm::vec3& angles);
+    [[nodiscard]] static glm::vec3 toAngles (const glm::quat& rotation);
+
+    /** The whole skeleton posed */
+    struct Skeleton {
+	/** Every bone's pose in its parent */
+	std::vector<Pose> local;
+	/** Every bone's place in the model */
+	std::vector<glm::mat4> world;
+	/** Every bone's move from rest, for skinning */
+	std::vector<glm::mat4> palette;
+    };
+    /**
+     * Poses the skeleton from the animations playing on it. Layers are taken in order, each over
+     * the ones before; they start from `base` (one pose per bone) when given, else from rest.
+     */
+    [[nodiscard]] static Skeleton solve (
+	const Data::Parsers::MdlFile& model, const std::vector<PuppetLayer>& layers,
+	const std::vector<Pose>* base = nullptr
+    );
     /**
      * For every bone, how it moves what hangs on it: from where a vertex is at rest to where the
      * layers' animations put it. Layers are taken in order, each over the ones before.
@@ -54,5 +77,11 @@ public:
      */
     [[nodiscard]] static std::vector<float>
     skin (const Data::Parsers::MdlMesh& mesh, const std::vector<glm::mat4>& palette);
+    /**
+     * A mesh's vertex data as stored, with places, normals and tangents moved by the bones;
+     * meshes without bone numbers and weights come back as they are
+     */
+    [[nodiscard]] static std::vector<uint8_t>
+    skinVertices (const Data::Parsers::MdlMesh& mesh, const std::vector<glm::mat4>& palette);
 };
 } // namespace WallpaperEngine::Render

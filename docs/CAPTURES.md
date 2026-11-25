@@ -126,3 +126,16 @@ Two stills settle what is still inferred about 3D scenes:
   spreads: compare the halo of the middle square and of the blue line.
 - The built-in "Razer Bedroom" wallpaper, a still a few seconds after it is applied
   (`builtin-razer-bedroom.png`): the same question on a real scene.
+
+## Puppets and animated models
+
+- `tools/conformance/micro/puppet-script`: a recording of the first two seconds
+  (`micro-puppet-script.mp4`). It settles what Windows does with a bone pose a script sets on a
+  bone an animation also moves (the second strip: the middle bone is turned by the script while
+  no animation plays), how a script-made layer fades in (the first strip), and whether the green
+  and blue squares appear when the single play ends and when the event at frame 12 is passed.
+- `tools/conformance/micro/model-animated`: a recording of the first two seconds
+  (`micro-model-animated.mp4`): how the column fading in starts, and whether the column played
+  once by a script stops bent or goes back to rest.
+- Any two of the puppet wallpapers in the conformance corpus (Workshop 2541606883, 2515150033,
+  2327387222, 3096277901, 3094637759, 3383204832), a five-second recording each.

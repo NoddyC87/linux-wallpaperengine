@@ -135,7 +135,28 @@ void CModel::setup () {
 	this->m_texture = this->getContext ().resolveTexture ("util/white");
     }
     this->m_passFBOProvider = std::make_shared<FBOProvider> (this);
+    if (!this->m_model.mesh.bones.empty ()) {
+	this->m_rig = std::make_unique<PuppetRig> (this->m_model.mesh, this->m_model.animationLayers);
+    }
     this->build ();
+}
+
+void CModel::animate () {
+    if (this->m_rig == nullptr || this->m_rig->idle ()) {
+	return;
+    }
+    this->m_rig->step (*this->getScene ().getFrametime ());
+    const auto& palette = this->m_rig->skeleton ().palette;
+    for (const auto& part : this->m_parts) {
+	const auto& mesh = this->m_model.mesh.meshes[part.mesh];
+	const auto moved = PuppetAnimator::skinVertices (mesh, palette);
+	if (moved.size () > part.vertexBytes) {
+	    continue;
+	}
+	glBindBuffer (GL_ARRAY_BUFFER, part.vertices);
+	glBufferSubData (GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr> (moved.size ()), moved.data ());
+    }
+    glBindBuffer (GL_ARRAY_BUFFER, 0);
 }
 
 void CModel::build () {
@@ -259,6 +280,7 @@ void CModel::render () {
     if (!this->isEffectivelyVisible ()) {
 	return;
     }
+    this->animate ();
 
     const auto& scene = this->getScene ();
     this->m_modelMatrix = scene.getSceneToDraw (this->m_model) * scene.getWorldMatrix (this->m_model);

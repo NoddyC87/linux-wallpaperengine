@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#include <glm/gtc/epsilon.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <string>
@@ -14,6 +15,7 @@
 #include "WallpaperEngine/Render/HdrBloom.h"
 #include "WallpaperEngine/Render/LightBuffer.h"
 #include "WallpaperEngine/Render/PuppetAnimator.h"
+#include "WallpaperEngine/Render/PuppetRig.h"
 #include "WallpaperEngine/Render/Volumetrics.h"
 
 using namespace WallpaperEngine::Data::Parsers;
@@ -908,4 +910,116 @@ TEST_CASE ("Puppets: frames over time, poses between frames, and the mesh moved 
     const glm::vec3 twice = glm::vec3 (PuppetAnimator::palette (model, layers)[1] * glm::vec4 (0, 2, 0, 1));
     REQUIRE (twice.x == Approx (0.0f).margin (1e-4));
     REQUIRE (twice.y == Approx (0.0f).margin (1e-4));
+}
+
+TEST_CASE ("Puppet layers: play, pause, events, ends and single plays") {
+    using namespace WallpaperEngine::Render;
+    MdlFile model = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4));
+    const std::vector<WallpaperEngine::Data::Model::ImageAnimationLayerUniquePtr> none;
+    PuppetRig rig (model, none);
+    REQUIRE (rig.idle () == false);
+    REQUIRE (rig.findAnimation ("wave") == &model.animations[0]);
+    REQUIRE (rig.findAnimation ("77") == &model.animations[0]);
+    REQUIRE (rig.findAnimation ("none") == nullptr);
+    REQUIRE (rig.bone ("tip") == 1);
+    REQUIRE (rig.bone ("1") == 1);
+    REQUIRE (rig.bone ("7") == -1);
+
+    PuppetRig::Layer* layer = rig.create ({ .animation = 77, .name = "wave" });
+    const int serial = layer->serial;
+    REQUIRE (rig.duration (*layer) == Approx (1.0));
+
+    // the event at frame 1 is passed once a round; the end once a round
+    const auto count = [] (const std::vector<PuppetRig::Event>& events, PuppetRig::Event::Kind kind) {
+	return std::ranges::count_if (events, [kind] (const PuppetRig::Event& e) { return e.kind == kind; });
+    };
+    rig.step (0.4);
+    REQUIRE (rig.takeEvents ().empty ());
+    rig.step (0.2);
+    auto events = rig.takeEvents ();
+    REQUIRE (count (events, PuppetRig::Event::Kind::Animation) == 1);
+    REQUIRE (events[0].name == "step");
+    REQUIRE (events[0].frame == 1.0);
+    REQUIRE (events[0].layer == serial);
+    rig.step (0.5);
+    events = rig.takeEvents ();
+    REQUIRE (count (events, PuppetRig::Event::Kind::Ended) == 1);
+    REQUIRE (count (events, PuppetRig::Event::Kind::Animation) == 0);
+
+    // paused: time stands still; a frame put on is kept
+    rig.find (serial)->playing = false;
+    rig.setFrame (*rig.find (serial), 1.0);
+    rig.step (0.3);
+    REQUIRE (rig.frame (*rig.find (serial)) == Approx (1.0));
+    REQUIRE (rig.takeEvents ().empty ());
+    // the tip at its quarter turn
+    REQUIRE (glm::vec3 (rig.skeleton ().world[1] * glm::vec4 (0, 1, 0, 1)).x == Approx (-1.0f));
+
+    // a single play goes before the layers that add, ends once and is gone
+    rig.find (serial)->additive = true;
+    const int single = rig.create ({ .animation = 77, .single = true, .autosort = true })->serial;
+    REQUIRE (rig.layers ().front ().serial == single);
+    rig.step (0.9);
+    REQUIRE (rig.takeEvents ().size () == 1);
+    rig.step (0.2);
+    events = rig.takeEvents ();
+    REQUIRE (count (events, PuppetRig::Event::Kind::Ended) == 1);
+    REQUIRE (rig.find (single) == nullptr);
+    REQUIRE (rig.layers ().size () == 1);
+    REQUIRE (rig.destroy (serial));
+    REQUIRE (rig.idle () == false);
+    (void)rig.skeleton ();
+    REQUIRE (rig.idle ());
+}
+
+TEST_CASE ("Puppet layers: fading in and out over the blend time") {
+    using namespace WallpaperEngine::Render;
+    MdlFile model = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4));
+    const std::vector<WallpaperEngine::Data::Model::ImageAnimationLayerUniquePtr> none;
+    PuppetRig rig (model, none);
+    PuppetRig::Layer* layer = rig.create ({ .animation = 77, .blend = 0.8f, .blendIn = true, .blendTime = 0.25f });
+    layer->time = 0.125;
+    REQUIRE (rig.weight (*layer) == Approx (0.4f));
+    layer->time = 0.3;
+    REQUIRE (rig.weight (*layer) == Approx (0.8f));
+    // faded in once: the next round starts at full strength
+    layer->time = 1.05;
+    REQUIRE (rig.weight (*layer) == Approx (0.8f));
+
+    // the fade takes at most half the animation
+    layer->blendOut = true;
+    layer->blendTime = 5.0f;
+    layer->time = 0.75;
+    REQUIRE (rig.weight (*layer) == Approx (0.4f));
+}
+
+TEST_CASE ("Puppet bones: poses set by scripts, angles and whole matrices") {
+    using namespace WallpaperEngine::Render;
+    const glm::vec3 angles (0.3f, -0.5f, 1.1f);
+    REQUIRE (
+	glm::all (glm::epsilonEqual (PuppetAnimator::toAngles (PuppetAnimator::fromAngles (angles)), angles, 1e-4f))
+    );
+    PuppetAnimator::Pose pose;
+    pose.position = { 1, 2, 3 };
+    pose.rotation = PuppetAnimator::fromAngles (angles);
+    pose.scale = { 2, 2, 2 };
+    const auto back = PuppetAnimator::decompose (PuppetAnimator::matrix (pose));
+    REQUIRE (glm::all (glm::epsilonEqual (back.position, pose.position, 1e-4f)));
+    REQUIRE (glm::all (glm::epsilonEqual (back.scale, pose.scale, 1e-4f)));
+    REQUIRE (std::abs (glm::dot (back.rotation, pose.rotation)) == Approx (1.0f));
+
+    MdlFile model = MdlParser::parse (puppetFile ("MDLS0002", "MDLA0004", 4));
+    const std::vector<WallpaperEngine::Data::Model::ImageAnimationLayerUniquePtr> none;
+    PuppetRig rig (model, none);
+    // the tip turned a quarter about z: its end swings left
+    PuppetAnimator::Pose turned = rig.skeleton ().local[1];
+    turned.rotation = PuppetAnimator::fromAngles ({ 0, 0, 1.5707964f });
+    rig.setLocalPose (1, turned);
+    REQUIRE (glm::vec3 (rig.skeleton ().world[1] * glm::vec4 (0, 1, 0, 1)).x == Approx (-1.0f));
+    // put back in the model where it was at rest
+    rig.setWorldTransform (1, glm::translate (glm::mat4 (1.0f), glm::vec3 (0, 1, 0)));
+    REQUIRE (glm::vec3 (rig.skeleton ().world[1] * glm::vec4 (0, 1, 0, 1)).x == Approx (0.0f).margin (1e-5));
+    // the mesh follows, normals included when the mesh has them
+    const auto moved = PuppetAnimator::skinVertices (model.meshes[0], rig.skeleton ().palette);
+    REQUIRE (moved == model.meshes[0].vertices);
 }

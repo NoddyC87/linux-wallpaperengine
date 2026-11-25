@@ -213,8 +213,8 @@ ObjectUniquePtr ObjectParser::parseModelLayer (const JSON& it, const Project& pr
 	sLog.error ("The model ", data.filename, " of layer ", base.id, " has no meshes that can be drawn");
 	return nullptr;
     }
-    if (!data.mesh.sections.empty ()) {
-	sLog.out ("The model ", data.filename, " has a skeleton or animations: drawn in its rest pose for now");
+    if (const auto layers = it.optional ("animationlayers"); layers.has_value ()) {
+	data.animationLayers = parseAnimationLayers (*layers, project);
     }
 
     loadModelMaterials (project, data);
@@ -583,6 +583,10 @@ ImageAnimationLayerUniquePtr ObjectParser::parseAnimationLayer (const JSON& it, 
 	.blend = it.user ("blend", properties, 1.0f),
 	.animation = it.user ("animation", properties, 0),
 	.additive = it.optional ("additive", false),
+	.name = it.optional ("name", std::string ()),
+	.blendIn = it.optional ("blendin", false),
+	.blendOut = it.optional ("blendout", false),
+	.blendTime = it.optional ("blendtime", 0.5f),
     });
 }
 
