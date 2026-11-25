@@ -41,6 +41,7 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
 
     const bool perspective = !isAuto && (width == 0 || height == 0);
     project.sceneHeight = perspective ? 0 : height;
+    project.pixelScale = !perspective;
 
     // camera paths: files listing moves, each a list of timed places
     std::vector<CameraPath> paths;

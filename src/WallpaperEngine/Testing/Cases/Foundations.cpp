@@ -21,6 +21,7 @@
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
 #include "WallpaperEngine/Render/Text/TextLayout.h"
+#include "WallpaperEngine/Render/Utils/NoiseUtils.h"
 #include "WallpaperEngine/Render/WallpaperState.h"
 #include "WallpaperEngine/Render/Wallpapers/CScene.h"
 
@@ -872,4 +873,21 @@ TEST_CASE ("A shape layer is a square as tall as the scene") {
     REQUIRE (ObjectParser::shapeSide (256) == 256);
     // automatic and perspective scenes have no height when layers are read
     REQUIRE (ObjectParser::shapeSide (0) == 512);
+}
+
+TEST_CASE ("Particle 1-D noise is zero on whole numbers and follows the permutation's gradients") {
+    using WallpaperEngine::Render::Utils::noise1;
+    for (int i = -3; i < 300; i++) {
+	REQUIRE (noise1 (static_cast<float> (i)) == Catch::Approx (0.0f).margin (1e-6));
+    }
+    // between 0 and 1: table entries 151 (0x97: gradient 7 + 1, sign bit clear) and 160 (0xa0: 0 + 1)
+    const auto falloff = [] (const float x) { return std::pow (1.0f - x * x, 4.0f); };
+    for (const float f : { 0.1f, 0.35f, 0.5f, 0.8f }) {
+	const float expected = 0.395f * (8.0f * f * falloff (f) + 1.0f * (f - 1.0f) * falloff (f - 1.0f));
+	REQUIRE (noise1 (f) == Catch::Approx (expected).epsilon (1e-5));
+    }
+    // bounded
+    for (float t = -10.0f; t < 10.0f; t += 0.037f) {
+	REQUIRE (std::abs (noise1 (t)) < 2.0f);
+    }
 }

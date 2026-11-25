@@ -599,21 +599,21 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Emitter `cone`, `sign`, `directions`, `distancemin`, `distancemax`, `speedmin`, `speedmax` | done | R4 | `sign` accepts the string form |
 | Emitter audio response (`audioprocessingmode` and bounds) | partial | R4 | Scales the rate; the response curve itself is revisited in R5b |
 | Capacity rule (emit at most capacity minus live) | done | R4 | |
-| Pixel-scale against unit-scale defaults | missing | R4 | |
+| Pixel-scale against unit-scale defaults | done | R4 | Settings a file leaves out take pixel-sized defaults in orthographic scenes and unit-sized ones in perspective scenes, as Wallpaper Engine chooses |
 
 ### 11.2 Initializers
 
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
-| `lifetimerandom` | done | R4 | At least 0.001 s |
-| `sizerandom` | done | R4 | |
-| `colorrandom` | done | R4 | One draw for the three channels |
-| `alpharandom` | done | R4 | |
-| `velocityrandom` | done | R4 | Draw order z, y, x |
-| `rotationrandom` | done | R4 | |
+| `lifetimerandom` | done | R4 | At least 0.001 s; `exponent` biases the draw |
+| `sizerandom` | done | R4 | Multiplies the starting size of 0.5; `exponent` biases the draw |
+| `colorrandom` | done | R4 | One draw for the three channels, biased by `exponent` |
+| `alpharandom` | done | R4 | Multiplies the starting opacity; `exponent` biases the draw |
+| `velocityrandom` | done | R4 | Draw order z, y, x; `exponent` biases each draw |
+| `rotationrandom` | done | R4 | Added to the rotation; `exponent` biases each draw |
 | `angularvelocityrandom` | done | R4 | |
-| `turbulentvelocityrandom` | done | R4 | |
-| `mapsequencearoundcontrolpoint` | done | R4 | |
+| `turbulentvelocityrandom` | done | R4 | `forward` swung about `right` by an angle from the engine's 1-D noise over the system's running time; the audio response scales the phase spread |
+| `mapsequencearoundcontrolpoint` | done | R4 | Keeps each particle's distance from the point and along `axis` and moves it to the next angle over `bounds`; speeds out, around and along the axis; `limitbehavior` repeat or mirror |
 | `hsvcolorrandom` | done | R4 | Hue in steps |
 | `colorlist` | done | R4 | Entries read as hue, saturation, value with the three noise amounts |
 | `inheritcontrolpointvelocity` | done | R4 | Control point movement over the previous frame time |
@@ -646,8 +646,8 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `capvelocity` | done | R4 |  |
 | `remapvalue` | inferred | R4 | Inputs, components, ranges, sine/square/saw/triangle and most outputs as decoded; noise transforms use our noise; control-point outputs are not written |
 | `inheritvaluefromevent` | done | R4 | Reads the parent particle's last values after it has died, until its slot is reused |
-| `collisionplane` | inferred | R4 | Plane relative to the control point |
-| `collisionsphere` | inferred | R4 | Keeps particles out |
+| `collisionplane` | inferred | R4 | Plane relative to the control point; distance -150 by default in orthographic scenes |
+| `collisionsphere` | inferred | R4 | Keeps particles out; radius 50 at (0, -200) by default in orthographic scenes |
 | `collisionbox` | done | R4 | Does nothing on Windows either |
 | `collisionbounds` | inferred | R4 | The edges of the scene; layer scale and rotation are not followed |
 | `collisionquad` | missing | R4 | |
@@ -1587,7 +1587,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 0 | 2 | 8 | 0 | 2 | 0 | 12 |
 | 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
-| 11. Particles | 4 | 7 | 59 | 0 | 10 | 0 | 80 |
+| 11. Particles | 3 | 7 | 60 | 0 | 10 | 0 | 80 |
 | 12. SceneScript | 5 | 17 | 96 | 0 | 6 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
@@ -1606,4 +1606,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **402** | **166** | **529** | **0** | **110** | **40** | **1247** |
+| **Total** | **401** | **166** | **530** | **0** | **110** | **40** | **1247** |

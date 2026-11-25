@@ -658,7 +658,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	const auto emittersIt = particleJson.find ("emitter");
 	if (emittersIt != particleJson.end () && emittersIt->is_array ()) {
 	    for (const auto& emitter : *emittersIt) {
-		emitters.push_back (parseParticleEmitter (emitter));
+		emitters.push_back (parseParticleEmitter (emitter, project.pixelScale));
 	    }
 	}
 
@@ -667,7 +667,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	const auto initializersIt = particleJson.find ("initializer");
 	if (initializersIt != particleJson.end () && initializersIt->is_array ()) {
 	    for (const auto& initializer : *initializersIt) {
-		auto init = parseParticleInitializer (initializer, project.properties);
+		auto init = parseParticleInitializer (initializer, project.properties, project.pixelScale);
 		if (!init && initializer.is_object () && initializer.contains ("name")) {
 		    // read by the simulation straight from its keys
 		    init = std::make_unique<GenericParticleInitializer> ();
@@ -684,7 +684,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	const auto operatorsIt = particleJson.find ("operator");
 	if (operatorsIt != particleJson.end () && operatorsIt->is_array ()) {
 	    for (const auto& op : *operatorsIt) {
-		auto oper = parseParticleOperator (op, project.properties);
+		auto oper = parseParticleOperator (op, project.properties, project.pixelScale);
 		if (!oper && op.is_object () && op.contains ("name")) {
 		    oper = std::make_unique<GenericParticleOperator> ();
 		}
@@ -796,7 +796,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 	// Parse numeric fields safely
 	float sequenceMultiplier = 1.0f;
 	uint32_t maxCount = 100;
-	uint32_t startTime = 0;
+	float startTime = 0.0f;
 	uint32_t flags = 0;
 
 	const auto seqMultIt = particleJson.find ("sequencemultiplier");
@@ -811,7 +811,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 
 	const auto startTimeIt = particleJson.find ("starttime");
 	if (startTimeIt != particleJson.end () && startTimeIt->is_number ()) {
-	    startTime = startTimeIt->get<uint32_t> ();
+	    startTime = startTimeIt->get<float> ();
 	}
 
 	const auto flagsIt = particleJson.find ("flags");
@@ -832,6 +832,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
 		.maxCount = maxCount,
 		.startTime = startTime,
 		.flags = flags,
+		.pixelScale = project.pixelScale,
 		.material = std::move (material),
 		.emitters = std::move (emitters),
 		.initializers = std::move (initializers),
@@ -849,7 +850,7 @@ ParticleUniquePtr ObjectParser::parseParticle (const JSON& it, const Project& pr
     }
 }
 
-ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
+ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it, const bool pixel) {
     // Parse string name safely
     std::string name;
     const auto nameIt = it.find ("name");
@@ -906,18 +907,26 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	return defaultValue;
     };
 
+    // Wallpaper Engine's defaults: pixel-sized in orthographic scenes, unit-sized otherwise; a
+    // sphere's distance is one number, a box's three
+    const bool box = name == "boxrandom";
+    const bool layerImage = name == "layerimage";
+    const glm::vec3 directions = box && !pixel ? glm::vec3 (1.0f) : glm::vec3 (1.0f, 1.0f, 0.0f);
+    const glm::vec3 distanceMax
+	= box ? (pixel ? glm::vec3 (256.0f, 256.0f, 0.0f) : glm::vec3 (1.0f)) : glm::vec3 (pixel ? 256.0f : 1.0f);
+
     try {
 	return ParticleEmitter {
 	    .id = it.optional ("id", -1),
 	    .name = name,
-	    .directions = parseVec3 ("directions", glm::vec3 (1.0f, 1.0f, 0.0f)),
+	    .directions = parseVec3 ("directions", directions),
 	    .distanceMin = parseVec3 ("distancemin", glm::vec3 (0.0f, 0.0f, 0.0f)),
-	    .distanceMax = parseVec3 ("distancemax", glm::vec3 (256.0f, 256.0f, 0.0f)),
+	    .distanceMax = parseVec3 ("distancemax", distanceMax),
 	    .origin = parseVec3 ("origin", glm::vec3 (0.0f)),
 	    .sign = parseIVec3 ("sign", glm::ivec3 (0)),
 	    .instantaneous = it.optional ("instantaneous", 0u),
-	    .speedMin = it.optional ("speedmin", 0.0f),
-	    .speedMax = it.optional ("speedmax", 0.0f),
+	    .speedMin = it.optional ("speedmin", layerImage ? 0.1f : 0.0f),
+	    .speedMax = it.optional ("speedmax", layerImage ? 0.2f : 0.0f),
 	    .rate = it.optional ("rate", 10.0f),
 	    .controlPoint = it.optional ("controlpoint", 0),
 	    .flags = it.optional ("flags", 0u),
@@ -927,7 +936,7 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
 	    .audioProcessingBounds = parseVec2 ("audioprocessingbounds", glm::vec2 (0.8f, 1.0f)),
 	    .audioProcessingExponent = it.optional ("audioprocessingexponent", 2),
 	    .audioProcessingFrequencyStart = it.optional ("audioprocessingfrequencystart", 0),
-	    .audioProcessingFrequencyEnd = it.optional ("audioprocessingfrequencyend", 15),
+	    .audioProcessingFrequencyEnd = it.optional ("audioprocessingfrequencyend", 1),
 	    .audioProcessingMode = it.optional ("audioprocessingmode", 0),
 	    .minPeriodicDelay = it.optional ("minperiodicdelay", 1.0f),
 	    .maxPeriodicDelay = it.optional ("maxperiodicdelay", 2.0f),
@@ -942,35 +951,40 @@ ParticleEmitter ObjectParser::parseParticleEmitter (const JSON& it) {
     }
 }
 
-ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON& it, const Properties& properties) {
+ParticleInitializerUniquePtr
+ObjectParser::parseParticleInitializer (const JSON& it, const Properties& properties, const bool pixel) {
     std::string name = it.optional<std::string> ("name", "");
 
     if (name == "colorrandom") {
 	return std::make_unique<ColorRandomInitializer> (
 	    it.color ("min", properties, Builders::ColorBuilder::Black),
-	    it.color ("max", properties, Builders::ColorBuilder::White)
+	    it.color ("max", properties, Builders::ColorBuilder::White), it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "sizerandom") {
 	return std::make_unique<SizeRandomInitializer> (
-	    it.user ("min", properties, 0.0f), it.user ("max", properties, 20.0f),
+	    it.user ("min", properties, pixel ? 5.0f : 0.001f), it.user ("max", properties, pixel ? 50.0f : 1.0f),
 	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "alpharandom") {
 	return std::make_unique<AlphaRandomInitializer> (
-	    it.user ("min", properties, 0.05f), it.user ("max", properties, 1.0f)
+	    it.user ("min", properties, 0.05f), it.user ("max", properties, 1.0f),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "lifetimerandom") {
 	return std::make_unique<LifetimeRandomInitializer> (
-	    it.user ("min", properties, 0.0f), it.user ("max", properties, 1.0f)
+	    it.user ("min", properties, 0.0f), it.user ("max", properties, 1.0f), it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "velocityrandom") {
 	return std::make_unique<VelocityRandomInitializer> (
-	    it.user ("min", properties, glm::vec3 (-32.0f)), it.user ("max", properties, glm::vec3 (32.0f))
+	    it.user ("min", properties, pixel ? glm::vec3 (-32.0f, -32.0f, 0.0f) : glm::vec3 (-1.0f)),
+	    it.user ("max", properties, pixel ? glm::vec3 (32.0f, 32.0f, 0.0f) : glm::vec3 (1.0f)),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "rotationrandom") {
 	return std::make_unique<RotationRandomInitializer> (
 	    it.user ("min", properties, glm::vec3 (0.0f)),
-	    it.user ("max", properties, glm::vec3 (0.0f, 0.0f, glm::two_pi<float> ()))
+	    it.user ("max", properties, glm::vec3 (0.0f, 0.0f, glm::two_pi<float> ())),
+	    it.user ("exponent", properties, 1.0f)
 	);
     } else if (name == "angularvelocityrandom") {
 	return std::make_unique<AngularVelocityRandomInitializer> (
@@ -979,23 +993,24 @@ ParticleInitializerUniquePtr ObjectParser::parseParticleInitializer (const JSON&
 	);
     } else if (name == "turbulentvelocityrandom") {
 	return std::make_unique<TurbulentVelocityRandomInitializer> (
-	    it.user ("speedmin", properties, 100.0f), it.user ("speedmax", properties, 250.0f),
-	    it.user ("scale", properties, 1.0f), it.user ("offset", properties, 0.0f),
-	    it.user ("forward", properties, glm::vec3 (0.0f, 1.0f, 0.0f)), it.user ("timescale", properties, 1.0f),
-	    it.user ("phasemin", properties, 0.0f), it.user ("phasemax", properties, 0.1f),
-	    it.user ("right", properties, glm::vec3 (0.0f, 0.0f, 1.0f))
+	    it.user ("speedmin", properties, pixel ? 100.0f : 0.5f),
+	    it.user ("speedmax", properties, pixel ? 250.0f : 1.0f), it.user ("scale", properties, 1.0f),
+	    it.user ("offset", properties, 0.0f), it.user ("forward", properties, glm::vec3 (0.0f, 1.0f, 0.0f)),
+	    it.user ("timescale", properties, 1.0f), it.user ("phasemin", properties, 0.0f),
+	    it.user ("phasemax", properties, 0.1f), it.user ("right", properties, glm::vec3 (0.0f, 0.0f, 1.0f))
 	);
     } else if (name == "mapsequencearoundcontrolpoint") {
 	return std::make_unique<MapSequenceAroundControlPointInitializer> (
-	    it.user ("controlpoint", properties, 0), it.user ("count", properties, 1),
-	    it.user ("speedmin", properties, glm::vec3 (0.0f)), it.user ("speedmax", properties, glm::vec3 (100.0f))
+	    it.user ("controlpoint", properties, 0), it.user ("count", properties, 32),
+	    it.user ("speedmin", properties, glm::vec3 (0.0f)), it.user ("speedmax", properties, glm::vec3 (0.0f))
 	);
     }
 
     return nullptr;
 }
 
-ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, const Properties& properties) {
+ParticleOperatorUniquePtr
+ObjectParser::parseParticleOperator (const JSON& it, const Properties& properties, const bool pixel) {
     std::string name = it.optional<std::string> ("name", "");
 
     if (name == "movement") {
@@ -1023,36 +1038,43 @@ ParticleOperatorUniquePtr ObjectParser::parseParticleOperator (const JSON& it, c
     } else if (name == "colorchange") {
 	return std::make_unique<ColorChangeOperator> (
 	    it.user ("starttime", properties, 0.0f), it.user ("endtime", properties, 1.0f),
-	    it.user ("startvalue", properties, glm::vec3 (1.0f)), it.user ("endvalue", properties, glm::vec3 (1.0f))
+	    it.user ("startvalue", properties, glm::vec3 (1.0f)), it.user ("endvalue", properties, glm::vec3 (0.0f))
 	);
     } else if (name == "turbulence") {
 	return std::make_unique<TurbulenceOperator> (
-	    it.user ("scale", properties, 0.01f), it.user ("speedmin", properties, 500.0f),
-	    it.user ("speedmax", properties, 1000.0f), it.user ("timescale", properties, 20.0f),
-	    it.user ("mask", properties, glm::vec3 (1.0f, 1.0f, 0.0f)), it.user ("phasemin", properties, 0.0f),
-	    it.user ("phasemax", properties, 0.0f), it.user ("audioprocessingmode", properties, 0),
-	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.0f, 1.0f)),
-	    it.user ("audioprocessingexponent", properties, 1.0f),
+	    it.user ("scale", properties, pixel ? 0.01f : 0.5f),
+	    it.user ("speedmin", properties, pixel ? 500.0f : 1.0f),
+	    it.user ("speedmax", properties, pixel ? 1000.0f : 5.0f),
+	    it.user ("timescale", properties, pixel ? 20.0f : 1.0f),
+	    it.user ("mask", properties, pixel ? glm::vec3 (1.0f, 1.0f, 0.0f) : glm::vec3 (1.0f)),
+	    it.user ("phasemin", properties, 0.0f), it.user ("phasemax", properties, 0.0f),
+	    it.user ("audioprocessingmode", properties, 0),
+	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.8f, 1.0f)),
+	    it.user ("audioprocessingexponent", properties, 2.0f),
 	    it.user ("audioprocessingfrequencystart", properties, 0),
-	    it.user ("audioprocessingfrequencyend", properties, 15)
+	    it.user ("audioprocessingfrequencyend", properties, 1)
 	);
     } else if (name == "vortex" || name == "vortex_v2") {
 	return std::make_unique<VortexOperator> (
 	    it.optional ("controlpoint", 0),
 	    it.optional ("flags", 0), // 1 = infinite axis, 2 = maintain distance, 4 = ring shape
 	    it.user ("axis", properties, glm::vec3 (0.0f, 0.0f, 1.0f)),
-	    it.user ("offset", properties, glm::vec3 (0.0f)), it.user ("distanceinner", properties, 500.0f),
-	    it.user ("distanceouter", properties, 650.0f), it.user ("speedinner", properties, 2500.0f),
-	    it.user ("speedouter", properties, 0.0f), it.user ("centerforce", properties, 1.0f),
-	    it.user ("ringradius", properties, 300.0f), it.user ("ringwidth", properties, 50.0f),
-	    it.user ("ringpulldistance", properties, 50.0f), it.user ("ringpullforce", properties, 10.0f),
+	    it.user ("offset", properties, glm::vec3 (0.0f)),
+	    it.user ("distanceinner", properties, pixel ? 500.0f : 1.0f),
+	    it.user ("distanceouter", properties, pixel ? 650.0f : 2.0f),
+	    it.user ("speedinner", properties, pixel ? 2500.0f : 1.0f), it.user ("speedouter", properties, 0.0f),
+	    it.user ("centerforce", properties, 1.0f), it.user ("ringradius", properties, pixel ? 300.0f : 1.0f),
+	    it.user ("ringwidth", properties, pixel ? 50.0f : 0.2f),
+	    it.user ("ringpulldistance", properties, pixel ? 50.0f : 0.25f),
+	    it.user ("ringpullforce", properties, pixel ? 10.0f : 0.05f),
 	    it.user ("audioprocessingmode", properties, 0),
-	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.0f, 1.0f))
+	    it.user ("audioprocessingbounds", properties, glm::vec2 (0.8f, 1.0f))
 	);
     } else if (name == "controlpointattract") {
 	return std::make_unique<ControlPointAttractOperator> (
 	    it.optional ("controlpoint", 0), it.user ("origin", properties, glm::vec3 (0.0f)),
-	    it.user ("scale", properties, 512.0f), it.user ("threshold", properties, 512.0f)
+	    it.user ("scale", properties, pixel ? 512.0f : 20.0f),
+	    it.user ("threshold", properties, pixel ? 512.0f : 5.0f)
 	);
     } else if (name == "oscillatealpha") {
 	return std::make_unique<OscillateAlphaOperator> (

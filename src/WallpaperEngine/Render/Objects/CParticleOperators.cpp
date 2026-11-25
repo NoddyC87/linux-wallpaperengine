@@ -613,6 +613,9 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
     const json& source = op.source;
     const std::string name = text (source, "name", "");
     DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    // Wallpaper Engine's defaults for settings left out: pixel-sized in orthographic scenes
+    const bool pixel = m_particle.pixelScale;
+    const auto px = [pixel] (const float pixels, const float units) { return pixel ? pixels : units; };
 
     using Particles = std::vector<ParticleInstance>;
     using Points = std::vector<ControlPointData>;
@@ -763,7 +766,7 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 	const float phaseMin = number (source, "phasemin", 0.0f);
 	const float phaseMax = number (source, "phasemax", glm::two_pi<float> ());
 	const float scaleMin = number (source, "scalemin", 0.0f);
-	const float scaleMax = number (source, "scalemax", 10.0f);
+	const float scaleMax = number (source, "scalemax", px (10.0f, 0.5f));
 	const glm::vec3 mask = vector (source, "mask", glm::vec3 (1.0f, 1.0f, 0.0f));
 	// the particle is moved by how much a sine changed this frame, so it sways around its path
 	return [=] (Particles& particles, const uint32_t count, const Points&, float, const float dt) {
@@ -790,7 +793,7 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 	DynamicValue* scaleValue = typed.scale->value.get ();
 	DynamicValue* thresholdValue = typed.threshold->value.get ();
 	const int flags = integer (source, "flags", 2);
-	const float deleteThreshold = number (source, "deletethreshold", 15.0f);
+	const float deleteThreshold = number (source, "deletethreshold", px (15.0f, 0.5f));
 	// pulls towards the control point, harder the closer the particle is, inside `threshold`
 	return [this, index, scaleValue, thresholdValue, flags,
 		deleteThreshold] (Particles& particles, const uint32_t count, const Points& points, float, float) {
@@ -954,7 +957,7 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
     // ---- operators read straight from JSON ----
 
     if (name == "capvelocity") {
-	const float maxSpeed = number (source, "maxspeed", 100.0f);
+	const float maxSpeed = number (source, "maxspeed", px (100.0f, 1.0f));
 	return [maxSpeed] (Particles& particles, const uint32_t count, const Points&, float, float) {
 	    for (uint32_t i = 0; i < count; i++) {
 		auto& p = particles[i];
@@ -968,8 +971,8 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 
     if (name == "reducemovementnearcontrolpoint") {
 	const int index = integer (source, "controlpoint", 0);
-	const float inner = number (source, "distanceinner", 100.0f);
-	const float outer = number (source, "distanceouter", 350.0f);
+	const float inner = number (source, "distanceinner", px (100.0f, 0.5f));
+	const float outer = number (source, "distanceouter", px (350.0f, 1.0f));
 	const float reductionInner = number (source, "reductioninner", 100.0f);
 	const float reductionOuter = number (source, "reductionouter", 0.0f);
 	return [=] (Particles& particles, const uint32_t count, const Points& points, float, float) {
@@ -991,7 +994,7 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 
     if (name == "maintaindistancetocontrolpoint") {
 	const int index = integer (source, "controlpoint", 0);
-	const float wanted = number (source, "distance", 200.0f);
+	const float wanted = number (source, "distance", px (200.0f, 1.0f));
 	const float variable = number (source, "variablestrength", 0.0f);
 	// carried along with the control point and kept on a sphere around it
 	return [=] (Particles& particles, const uint32_t count, const Points& points, float, const float dt) {
@@ -1049,9 +1052,9 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
     }
 
     if (name == "boids") {
-	const float separationThreshold = number (source, "separationthreshold", 20.0f);
-	const float neighborThreshold = number (source, "neighborthreshold", 50.0f);
-	const float maxSpeed = number (source, "maxspeed", 500.0f);
+	const float separationThreshold = number (source, "separationthreshold", px (20.0f, 0.02f));
+	const float neighborThreshold = number (source, "neighborthreshold", px (50.0f, 0.2f));
+	const float maxSpeed = number (source, "maxspeed", px (500.0f, 1.0f));
 	const float separationFactor = number (source, "separationfactor", 15.0f);
 	const float alignmentFactor = number (source, "alignmentfactor", 1.0f);
 	const float cohesionFactor = number (source, "cohesionfactor", 2.0f);
@@ -1115,7 +1118,7 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 	if (name == "collisionplane") {
 	    glm::vec3 normal = vector (source, "plane", glm::vec3 (0.0f, 1.0f, 0.0f));
 	    normal = glm::length (normal) > 0.0f ? glm::normalize (normal) : glm::vec3 (0.0f, 1.0f, 0.0f);
-	    const float offset = number (source, "distance", 0.0f);
+	    const float offset = number (source, "distance", px (-150.0f, 0.0f));
 	    return [=] (Particles& particles, const uint32_t count, const Points& points, float, float) {
 		const ControlPointData* point = controlPoint (points, index);
 		const glm::vec3 simNormal = mirror (normal);
@@ -1133,8 +1136,9 @@ OperatorFunc CParticle::createOperator (const ParticleOperatorBase& op) {
 	    };
 	}
 	if (name == "collisionsphere") {
-	    const glm::vec3 origin = mirror (vector (source, "origin", glm::vec3 (0.0f)));
-	    const float radius = number (source, "radius", 100.0f);
+	    const glm::vec3 origin
+		= mirror (vector (source, "origin", pixel ? glm::vec3 (0.0f, -200.0f, 0.0f) : glm::vec3 (0.0f)));
+	    const float radius = number (source, "radius", px (50.0f, 1.0f));
 	    // particles are kept out of the sphere
 	    return [=] (Particles& particles, const uint32_t count, const Points& points, float, float) {
 		const ControlPointData* point = controlPoint (points, index);

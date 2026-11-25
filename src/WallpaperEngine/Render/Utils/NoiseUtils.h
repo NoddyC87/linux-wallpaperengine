@@ -229,4 +229,25 @@ inline float simplexNoise3 (const float xin, const float yin, const float zin) {
     }
     return 32.0f * total;
 }
+
+/**
+ * Wallpaper Engine's 1-D gradient noise (the classic permutation table, gradients 1 to 8 with a
+ * sign bit, a (1 - f^2)^4 falloff and a 0.395 scale); about -1 to 1.
+ */
+inline float noise1 (const float t) {
+    const float cell = std::floor (t);
+    const int i = static_cast<int> (cell);
+    const float f = t - cell;
+    const float f1 = f - 1.0f;
+    const auto gradient = [] (const int index) {
+	const unsigned char hash = PERLIN_PERM[index & 255];
+	const float g = static_cast<float> ((hash & 7) + 1);
+	return (hash & 8) != 0 ? -g : g;
+    };
+    const auto falloff = [] (const float x) {
+	const float w = 1.0f - x * x;
+	return w * w * w * w;
+    };
+    return 0.395f * (gradient (i) * f * falloff (f) + gradient (i + 1) * f1 * falloff (f1));
+}
 } // namespace WallpaperEngine::Render::Utils

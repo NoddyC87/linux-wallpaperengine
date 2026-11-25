@@ -42,5 +42,10 @@ struct Project {
     std::map<std::string, Parsers::MdlFile> scriptModels = {};
     /** The scene's projection height (0 for automatic or perspective scenes): shape layers' size */
     int sceneHeight = 0;
+    /**
+     * The scene has an orthographic (pixel) projection, automatic or sized. Particle settings a
+     * file leaves out then take Wallpaper Engine's pixel-sized defaults instead of unit-sized ones.
+     */
+    bool pixelScale = true;
 };
 };

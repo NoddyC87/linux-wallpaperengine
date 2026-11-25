@@ -45,9 +45,10 @@ private:
     static ImageAnimationLayerUniquePtr parseAnimationLayer (const JSON& it, const Project& project);
 
     // Particle parsing helpers
-    static ParticleEmitter parseParticleEmitter (const JSON& it);
-    static ParticleInitializerUniquePtr parseParticleInitializer (const JSON& it, const Properties& properties);
-    static ParticleOperatorUniquePtr parseParticleOperator (const JSON& it, const Properties& properties);
+    static ParticleEmitter parseParticleEmitter (const JSON& it, bool pixel);
+    static ParticleInitializerUniquePtr
+    parseParticleInitializer (const JSON& it, const Properties& properties, bool pixel);
+    static ParticleOperatorUniquePtr parseParticleOperator (const JSON& it, const Properties& properties, bool pixel);
     static ParticleRenderer parseParticleRenderer (const JSON& it);
     static ParticleControlPoint parseParticleControlPoint (const JSON& it);
     static ParticleChild parseParticleChild (const JSON& it, const Project& project, int parentId);

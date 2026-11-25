@@ -10,6 +10,8 @@
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <random>
+#include <sstream>
 
 #include "WallpaperEngine/Application/Determinism.h"
 
@@ -644,7 +646,8 @@ ParticleInstance* CParticle::allocate () {
 	p = ParticleInstance {};
 	p.color = glm::vec3 (1.0f) * m_particle.instanceOverride.colorn->value->getVec3 ();
 	p.alpha = 1.0f * m_particle.instanceOverride.alpha->value->getFloat ();
-	p.size = 20.0f * m_particle.instanceOverride.size->value->getFloat ();
+	// the engine's starting size, which `sizerandom` multiplies
+	p.size = 0.5f * m_particle.instanceOverride.size->value->getFloat ();
 	p.lifetime = 1.0f * m_particle.instanceOverride.lifetime->value->getFloat ();
 	p.age = 0.0f;
 	p.alive = true;
@@ -965,15 +968,31 @@ void CParticle::setupInitializers () {
     }
 }
 
+namespace {
+/** A draw raised to a power, as the engine's random initializers make it: 1 spreads evenly */
+float biased (std::mt19937& rng, const float exponent) {
+    const float u = WallpaperEngine::Maths::randomUnit (rng);
+    return exponent == 1.0f ? u : std::pow (u, exponent);
+}
+
+glm::vec3 flipY (const glm::vec3& v) { return { v.x, -v.y, v.z }; }
+
+/** Two unit vectors at right angles to `axis` and to each other: angle 0 lies along the first */
+void around (const glm::vec3& axis, glm::vec3& first, glm::vec3& second) {
+    const glm::vec3 helper = std::abs (axis.x) < 0.9f ? glm::vec3 (1.0f, 0.0f, 0.0f) : glm::vec3 (0.0f, 1.0f, 0.0f);
+    first = glm::normalize (helper - axis * glm::dot (helper, axis));
+    second = glm::cross (axis, first);
+}
+} // namespace
+
 InitializerFunc CParticle::createColorRandomInitializer (const ColorRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* colorOverride = m_particle.instanceOverride.colorn->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
 
-    return [this, minValue, maxValue, colorOverride] (ParticleInstance& p) {
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
 	// one draw for the three channels: a colour on the line between the two
-	const float u = WallpaperEngine::Maths::randomUnit (m_rng);
-	(void)colorOverride; // already in the particle's starting colour
+	const float u = biased (m_rng, exponentValue->getFloat ());
 	p.color *= glm::mix (minValue->getVec3 (), maxValue->getVec3 (), u);
 	p.initial.color = p.color;
     };
@@ -983,17 +1002,11 @@ InitializerFunc CParticle::createSizeRandomInitializer (const SizeRandomInitiali
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
     DynamicValue* exponentValue = init.exponent->value.get ();
-    DynamicValue* sizeOverride = m_particle.instanceOverride.size->value.get ();
 
-    return [this, minValue, maxValue, exponentValue, sizeOverride] (ParticleInstance& p) {
-	float t = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, 1.0f);
-	float exponent = exponentValue->getFloat ();
-	float min = minValue->getFloat ();
-	float max = maxValue->getFloat ();
-
-	// Apply exponent for non-linear distribution
-	float adjustedT = std::pow (t, exponent);
-	p.size = (min + adjustedT * (max - min)) * sizeOverride->getFloat () / 2.0f;
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
+	// multiplies the starting size (half, times the size setting)
+	const float u = biased (m_rng, exponentValue->getFloat ());
+	p.size *= glm::mix (minValue->getFloat (), maxValue->getFloat (), u);
 	p.initial.size = p.size;
     };
 }
@@ -1001,11 +1014,11 @@ InitializerFunc CParticle::createSizeRandomInitializer (const SizeRandomInitiali
 InitializerFunc CParticle::createAlphaRandomInitializer (const AlphaRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* alphaOverride = m_particle.instanceOverride.alpha->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
 
-    return [this, minValue, maxValue, alphaOverride] (ParticleInstance& p) {
-	p.alpha = WallpaperEngine::Maths::randomFloat (m_rng, minValue->getFloat (), maxValue->getFloat ())
-	    * alphaOverride->getFloat ();
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
+	const float u = biased (m_rng, exponentValue->getFloat ());
+	p.alpha *= glm::mix (minValue->getFloat (), maxValue->getFloat (), u);
 	p.initial.alpha = p.alpha;
     };
 }
@@ -1013,13 +1026,12 @@ InitializerFunc CParticle::createAlphaRandomInitializer (const AlphaRandomInitia
 InitializerFunc CParticle::createLifetimeRandomInitializer (const LifetimeRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
     DynamicValue* lifetimeOverride = m_particle.instanceOverride.lifetime->value.get ();
 
-    return [this, minValue, maxValue, lifetimeOverride] (ParticleInstance& p) {
-	p.lifetime
-	    = std::max (
-		  WallpaperEngine::Maths::randomFloat (m_rng, minValue->getFloat (), maxValue->getFloat ()), 0.001f
-	      )
+    return [this, minValue, maxValue, exponentValue, lifetimeOverride] (ParticleInstance& p) {
+	const float u = biased (m_rng, exponentValue->getFloat ());
+	p.lifetime = std::max (glm::mix (minValue->getFloat (), maxValue->getFloat (), u), 0.001f)
 	    * lifetimeOverride->getFloat ();
 	p.initial.lifetime = p.lifetime;
     };
@@ -1028,30 +1040,35 @@ InitializerFunc CParticle::createLifetimeRandomInitializer (const LifetimeRandom
 InitializerFunc CParticle::createVelocityRandomInitializer (const VelocityRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
     DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
 
-    return [this, minValue, maxValue, speedOverride] (ParticleInstance& p) {
+    return [this, minValue, maxValue, exponentValue, speedOverride] (ParticleInstance& p) {
 	// the engine draws z first, then y, then x
 	const glm::vec3 min = minValue->getVec3 ();
 	const glm::vec3 max = maxValue->getVec3 ();
+	const float exponent = exponentValue->getFloat ();
 	glm::vec3 vel;
-	vel.z = WallpaperEngine::Maths::randomFloat (m_rng, min.z, max.z);
-	vel.y = WallpaperEngine::Maths::randomFloat (m_rng, min.y, max.y);
-	vel.x = WallpaperEngine::Maths::randomFloat (m_rng, min.x, max.x);
-	vel *= speedOverride->getFloat ();
-	vel.y = -vel.y;
-	p.velocity += vel;
+	vel.z = glm::mix (min.z, max.z, biased (m_rng, exponent));
+	vel.y = glm::mix (min.y, max.y, biased (m_rng, exponent));
+	vel.x = glm::mix (min.x, max.x, biased (m_rng, exponent));
+	p.velocity += flipY (vel * speedOverride->getFloat ());
     };
 }
 
 InitializerFunc CParticle::createRotationRandomInitializer (const RotationRandomInitializer& init) {
     DynamicValue* minValue = init.min->value.get ();
     DynamicValue* maxValue = init.max->value.get ();
-    DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    DynamicValue* exponentValue = init.exponent->value.get ();
 
-    return [this, minValue, maxValue, speedOverride] (ParticleInstance& p) {
-	p.rotation = WallpaperEngine::Maths::randomVec3 (m_rng, minValue->getVec3 (), maxValue->getVec3 ())
-	    * speedOverride->getFloat ();
+    return [this, minValue, maxValue, exponentValue] (ParticleInstance& p) {
+	// added to the rotation, x then y then z
+	const glm::vec3 min = minValue->getVec3 ();
+	const glm::vec3 max = maxValue->getVec3 ();
+	const float exponent = exponentValue->getFloat ();
+	for (int k = 0; k < 3; k++) {
+	    p.rotation[k] += glm::mix (min[k], max[k], biased (m_rng, exponent));
+	}
     };
 }
 
@@ -1062,25 +1079,23 @@ InitializerFunc CParticle::createAngularVelocityRandomInitializer (const Angular
     DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
 
     return [this, minValue, maxValue, exponentValue, speedOverride] (ParticleInstance& p) {
-	glm::vec3 minVec = minValue->getVec3 ();
-	glm::vec3 maxVec = maxValue->getVec3 ();
-	float exponent = exponentValue->getFloat ();
-
-	// Apply exponent bias to random distribution
-	// exponent = 1: uniform distribution
-	// exponent -> 0: bias towards max
-	// exponent >= 2: bias towards min
+	const glm::vec3 min = minValue->getVec3 ();
+	const glm::vec3 max = maxValue->getVec3 ();
+	const float exponent = exponentValue->getFloat ();
 	glm::vec3 result;
-	for (int i = 0; i < 3; i++) {
-	    float t = WallpaperEngine::Maths::randomFloat (m_rng, 0.0f, 1.0f);
-	    t = std::pow (t, exponent);
-	    result[i] = minVec[i] + t * (maxVec[i] - minVec[i]);
+	for (int k = 0; k < 3; k++) {
+	    result[k] = glm::mix (min[k], max[k], biased (m_rng, exponent));
 	}
-
-	p.angularVelocity = result * speedOverride->getFloat ();
+	p.angularVelocity += result * speedOverride->getFloat ();
     };
 }
 
+/**
+ * A velocity along `forward`, swung about `right` by an angle that follows 1-D noise over the
+ * system's running time: particles emitted close together in time leave in similar directions,
+ * which makes a wavering stream. The phase spread (scaled by the audio response when one is set)
+ * decides how far apart in the noise two particles born at once can be.
+ */
 InitializerFunc CParticle::createTurbulentVelocityRandomInitializer (const TurbulentVelocityRandomInitializer& init) {
     DynamicValue* speedMin = init.speedMin->value.get ();
     DynamicValue* speedMax = init.speedMax->value.get ();
@@ -1092,97 +1107,33 @@ InitializerFunc CParticle::createTurbulentVelocityRandomInitializer (const Turbu
     DynamicValue* phaseMaxVal = init.phaseMax->value.get ();
     DynamicValue* rightVal = init.right->value.get ();
     DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
+    const nlohmann::json* source = &init.source;
 
     return [this, speedMin, speedMax, offsetVal, scaleVal, forwardVal, timeScaleVal, phaseMinVal, phaseMaxVal, rightVal,
-	    speedOverride] (ParticleInstance& p) {
-	// Get direction parameters
-	glm::vec3 forward = forwardVal->getVec3 ();
+	    speedOverride, source] (ParticleInstance& p) {
+	float phaseRange = phaseMaxVal->getFloat () - phaseMinVal->getFloat ();
+	phaseRange *= this->audioFactor (*source);
+	const float u1 = WallpaperEngine::Maths::randomUnit (m_rng);
+	const float t
+	    = (u1 * phaseRange + phaseMinVal->getFloat () + static_cast<float> (m_time)) * timeScaleVal->getFloat ();
+	const float angle = noise1 (t) * glm::pi<float> () * scaleVal->getFloat () + offsetVal->getFloat ();
+
 	glm::vec3 right = rightVal->getVec3 ();
-	// Y-flip for coordinate system conversion
-	forward.y = -forward.y;
-	right.y = -right.y;
+	right = glm::length (right) > 0.0001f ? glm::normalize (right) : glm::vec3 (0.0f, 0.0f, 1.0f);
+	const glm::vec3 direction = glm::mat3 (glm::rotate (glm::mat4 (1.0f), angle, right)) * forwardVal->getVec3 ();
 
-	if (glm::length (forward) > 0.0001f) {
-	    forward = glm::normalize (forward);
-	} else {
-	    // Default forward direction when not specified (up in centered space)
-	    forward = glm::vec3 (0.0f, 1.0f, 0.0f);
-	}
-	if (glm::length (right) > 0.0001f) {
-	    right = glm::normalize (right);
-	} else {
-	    right = glm::vec3 (1.0f, 0.0f, 0.0f);
-	}
-
-	float speed = WallpaperEngine::Maths::randomFloat (m_rng, speedMin->getFloat (), speedMax->getFloat ());
-	float scale = scaleVal->getFloat ();
-	float offset = offsetVal->getFloat ();
-	float timeScale = timeScaleVal->getFloat ();
-	float phaseMin = phaseMinVal->getFloat ();
-	float phaseMax = phaseMaxVal->getFloat ();
-
-	// Sample noise at particle position + time-based offset.
-	// timescale shifts the noise field over time so particles spawned at different
-	// times get gradually changing directions (creates smooth evolving vapor stream).
-	// Position component provides spatial coherence for nearby particles.
-	glm::vec3 noisePos = p.position * 0.1f;
-	noisePos += glm::vec3 (static_cast<float> (m_time) * timeScale);
-
-	// Phase adds per-particle randomization to noise position
-	float phase = WallpaperEngine::Maths::randomFloat (m_rng, phaseMin, phaseMax);
-	glm::vec3 samplePos = noisePos + glm::vec3 (phase, phase * 0.7f, phase * 1.3f);
-
-	// Sample curl noise for direction and normalize
-	glm::vec3 result = curlNoise (samplePos);
-	float len = glm::length (result);
-	if (len < 0.0001f) {
-	    result = forward;
-	} else {
-	    result = result / len;
-	}
-
-	// Scale limits how far direction can deviate from forward
-	if (scale < 2.0f) {
-	    float cosAngle = glm::dot (result, forward);
-	    float angle = std::acos (glm::clamp (cosAngle, -1.0f, 1.0f)) / glm::pi<float> ();
-	    float maxAngle = scale / 2.0f;
-
-	    if (angle > maxAngle && maxAngle > 0.0001f) {
-		glm::vec3 axis = glm::cross (result, forward);
-		float axisLen = glm::length (axis);
-		if (axisLen > 0.0001f) {
-		    axis = axis / axisLen;
-		    float rotAngle = (angle - maxAngle) * glm::pi<float> ();
-		    glm::mat3 rot = glm::mat3 (glm::rotate (glm::mat4 (1.0f), rotAngle, axis));
-		    result = rot * result;
-		}
-	    }
-	}
-
-	// Offset rotates result around right axis (tilts up/down)
-	if (std::abs (offset) > 0.0001f) {
-	    glm::mat3 rot = glm::mat3 (glm::rotate (glm::mat4 (1.0f), -offset, right));
-	    result = rot * result;
-	}
-
-	// For 2D/orthographic particles (flags & 4 == 0), project direction onto XY plane.
-	// curlNoise is 3D but z-drift is meaningless for 2D particles and causes
-	// rope segments to diverge in depth, breaking visual connectivity.
-	if ((m_particle.flags & 4) == 0) {
-	    result.z = 0.0f;
-	    float len2d = glm::length (result);
-	    if (len2d > 0.0001f) {
-		result /= len2d;
-	    }
-	}
-
-	// Apply speed and instance override
-	glm::vec3 finalVel = result * speed * speedOverride->getFloat ();
-
-	p.velocity += finalVel;
+	const float speed
+	    = glm::mix (speedMin->getFloat (), speedMax->getFloat (), WallpaperEngine::Maths::randomUnit (m_rng));
+	p.velocity += flipY (direction * speed * speedOverride->getFloat ());
     };
 }
 
+/**
+ * Places each particle around a control point at the next angle of a sequence, keeping its
+ * distance from the point and along the axis, and gives it a speed out from the axis, around it
+ * and along it. The sequence steps by 1/count per particle over `bounds` (in turns) and repeats
+ * or runs back and forth (`limitbehavior`).
+ */
 InitializerFunc
 CParticle::createMapSequenceAroundControlPointInitializer (const MapSequenceAroundControlPointInitializer& init) {
     DynamicValue* controlPointValue = init.controlPoint->value.get ();
@@ -1191,45 +1142,73 @@ CParticle::createMapSequenceAroundControlPointInitializer (const MapSequenceArou
     DynamicValue* speedMaxValue = init.speedMax->value.get ();
     DynamicValue* speedOverride = m_particle.instanceOverride.speed->value.get ();
 
-    // Sequence counter shared across all particles spawned with this initializer
-    // This creates the circular distribution pattern
-    int sequenceIndex = 0;
+    glm::vec2 bounds (0.0f, 1.0f);
+    glm::vec3 axis (0.0f, 0.0f, 1.0f);
+    bool mirror = false;
+    try {
+	if (const auto it = init.source.find ("bounds"); it != init.source.end () && it->is_string ()) {
+	    std::istringstream text (it->get<std::string> ());
+	    text >> bounds.x >> bounds.y;
+	}
+	if (const auto it = init.source.find ("axis"); it != init.source.end () && it->is_string ()) {
+	    std::istringstream text (it->get<std::string> ());
+	    text >> axis.x >> axis.y >> axis.z;
+	}
+	if (const auto it = init.source.find ("limitbehavior"); it != init.source.end () && it->is_string ()) {
+	    mirror = it->get<std::string> () != "repeat";
+	}
+    } catch (...) { }
+    axis = glm::length (axis) > 0.0001f ? glm::normalize (axis) : glm::vec3 (0.0f, 0.0f, 1.0f);
+    glm::vec3 first, second;
+    around (axis, first, second);
 
-    return [this, controlPointValue, countValue, speedMinValue, speedMaxValue, sequenceIndex,
-	    speedOverride] (ParticleInstance& p) mutable {
-	int controlPoint = static_cast<int> (controlPointValue->getFloat ());
-	int count = static_cast<int> (countValue->getFloat ());
+    float phase = 0.0f;
+    float step = 0.0f;
+    bool started = false;
 
-	// Calculate angle for this particle in the sequence (evenly distributed around circle)
-	float angle = (static_cast<float> (sequenceIndex) / static_cast<float> (count)) * glm::two_pi<float> ();
-	sequenceIndex = (sequenceIndex + 1) % count; // Wrap around after reaching count
-
-	// Get control point position to spawn around
-	glm::vec3 centerPos = glm::vec3 (0.0f);
-	if (controlPoint >= 0 && controlPoint < static_cast<int> (m_controlPoints.size ())) {
-	    centerPos = m_controlPoints[controlPoint].position;
+    return [=, this] (ParticleInstance& p) mutable {
+	const int count = std::max (1, static_cast<int> (countValue->getFloat ()));
+	if (!started) {
+	    step = 1.0f / static_cast<float> (count);
+	    started = true;
+	}
+	const int index = static_cast<int> (controlPointValue->getFloat ());
+	glm::vec3 centre (0.0f);
+	if (index >= 0 && index < static_cast<int> (m_controlPoints.size ())) {
+	    centre = flipY (m_controlPoints[index].position);
 	}
 
-	// Set particle position in circular pattern around control point
-	// This creates the natural clustering seen in the original
-	p.position = centerPos;
+	// in the engine's own space (y up)
+	const glm::vec3 position = flipY (p.position) - centre;
+	const float along = glm::dot (position, axis);
+	const float radius = glm::length (position - along * axis);
+	const float theta = (phase * (bounds.y - bounds.x) + bounds.x) * glm::two_pi<float> ();
+	const glm::vec3 outward = std::cos (theta) * first + std::sin (theta) * second;
+	const glm::vec3 sideways = -std::sin (theta) * first + std::cos (theta) * second;
+	p.position = flipY (centre + along * axis + radius * outward);
 
-	// Set velocity based on angle and speed range
-	glm::vec3 speedMin = speedMinValue->getVec3 ();
-	glm::vec3 speedMax = speedMaxValue->getVec3 ();
-	glm::vec3 speed = WallpaperEngine::Maths::randomVec3 (m_rng, speedMin, speedMax);
+	// speeds: x around the axis, y out from it, z along it (drawn z, x, y)
+	const glm::vec3 low = speedMinValue->getVec3 ();
+	const glm::vec3 high = speedMaxValue->getVec3 ();
+	const float u1 = WallpaperEngine::Maths::randomUnit (m_rng);
+	const float u2 = WallpaperEngine::Maths::randomUnit (m_rng);
+	const float u3 = WallpaperEngine::Maths::randomUnit (m_rng);
+	const glm::vec3 velocity = outward * glm::mix (low.y, high.y, u3) + sideways * glm::mix (low.x, high.x, u2)
+	    + axis * glm::mix (low.z, high.z, u1);
+	p.velocity += flipY (velocity * speedOverride->getFloat ());
 
-	// Flip Y before rotation to convert to centered space
-	speed.y = -speed.y;
-
-	// Rotate velocity based on sequence angle (creates outward radial pattern)
-	glm::mat3 rotationMatrix = glm::mat3 (
-	    std::cos (angle), -std::sin (angle), 0.0f, std::sin (angle), std::cos (angle), 0.0f, 0.0f, 0.0f, 1.0f
-	);
-	glm::vec3 rotatedSpeed = rotationMatrix * speed * speedOverride->getFloat ();
-
-	// Set velocity (speed override applied in movement operator)
-	p.velocity = rotatedSpeed;
+	phase += step;
+	if (!mirror) {
+	    if (phase > 1.0f) {
+		phase = std::fmod (phase, 1.0f);
+	    }
+	} else if (phase > 1.0f) {
+	    step = -step;
+	    phase = 1.0f - (phase - 1.0f);
+	} else if (phase < 0.0f) {
+	    step = -step;
+	    phase = -phase;
+	}
     };
 }
 
