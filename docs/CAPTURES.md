@@ -147,3 +147,13 @@ Two stills settle what is still inferred about 3D scenes:
   green square appears (the `hitBox` cursor events name).
 - Any two of the puppet wallpapers in the conformance corpus (Workshop 2541606883, 2515150033,
   2327387222, 3096277901, 3094637759, 3383204832), a five-second recording each.
+
+## Wallpapers in daily use
+
+Our own renders are checked against references made by this renderer, so a mistake that was
+there from the start passes every run. A Windows picture of each wallpaper in regular use catches
+those.
+
+- Workshop 3299228616 (Lonely Cat): a ten-second recording (`workshop-3299228616.mp4`). Its
+  spotlights are light shafts on a shape layer; this settles how far the beams reach and how
+  bright they are with HDR bloom.

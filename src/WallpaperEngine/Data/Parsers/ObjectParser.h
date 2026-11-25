@@ -18,6 +18,11 @@ public:
     static ObjectUniquePtr parse (const JSON& it, const Project& project);
     /** Reads the material of every mesh of a model layer, for the layer's skin (again after the meshes changed) */
     static void loadModelMaterials (const Project& project, ModelLayerData& data);
+    /**
+     * The side of a shape layer's square: the scene's projection height, before "scale". Scenes
+     * without one (automatic, perspective) get 512, a guess.
+     */
+    [[nodiscard]] static int shapeSide (int sceneHeight) { return sceneHeight > 0 ? sceneHeight : 512; }
 
 private:
     static std::vector<int> parseDependencies (const JSON& it);

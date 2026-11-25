@@ -169,8 +169,11 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    JSON quad = it;
 	    quad.erase ("shape");
 	    if (!quad.contains ("size")) {
-		// shapes carry no size; Wallpaper Engine's default quad, scaled by "scale"
-		quad["size"] = "512 512";
+		// Shapes carry no size: Wallpaper Engine makes them a square as tall as the scene's
+		// projection, then applies "scale". Automatic and perspective scenes have no height
+		// here yet, so they keep a 512 square (inferred).
+		const int side = shapeSide (project.sceneHeight);
+		quad["size"] = std::to_string (side) + " " + std::to_string (side);
 	    }
 	    quad["color"] = "0 0 0";
 	    return parseImage (quad, project, std::move (basedata), "models/util/solidlayer.json");

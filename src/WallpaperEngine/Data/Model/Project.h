@@ -40,5 +40,7 @@ struct Project {
     std::string sourceImageTexture = {};
     /** Models the scene's scripts built, by the name layers refer to them with */
     std::map<std::string, Parsers::MdlFile> scriptModels = {};
+    /** The scene's projection height (0 for automatic or perspective scenes): shape layers' size */
+    int sceneHeight = 0;
 };
 };

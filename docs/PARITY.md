@@ -176,7 +176,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Particle layer (`particle`) | partial | R4 | See section 11 |
 | Sound object (`sound`) | partial | R5b | See section 13 |
 | Group node (object with only transform keys) | done | R1 | Any layer with none of the type keys; positions and hides its children |
-| Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case |
+| Shape layer (`shape: quad`) | partial | R1 | Only the volume-light quad case. Its quad is a square as tall as the scene's projection, then scaled; scenes without a fixed height (automatic, perspective) use 512, a guess |
 | Sprite layer (`sprite`, occlusion test) | inferred | R6a | A square that faces the camera, drawn with the sprite's material and as strong as the share of it nothing nearer hides (counted every frame). The size and the use of the share as the layer's alpha are inferred |
 | Light layer (`light`) | partial | R6b | The older `point` lights fill the four lights older materials use. The newer kinds (`lpoint`, `lspot`, `ltube`, `ldirectional`) light materials built for them, with shadows, spot cookies and (point and spot lights) their glow in the air; which way spot and directional lights shine (down their own -z here) is inferred |
 | Model layer (`model`) | partial | R6a | Meshes with their materials and `skin`, in 3D and 2D scenes; `perspective` gives a model depth in a 2D scene; models built by scripts; models with a skeleton play their `animationlayers` (R7). Root motion is not played |

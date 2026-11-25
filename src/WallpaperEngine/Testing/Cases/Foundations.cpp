@@ -7,6 +7,7 @@
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Audio/Spectrum.h"
 #include "WallpaperEngine/Data/Parsers/EffectParser.h"
+#include "WallpaperEngine/Data/Parsers/ObjectParser.h"
 #include "WallpaperEngine/Data/Parsers/ProjectParser.h"
 #include "WallpaperEngine/Data/Parsers/TextureParser.h"
 #include "WallpaperEngine/Data/Utils/BinaryReader.h"
@@ -863,4 +864,12 @@ TEST_CASE ("Audio spectrum: speaker output is levelled to about 1 and smoothed, 
     raw[5] = 12.0f;
     levels.step (raw, dt, true);
     REQUIRE (levels.bands64[5] == Catch::Approx (12.0f));
+}
+
+TEST_CASE ("A shape layer is a square as tall as the scene") {
+    using WallpaperEngine::Data::Parsers::ObjectParser;
+    REQUIRE (ObjectParser::shapeSide (2160) == 2160);
+    REQUIRE (ObjectParser::shapeSide (256) == 256);
+    // automatic and perspective scenes have no height when layers are read
+    REQUIRE (ObjectParser::shapeSide (0) == 512);
 }
