@@ -148,7 +148,8 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    }
 	);
     } else if (has ("sound")) {
-	if (it["sound"].is_array ()) {
+	// one file name or a list of them
+	if (it["sound"].is_array () || it["sound"].is_string ()) {
 	    return parseSound (it, project, std::move (basedata));
 	}
     } else if (isString ("camera")) {
@@ -271,8 +272,14 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, const Project& project,
     const auto soundIt = it.require ("sound", "Object must have a sound");
     std::vector<std::string> sounds = {};
 
-    for (const auto& cur : soundIt) {
-	sounds.push_back (cur);
+    if (soundIt.is_string ()) {
+	sounds.push_back (soundIt.get<std::string> ());
+    } else {
+	for (const auto& cur : soundIt) {
+	    if (cur.is_string ()) {
+		sounds.push_back (cur);
+	    }
+	}
     }
 
     return std::make_unique<Sound> (
@@ -282,8 +289,9 @@ SoundUniquePtr ObjectParser::parseSound (const JSON& it, const Project& project,
 	    .sounds = sounds,
 	    .startSilent = it.optional ("startsilent", false),
 	    .volume = it.user ("volume", project.properties, 1.0f),
-	    .minTime = it.optional ("mintime", 0.0f),
-	    .maxTime = it.optional ("maxtime", 0.0f),
+	    // seconds of silence between sounds in random mode
+	    .minTime = it.optional ("mintime", 1.0f),
+	    .maxTime = it.optional ("maxtime", 5.0f),
 	}
     );
 }

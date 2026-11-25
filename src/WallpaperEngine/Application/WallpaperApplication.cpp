@@ -1747,11 +1747,15 @@ void WallpaperApplication::render () {
 		this->m_lastRealTime = realTime;
 	    }
 	    // a frame never counts for less than 0.1 ms or more than a quarter of a second, so a
-	    // stall does not make everything jump
-	    const float elapsed = Determinism::get ().enabled
-		? Determinism::get ().step
-		: std::clamp (realTime - this->m_lastRealTime, 0.0001f, 0.25f);
-	    g_Time += elapsed * (this->m_context.settings.render.display.rate / 100.0f);
+	    // stall does not make everything jump; as in Wallpaper Engine the limit holds both for
+	    // the real time and for it scaled by the playback rate
+	    const float rate = this->m_context.settings.render.display.rate / 100.0f;
+	    // (a rate of 0 stops time altogether)
+	    if (rate > 0.0f) {
+		g_Time += Determinism::get ().enabled
+		    ? Determinism::get ().step * rate
+		    : std::clamp (std::clamp (realTime - this->m_lastRealTime, 0.0001f, 0.25f) * rate, 0.0001f, 0.25f);
+	    }
 	    // scene time starts again after five days, as in Wallpaper Engine
 	    if (g_Time > 432000.0f) {
 		g_Time = 0.0f;

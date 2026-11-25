@@ -127,8 +127,10 @@ std::vector<size_t> LightBuffer::order (const std::vector<LightInput>& lights, c
 	if (lights[a].kind != lights[b].kind) {
 	    return lights[a].kind < lights[b].kind;
 	}
+	// plain lights first, then shadowed, cookie, both: over a kind's cap the shadowed and cookie
+	// lights are the ones left out, as in Wallpaper Engine
 	if (flags (a) != flags (b)) {
-	    return flags (a) > flags (b);
+	    return flags (a) < flags (b);
 	}
 	return keys[a] < keys[b];
     });
@@ -169,8 +171,10 @@ void LightBuffer::fill (const LightCounts& counts, std::vector<LightInput> light
 	if (std::abs (glm::dot (up, forward)) > 0.999f) {
 	    up = axis (light.world, 0, glm::vec3 (1.0f, 0.0f, 0.0f));
 	}
-	const float reach = std::max (light.radius, 1e-3f);
-	const float nearest = std::max (reach * 0.01f, 1e-3f);
+	// shadow views: from the light's size (at least 0.05) or, in a flat scene, 1; out to its
+	// radius, as Wallpaper Engine sets them
+	const float nearest = view.flat ? 1.0f : std::max (0.05f, light.sourceSize);
+	const float reach = std::max (light.radius, nearest + 0.01f);
 
 	switch (light.kind) {
 	    case LightInput::Point:
@@ -188,7 +192,7 @@ void LightBuffer::fill (const LightCounts& counts, std::vector<LightInput> light
 			volume->origin = position;
 			volume->colour = light.colour;
 			volume->intensity = light.intensity;
-			volume->radius = reach;
+			volume->radius = std::max (light.radius, 1e-3f);
 			volume->density = light.density;
 			volume->exponent = light.volumetricsExponent;
 		    }
@@ -249,7 +253,7 @@ void LightBuffer::fill (const LightCounts& counts, std::vector<LightInput> light
 			volume->forward = forward;
 			volume->colour = light.colour;
 			volume->intensity = light.intensity;
-			volume->radius = reach;
+			volume->radius = std::max (light.radius, 1e-3f);
 			volume->innerCos = this->spotOrigin[place].w;
 			volume->outerCos = this->spotDirection[place].w;
 			volume->density = light.density;

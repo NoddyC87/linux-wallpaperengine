@@ -118,7 +118,8 @@ void main () {
 	if (u_Spot == 1) {
 	    vec4 seen = u_Seen * vec4 (place, 1.0);
 	    vec3 view = seen.xyz / seen.w;
-	    vec2 uv = view.xy * vec2 (0.5, -0.5) + 0.5;
+	    // a little wider than the light's view, as the shipped shader has it
+	    vec2 uv = view.xy * vec2 (0.525, -0.525) + 0.5;
 	    bool within = seen.w > 0.0 && all (greaterThanEqual (uv, vec2 (0.0))) && all (lessThanEqual (uv, vec2 (1.0)));
 	    if (u_HasCookie == 1) {
 		share *= within ? texture (u_Cookie, uv).rgb : vec3 (0.0);
@@ -196,8 +197,9 @@ void Volumetrics::release () {
 }
 
 int Volumetrics::samples (const int quality, const bool detailed) {
-    // lights with a shadow, a cookie or a cone need more steps to show their shape
-    static const int Plain[4] = { 4, 6, 8, 12 };
+    // lights with a shadow or a cookie need more steps to show their shape (the shipped shader's
+    // counts for each quality)
+    static const int Plain[4] = { 2, 3, 5, 8 };
     static const int Detailed[4] = { 12, 24, 32, 64 };
     const int level = glm::clamp (quality, 1, 4) - 1;
     return detailed ? Detailed[level] : Plain[level];
@@ -308,7 +310,7 @@ void Volumetrics::draw (const Frame& frame, const std::vector<LightVolume>& volu
     for (const auto& volume : volumes) {
 	const bool shadow = volume.shadow && frame.shadows != GL_NONE;
 	const bool cookie = volume.cookie && frame.cookie != GL_NONE;
-	glUniform1i (at ("u_Samples"), samples (frame.quality, volume.spot || shadow));
+	glUniform1i (at ("u_Samples"), samples (frame.quality, shadow || cookie));
 	glUniform1i (at ("u_Spot"), volume.spot ? 1 : 0);
 	glUniform1i (at ("u_HasShadow"), shadow ? 1 : 0);
 	glUniform1i (at ("u_HasCookie"), cookie ? 1 : 0);

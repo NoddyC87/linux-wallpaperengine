@@ -613,7 +613,7 @@ Layout WallpaperEngine::Render::Typography::layoutText (
 	float pen = 0.0f;
 	if (!options.blockAlign) {
 	    if (options.horizontalAlign == 1) {
-		pen = std::floor ((widest - layout.rowWidths[r]) * 0.5f);
+		pen = (widest - layout.rowWidths[r]) * 0.5f;
 	    } else if (options.horizontalAlign == 2) {
 		pen = widest - layout.rowWidths[r];
 	    }

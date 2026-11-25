@@ -548,8 +548,9 @@ void CText::draw (const glm::mat4& mvp, const glm::vec4& color) {
 	const glm::vec2 pad = glm::min (m_text.padding, glm::vec2 (512.0f));
 	const glm::vec3 grow ((m_quadSize + 2.0f * pad) / m_quadSize, 1.0f);
 	const glm::mat4 panel = glm::scale (mvp, grow);
-	const glm::vec3 panelColor
-	    = style.backgroundColor->value->getVec3 () * style.backgroundBrightness->value->getFloat ();
+	// brightness only counts in HDR scenes, where colours may be brighter than white
+	const float brightness = getScene ().isHdr () ? style.backgroundBrightness->value->getFloat () : 1.0f;
+	const glm::vec3 panelColor = style.backgroundColor->value->getVec3 () * brightness;
 	const GLuint program = solidProgram ();
 	glUseProgram (program);
 	glUniformMatrix4fv (glGetUniformLocation (program, "uMVP"), 1, GL_FALSE, glm::value_ptr (panel));

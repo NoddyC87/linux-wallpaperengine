@@ -160,7 +160,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | Parallax limited to root layers, orthographic only | done | R1 | A parent chain moves with its root |
 | Draw order follows the layer list | done | R1 | |
 | Layer cap of 2048 | done | R1 | |
-| Frame time clamp (0.0001 to 0.25 s) and `g_Time` wrap | missing | R2a | |
+| Frame time clamp (0.0001 to 0.25 s) and `g_Time` wrap | done | R2a | Clamped before and after the playback rate is applied; `g_Time` starts again after five days |
 | Frame rate limit | done | A1a | `--fps` |
 | Playback rate (percent) scaling time | done | R1 | `--playback-rate`, control `display rate` |
 | Pause fade (about half a second) with audio following | missing | R5b | |
@@ -224,7 +224,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `castshadow` | inferred | R6b | Image layers cast the shadow of their rectangle (not of what is drawn in it); models cast unless told not to |
 | `ledsource` | missing | A5 | |
 | `nointerpolation` | done | R2a | Layer key and texture flag |
-| `clampuvs` | done | R2a | Layer key and texture flag |
+| `clampuvs` | done | R2a | Layer key and texture flag. Off unless set: the research reads the layers' default flag word as having it on, but which bit means clamping is a guess, so it stays off until a capture shows edge wrapping on Windows |
 | `config` | missing | R1 | unchecked |
 
 ### 3.4 Keys of the image model JSON
@@ -306,7 +306,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `[PASS]` annotations | missing | R7 | Names the shader that draws a material into shadow pictures; needed for skinned, foliage and fur materials. Shadows here are drawn from the plain shape of models |
 | Uniform annotations with a `material` key | done | R2a | |
 | Uniform `conversion` | missing | R2b | `rad2deg` marks direction values; whether the engine converts or only the editor does is not known |
-| Sampler annotations `combo` / `components` / `formatcombo` | partial | R2b | `combo` and `formatcombo` (0 unless the pass knows the format of slot 0); `components` is not read |
+| Sampler annotations `combo` / `components` / `formatcombo` | partial | R2b | `combo`, and `formatcombo` from the format of the texture named for each slot (two-channel and compressed normal maps, one-channel masks, half floats); slots filled by a shader's own default read as plain RGBA. `components` is not read |
 | Vector and array uniforms of any length | partial | R2b | Arrays sized by numbers, options or names defined in the shader; defaults with too few numbers are padded. Array values cannot be set from a material yet |
 | Vertex attribute table (`a_Position` and friends) | done | R2a | Types come from the attribute names |
 | `texSample2DCompare` as shadow samplers | done | R6b |  |
@@ -330,7 +330,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Screen (1): `g_Screen` | partial | R2b | Scene size and aspect; Windows reports the render target, which is screen-sized there (changes with the frame buffer work in R2b) |
 | Screen (1): `g_TextureReductionScale` | partial | R2a | Always 1 |
 | Matrices (5): `g_ModelMatrix`, `g_ViewProjectionMatrix`, `g_ModelViewProjectionMatrix`, `g_ModelViewProjectionMatrixInverse`, `g_ModelMatrixInverse` | done | R2a |  |
-| Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | partial | R2b | `g_NormalModelMatrix` is real; the effect matrices are still the layer matrices or identity |
+| Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | done | R2b | The layer's model and screen matrices scaled by half its size, so a -1 to 1 square stands for the layer (pointer effects land under the pointer on any layer); the pass that draws the layer into the scene keeps them unscaled except the texture projection |
 | Matrices (6): `g_AltModelMatrix`, `g_AltNormalModelMatrix`, `g_AltViewProjectionMatrix`, `g_ViewportViewProjectionMatrices`, `g_EffectModelViewProjectionMatrixInverse`, `g_LayerModelMatrix` | partial | R6a | `g_EffectModelViewProjectionMatrixInverse` and `g_LayerModelMatrix` are set; the `Alt` and viewport matrices are 3D |
 | View vectors (6): `g_EyePosition`, `g_ViewRight`, `g_ViewUp`, `g_OrientationForward`, `g_OrientationRight`, `g_OrientationUp` | done | R2a | From the camera in 3D scenes (particles get the camera in their own space); defaults for a flat scene |
 | View vectors (1): `g_ViewForward` | done | R6a | From the camera in 3D scenes |
@@ -350,7 +350,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | Render variables (2): `g_RenderVar0`, `g_RenderVar1` | partial | R2a | Zero outside particle systems; what Windows puts there for other layers is not known |
 | Render variables (3): `g_RenderVar2`, `g_RenderVar3`, `g_RenderVar4` | partial | R2a | Zero; meaning not known |
 | Scene light colours (2): `g_LightAmbientColor`, `g_LightSkylightColor` | done | R2a | |
-| Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | partial | R6a | Position, and colour times intensity with the radius: inferred from the shipped shaders, not decoded. `g_LightsColorPremultiplied` is missing |
+| Legacy lights (3): `g_LightsColorRadius`, `g_LightsColorPremultiplied`, `g_LightsPosition` | partial | R6a | Every light holds one of four places (a fifth reuses the first) and writes its position; only `point` lights write colour times intensity with the radius, any other or a hidden one leaves (0, 0, 0, 1). `g_LightsColorPremultiplied` is missing |
 | Point lights (2): `g_LPoint_Color`, `g_LPoint_Origin` | done | R6b |  |
 | Spot lights (4): `g_LSpot_Color`, `g_LSpot_Origin`, `g_LSpot_Direction`, `g_LSpot_Exponent` | inferred | R6b | The direction is the light's own -z: unchecked |
 | Tube lights (3): `g_LTube_Color`, `g_LTube_OriginA`, `g_LTube_OriginB` | inferred | R6b | The far end is `controlpoint` in the light's own space: unchecked |
@@ -566,7 +566,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Complex shaping (HarfBuzz) | done | R3 | Per font run, direction guessed per run as the engine does; no bidirectional reordering |
 | Signed-distance glyph atlas with the shipped font materials | done | R3 | The shipped `font` shader draws all text. Multi-channel fields from msdfgen at 32 pixels per em with 24 pixels of range and the same corner angle as the engine; atlas page size and packing are our own |
 | `msdf` switch | done | R3 | Draws plain text from distance fields too |
-| `opaquebackground`, `backgroundcolor`, `backgroundbrightness` | done | R3 | The text's box plus padding, in the background colour times brightness |
+| `opaquebackground`, `backgroundcolor`, `backgroundbrightness` | done | R3 | The text's box plus padding, in the background colour; brightness counts only in HDR scenes |
 | `outline`, `outlinethickness`, `outlinecolor` | inferred | R3 | Shader path with the engine's scaling (thickness in text pixels, limit 5.1 atlas pixels); needs a capture |
 | `dropshadow`, `dropshadowsize`, `dropshadowopacity`, `dropshadowcolor`, `dropshadowoffset` | inferred | R3 | Shader path; positive offset is right and down; needs a capture |
 | `blur`, `blursize` | inferred | R3 | Shader path; needs a capture |
@@ -583,7 +583,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Feature | Status | Phase | Notes |
 |---|---|---|---|
 | `material` | done | R4 | |
-| `maxcount` | done | R4 | |
+| `maxcount` | done | R4 | When left out we allow 1000; the research reads the default as 0 but also a forced 128 in one case, so the real rule is unsure (no shipped preset leaves it out) |
 | `starttime` pre-warm | inferred | R4 | The system is run for that long before its first frame; the step used (1/30 s) is ours |
 | `animationmode` (sequence / randomframe) | done | R4 | The particle's life (times `sequencemultiplier`, wrapping) is the place in the animation; `randomframe` fixes one frame per particle from its random value |
 | `sequencemultiplier` | done | R4 | |
@@ -628,7 +628,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 |---|---|---|---|
 | `movement` | done | R4 | Gravity, then drag by the smoothed step, then the move |
 | `angularmovement` | done | R4 |  |
-| `alphafade` | done | R4 | Fades in until `fadeintime`, out from `fadeouttime` |
+| `alphafade` | inferred | R4 | Fades in until `fadeintime`, out from `fadeouttime`. One research note reads the fade-out as starting at 1 - `fadeouttime`; that reading is unconfirmed, so this stays as it is until a capture |
 | `sizechange` | done | R4 | Multiplies, so it combines with other operators |
 | `colorchange` | done | R4 |  |
 | `alphachange` | done | R4 |  |
@@ -854,7 +854,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | `playbackmode: loop` | done | R5b | |
 | `playbackmode: random` | done | R5b | One sound at a time, picked at random |
 | `playbackmode: single` | done | R5b |  |
-| `mintime` / `maxtime` | done | R5b | The wait between two sounds in random mode; it only runs while the layer can be heard |
+| `mintime` / `maxtime` | done | R5b | The wait between two sounds in random mode (1 to 5 s when left out); it only runs while the layer can be heard |
 | Sound `volume` | done | R5b | Bindable to a user property and to scripts |
 | `startsilent` | done | R5b |  |
 | `muteineditor` | excluded | - | Editor-only key |
@@ -931,7 +931,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 |---|---|---|---|
 | Perspective camera | done | R6a | Right-handed look-at and projection as decoded; camera shake moves eye and centre |
 | Depth buffer with reverse-Z | done | R6a | 32-bit float depth on the scene target; "greater" comparison |
-| Scene camera paths (`camera.paths`) | done | R6a | Paths play in turn and start again; eased between timed places as decoded. That each path starts at its own time 0 is assumed |
+| Scene camera paths (`camera.paths`) | done | R6a | Paths play in turn and start again; eased between timed places as decoded. The list stops at the first entry without places; `disabled` paths and places are skipped; a place without a time gets its share of the duration. That each path starts at its own time 0 is assumed |
 | Camera path layers (`options`, `eye`, `center`, `up`, `zoom`, `fov` tracks) | partial | R6a | The layer's own place, `fov` and `zoom`; no tracks |
 | Camera fade at the start and end of each path | inferred | R6a | To black over one second at each end of a path when there is more than one. The length and shape are guesses: Windows code for it was not found |
 | Transparent layer sorting | inferred | R6a | See `transparentsorting` |
@@ -940,21 +940,21 @@ the rows are `inferred` until a capture of the same gallery exists.
 | Model file reader (versions 4, 14, 17, 23) | done | R6a | Meshes of every version up to 23, 16- and 32-bit indices, and the skeleton and animation sections (R7). Bad data is dropped, where Windows stops the program |
 | Model layers with materials | done | R6a | One pass per material pass and mesh; vertex values wired by name |
 | Instanced models | missing | R6b | No shipped or installed scene found that uses it |
-| Legacy four-light uniforms | inferred | R6a | Values inferred from the shipped shaders |
+| Legacy four-light uniforms | done | R6a | As decoded: places for every light, colour only from `point` lights |
 | Light type `point` | done | R6b | `lpoint` |
 | Light type `spot` | inferred | R6b | `lspot`: full strength inside the inner cone, none outside the outer; shines down its own -z (unchecked) |
 | Light type `tube` | inferred | R6b | `ltube`: from its origin to `controlpoint` (unchecked) |
 | Light type `directional` | inferred | R6b | `ldirectional`: shines down its own -z (unchecked) |
 | Light keys `color`, `intensity`, `radius`, `exponent` | done | R6b | Also `innercone`, `outercone`, `controlpoint`; read every frame, so scripts and user properties change them live |
 | Light keys `castshadow`, `density`, `volumetricsexponent`, `cascadedistance0` to `cascadedistance2` | done | R6b | `castshadow`, `usecookie`, `cookie`, `castvolumetrics`, `density`, `volumetricsexponent` and the three cascade distances; `lightsourcesize` is read and not used (what it does is not known) |
-| `lightconfig` counts, sort order and caps | inferred | R6b | Kind by kind; within a kind lights with a shadow or cookie first, then the least far along the camera's view (what the engine measures against is not certain); lights past the count are left out |
+| `lightconfig` counts, sort order and caps | inferred | R6b | Kind by kind; within a kind plain lights first, then those with a shadow, a cookie, both (so over the cap the shadowed lights are left out, as decoded), then the least far along the camera's view (what the engine measures against is not certain); lights past the count are left out |
 | Lighting combos derived from the light configuration | done | R6b |  |
 | Spot light cookies | inferred | R6b | The picture takes the place of the cone and is as wide as the outer cone; one picture for all lights, as on Windows. Its key in the scene file (`cookie`) is unchecked |
-| Spot shadows | inferred | R6b | Seen as wide as the outer cone, from 1% of the radius to the radius (the near distance is ours) |
+| Spot shadows | inferred | R6b | Seen as wide as the outer cone, from `lightsourcesize` (at least 0.05; 1 in flat scenes) to the radius, as decoded. The depth bias that stops surfaces shadowing themselves is ours: Windows nudges each view by a fixed amount in its own depth convention, not yet carried over |
 | Directional cascaded shadows | inferred | R6b | Three boxes as wide as `cascadedistance0` to `2`, each centred half its width ahead of the camera (the middle of the scene in flat scenes): where Windows centres them is not known |
 | Point light cube shadows | done | R6b | Six views in one square, as the shipped lighting header reads them |
 | Shadow atlas | partial | R6b | Equal squares of 256 (low, medium), 512 (high) or 1024 (ultra) pixels, laid out once; Windows packs squares anew when lights change. What casts: models and image layers by their plain shape; no materials that cut holes, no particles or text |
-| Volumetric lighting | inferred | R6b | Our own pass: for every pixel the light gathered along the line of sight inside the light's reach, up to what the scene shows there, with the light's shadow and cookie; worked out at an eighth (low, medium) or a quarter (high, ultra) of the picture and smoothed. The same amounts as the shipped shaders add up, by other means; fog does not dim it |
+| Volumetric lighting | inferred | R6b | Our own pass: for every pixel the light gathered along the line of sight inside the light's reach, up to what the scene shows there, with the light's shadow and cookie; worked out at an eighth (low, medium) or a quarter (high, ultra) of the picture and smoothed, with the shipped shader's step counts (2, 3, 5, 8; 12 to 64 with a shadow or cookie) and its slightly widened spot projection. The same amounts as the shipped shaders add up, by other means; fog does not dim it |
 | Reflection (mip-mapped frame buffer) | partial | R6b | Mirroring materials (`REFLECTION`) show the frame before; see `_rt_MipMappedFrameBuffer` |
 | Ambient and skylight colours | done | R6b | |
 | Performance exit rule on low-end graphics | done | R6b | Intel HD 530 at 1920x1080: every shadow, volumetric and reflection setting holds 60 frames a second on the test scenes except volumetrics on ultra (about 46). Shadows cost more with more geometry; they can be turned down or off |
@@ -1578,21 +1578,21 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | Section | missing | partial | done | verified | inferred | excluded | Total |
 |---|---|---|---|---|---|---|---|
 | 1. Wallpaper types and loading | 3 | 7 | 13 | 0 | 0 | 0 | 23 |
-| 2. Scene and camera | 6 | 10 | 47 | 0 | 10 | 0 | 73 |
+| 2. Scene and camera | 5 | 10 | 48 | 0 | 10 | 0 | 73 |
 | 3. Layers | 4 | 16 | 34 | 0 | 7 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 4 | 16 | 40 | 0 | 3 | 0 | 63 |
+| 5. Shaders and uniforms | 4 | 15 | 41 | 0 | 3 | 0 | 63 |
 | 6. Textures | 4 | 6 | 29 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 0 | 2 | 8 | 0 | 2 | 0 | 12 |
 | 10. Text | 0 | 3 | 24 | 0 | 6 | 0 | 33 |
-| 11. Particles | 3 | 7 | 60 | 0 | 10 | 0 | 80 |
+| 11. Particles | 3 | 7 | 59 | 0 | 11 | 0 | 80 |
 | 12. SceneScript | 5 | 17 | 96 | 0 | 6 | 1 | 125 |
 | 13. Audio and sound | 3 | 4 | 25 | 0 | 0 | 1 | 33 |
 | 14. Video | 0 | 5 | 9 | 0 | 1 | 1 | 16 |
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
-| 16. 3D and lighting | 1 | 3 | 14 | 0 | 11 | 0 | 29 |
+| 16. 3D and lighting | 1 | 3 | 15 | 0 | 10 | 0 | 29 |
 | 17. Puppets | 6 | 1 | 8 | 0 | 5 | 0 | 20 |
 | 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
@@ -1606,4 +1606,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **401** | **166** | **530** | **0** | **110** | **40** | **1247** |
+| **Total** | **400** | **165** | **532** | **0** | **110** | **40** | **1247** |

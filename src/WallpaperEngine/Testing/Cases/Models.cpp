@@ -426,7 +426,7 @@ TEST_CASE ("Model files: a mesh without bounds gets the box around its vertices"
     REQUIRE (model.meshes[0].boundsMax == glm::vec3 (3, 5, 2));
 }
 
-TEST_CASE ("Lights: taken kind by kind, shadows and cookies first, then the nearest") {
+TEST_CASE ("Lights: taken kind by kind, plain ones first, then shadows and cookies, then the nearest") {
     using namespace WallpaperEngine::Render;
     const auto at
 	= [] (const LightInput::Kind kind, const float z, const bool shadow = false, const bool cookie = false) {
@@ -443,13 +443,13 @@ TEST_CASE ("Lights: taken kind by kind, shadows and cookies first, then the near
 	at (LightInput::Point, -5), // 1
 	at (LightInput::Spot, -1), // 2
 	at (LightInput::Point, -1), // 3
-	at (LightInput::Point, -9, true), // 4: has a shadow, so before the plain ones
+	at (LightInput::Point, -9, true), // 4: has a shadow, so after the plain ones
 	at (LightInput::Spot, -3, true, true), // 5
 	at (LightInput::Spot, -2, false, true), // 6
 	at (LightInput::Tube, 0), // 7
 	at (LightInput::Point, -1), // 8: as near as 3, listed later
     };
-    REQUIRE (LightBuffer::order (lights, { 0, 0, -1 }) == std::vector<size_t> { 4, 3, 8, 1, 5, 6, 2, 7, 0 });
+    REQUIRE (LightBuffer::order (lights, { 0, 0, -1 }) == std::vector<size_t> { 3, 8, 1, 4, 2, 6, 5, 7, 0 });
 }
 
 TEST_CASE ("Lights: what materials read of each kind, and lights past the count left out") {

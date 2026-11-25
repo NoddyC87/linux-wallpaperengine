@@ -956,6 +956,7 @@ void CScene::updateLights () {
 	    input.volumetric = light->castVolumetrics;
 	    input.density = light->density->value->getFloat ();
 	    input.volumetricsExponent = light->volumetricsExponent->value->getFloat ();
+	    input.sourceSize = light->lightSourceSize;
 	    lights.push_back (input);
 	}
 	this->m_lightBuffer.fill (
@@ -976,15 +977,23 @@ void CScene::updateLights () {
 	}
 	const auto* light = object->as<Light> ();
 	const CObject* drawn = this->getObject (light->id);
-	if (drawn == nullptr || !drawn->isEffectivelyVisible () || light->slot < 0 || light->slot > 3) {
+	if (light->slot < 0 || light->slot > 3) {
 	    continue;
 	}
-	// in the space layers are drawn in, which is the scene's own space in 3D scenes
+	// in the space layers are drawn in, which is the scene's own space in 3D scenes; written
+	// for every light holding the place, as Wallpaper Engine does
 	this->m_lightPositions[light->slot]
 	    = glm::vec3 (this->getSceneToDraw (*light) * this->getWorldMatrix (*light)[3]);
-	this->m_lightColours[light->slot] = glm::vec4 (
-	    light->color->value->getVec3 () * light->intensity->value->getFloat (), light->radius->value->getFloat ()
-	);
+	// only the older kind ("point") lights older materials; any other light, or a hidden one,
+	// leaves the place dark with a radius of 1
+	if (light->kind == "point" && drawn != nullptr && drawn->isEffectivelyVisible ()) {
+	    this->m_lightColours[light->slot] = glm::vec4 (
+		light->color->value->getVec3 () * light->intensity->value->getFloat (),
+		light->radius->value->getFloat ()
+	    );
+	} else {
+	    this->m_lightColours[light->slot] = glm::vec4 (0.0f, 0.0f, 0.0f, 1.0f);
+	}
     }
 }
 

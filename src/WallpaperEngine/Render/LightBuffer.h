@@ -71,6 +71,8 @@ struct LightInput {
     bool volumetric = false;
     float density = 2.0f;
     float volumetricsExponent = 1.0f;
+    /** `lightsourcesize`: the nearest a shadow is seen from, when larger than 0.05 */
+    float sourceSize = 0.0f;
 };
 
 /** A point or spot light that shows in the air, as the pass that draws the glow needs it */

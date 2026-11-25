@@ -154,8 +154,9 @@ CullingMode MaterialParser::parseCullMode (const std::string& mode) {
 	return CullingMode_Normal;
     }
 
-    sLog.error ("Unknown culling mode: ", mode, " defaulting to nocull");
-    return CullingMode_Disable;
+    // an unknown name takes the first of Wallpaper Engine's list, as it does
+    sLog.error ("Unknown culling mode: ", mode, " defaulting to normal");
+    return CullingMode_Normal;
 }
 
 DepthtestMode MaterialParser::parseDepthtestMode (const std::string& mode) {
@@ -167,8 +168,8 @@ DepthtestMode MaterialParser::parseDepthtestMode (const std::string& mode) {
 	return DepthtestMode_Enabled;
     }
 
-    sLog.error ("Unknown depthtest mode: ", mode, " defaulting to disabled");
-    return DepthtestMode_Disabled;
+    sLog.error ("Unknown depthtest mode: ", mode, " defaulting to enabled");
+    return DepthtestMode_Enabled;
 }
 
 DepthwriteMode MaterialParser::parseDepthwriteMode (const std::string& mode) {
@@ -180,6 +181,6 @@ DepthwriteMode MaterialParser::parseDepthwriteMode (const std::string& mode) {
 	return DepthwriteMode_Enabled;
     }
 
-    sLog.error ("Unknown depthwrite mode: ", mode, " defaulting to disabled");
-    return DepthwriteMode_Disabled;
+    sLog.error ("Unknown depthwrite mode: ", mode, " defaulting to enabled");
+    return DepthwriteMode_Enabled;
 }

@@ -56,20 +56,44 @@ SceneUniquePtr WallpaperParser::parseScene (const JSON& file, Project& project) 
 		if (!list.has_value () || !list->is_array ()) {
 		    continue;
 		}
+		// as Wallpaper Engine reads them: the list stops at the first entry that is not a
+		// path with places, `disabled` paths and places are left out, a place without a time
+		// gets its share of the duration, and a missing eye or centre is the origin
 		for (const auto& entry : *list) {
+		    if (!entry.is_object ()) {
+			break;
+		    }
+		    const auto keys = entry.optional ("transforms");
+		    if (!keys.has_value () || !keys->is_array () || keys->empty ()) {
+			break;
+		    }
+		    if (entry.optional ("disabled", false)) {
+			continue;
+		    }
 		    CameraPath path { .duration = entry.optional ("duration", 0.0f) };
-		    if (const auto keys = entry.optional ("transforms"); keys.has_value () && keys->is_array ()) {
-			for (const auto& key : *keys) {
-			    path.keys.push_back (
-				{
-				    .time = key.optional ("timestamp", 0.0f),
-				    .eye = key.optional<glm::vec3> ("eye", glm::vec3 (0.0f)),
-				    .center = key.optional<glm::vec3> ("center", glm::vec3 (0.0f, 0.0f, -1.0f)),
-				    .up = key.optional<glm::vec3> ("up", glm::vec3 (0.0f, 1.0f, 0.0f)),
-				    .zoom = key.optional ("zoom", 1.0f),
-				}
-			    );
+		    const size_t count = keys->size ();
+		    for (size_t index = 0; index < count; index++) {
+			const auto& key = (*keys)[index];
+			if (!key.is_object () || key.optional ("disabled", false)) {
+			    continue;
 			}
+			const float share = count > 1
+			    ? static_cast<float> (index) / static_cast<float> (count - 1) * path.duration
+			    : 0.0f;
+			glm::vec3 up = key.optional<glm::vec3> ("up", glm::vec3 (0.0f));
+			if (glm::length (up) < 1e-6f) {
+			    // the engine keeps a zero up; a view cannot be built from one
+			    up = glm::vec3 (0.0f, 1.0f, 0.0f);
+			}
+			path.keys.push_back (
+			    {
+				.time = key.optional ("timestamp", share),
+				.eye = key.optional<glm::vec3> ("eye", glm::vec3 (0.0f)),
+				.center = key.optional<glm::vec3> ("center", glm::vec3 (0.0f)),
+				.up = up,
+				.zoom = key.optional ("zoom", 1.0f),
+			    }
+			);
 		    }
 		    if (!path.keys.empty ()) {
 			std::ranges::stable_sort (path.keys, {}, &CameraKey::time);
