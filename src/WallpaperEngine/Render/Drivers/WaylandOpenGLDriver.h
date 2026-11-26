@@ -17,6 +17,9 @@
 #include "WallpaperEngine/Render/Drivers/Output/WaylandOutputViewport.h"
 #include "WallpaperEngine/Render/Drivers/VideoDriver.h"
 
+struct wp_fractional_scale_manager_v1;
+struct wp_viewporter;
+
 namespace WallpaperEngine::Application {
 class ApplicationContext;
 class WallpaperApplication;
@@ -56,6 +59,9 @@ public:
 	zwlr_layer_shell_v1* layerShell = nullptr;
 	wl_seat* seat = nullptr;
 	zxdg_output_manager_v1* xdgOutputManager = nullptr;
+	/** Fractional scaling (both or neither are used): exact pixels at 125%, 150%... */
+	wp_fractional_scale_manager_v1* fractionalScaleManager = nullptr;
+	wp_viewporter* viewporter = nullptr;
     };
 
     explicit WaylandOpenGLDriver (ApplicationContext& context, WallpaperApplication& app);

@@ -50,7 +50,8 @@ void WaylandMouseInput::update () {
 	    continue;
 	}
 
-	this->m_pos = { localX * viewport->scale, (viewport->size.y - localY) * viewport->scale };
+	const double by = viewport->bufferScale ();
+	this->m_pos = { localX * by, (viewport->size.y - localY) * by };
 	return;
     }
 
@@ -77,8 +78,8 @@ glm::dvec2 WaylandMouseInput::position () const {
     }
 
     return {
-	static_cast<double> (viewport->size.x * viewport->scale) / 2.0,
-	static_cast<double> (viewport->size.y * viewport->scale) / 2.0,
+	static_cast<double> (viewport->bufferSize ().x) / 2.0,
+	static_cast<double> (viewport->bufferSize ().y) / 2.0,
     };
 }
 

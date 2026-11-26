@@ -5,6 +5,8 @@
 #define namespace _namespace
 #define static
 extern "C" {
+#include "fractional-scale-v1-protocol.h"
+#include "viewporter-protocol.h"
 #include "wlr-layer-shell-unstable-v1-protocol.h"
 #include "xdg-output-unstable-v1-protocol.h"
 #include "xdg-shell-protocol.h"
@@ -20,7 +22,7 @@ static void handleLSConfigure (void* data, zwlr_layer_surface_v1* surface, uint3
     const auto viewport = static_cast<WaylandOutputViewport*> (data);
     viewport->size = { w, h };
     viewport->logicalSize = { w, h };
-    viewport->viewport = { 0, 0, viewport->size.x * viewport->scale, viewport->size.y * viewport->scale };
+    viewport->updateViewportRect ();
     viewport->resize ();
 
     zwlr_layer_surface_v1_ack_configure (surface, serial);
@@ -49,7 +51,7 @@ static void mode (void* data, wl_output* output, uint32_t flags, int32_t width, 
 
     // update viewport size (physical pixels; logicalSize comes from xdg-output or layer shell configure)
     viewport->size = { width, height };
-    viewport->viewport = { 0, 0, viewport->size.x * viewport->scale, viewport->size.y * viewport->scale };
+    viewport->updateViewportRect ();
 
     if (viewport->layerSurface) {
 	viewport->resize ();
@@ -66,6 +68,7 @@ static void scale (void* data, wl_output* wl_output, int32_t scale) {
     const auto viewport = static_cast<WaylandOutputViewport*> (data);
 
     viewport->scale = scale;
+    viewport->updateViewportRect ();
 
     if (viewport->layerSurface) {
 	viewport->resize ();
@@ -103,6 +106,22 @@ static void surfaceFrameCallback (void* data, struct wl_callback* cb, uint32_t t
 }
 
 constexpr struct wl_callback_listener frameListener = { .done = surfaceFrameCallback };
+
+static void preferredScale (void* data, wp_fractional_scale_v1* fractionalScale, uint32_t scale120) {
+    const auto viewport = static_cast<WaylandOutputViewport*> (data);
+    if (scale120 == viewport->fractionalScale120) {
+	return;
+    }
+    viewport->fractionalScale120 = scale120;
+    viewport->updateViewportRect ();
+    sLog.out (
+	"Output ", viewport->name, ": scale ", static_cast<double> (scale120) / 120.0, ", drawing ",
+	viewport->bufferSize ().x, "x", viewport->bufferSize ().y, " pixels"
+    );
+    viewport->resize ();
+}
+
+constexpr wp_fractional_scale_v1_listener fractionalScaleListener = { .preferred_scale = preferredScale };
 
 constexpr wl_output_listener outputListener
     = { .geometry = geometry, .mode = mode, .done = done, .scale = scale, .name = name, .description = description };
@@ -201,6 +220,15 @@ void WaylandOutputViewport::setupLS () {
     wl_surface_set_opaque_region (surface, opaqueRegion);
     wl_region_destroy (opaqueRegion);
 
+    // with fractional scaling the buffer holds exactly the screen's pixels and the compositor is
+    // told the logical size it covers; without it, the next whole scale (150% draws at 200%)
+    const auto& wayland = *m_driver->getWaylandContext ();
+    if (wayland.fractionalScaleManager != nullptr && wayland.viewporter != nullptr) {
+	surfaceViewport = wp_viewporter_get_viewport (wayland.viewporter, surface);
+	fractionalScale = wp_fractional_scale_manager_v1_get_fractional_scale (wayland.fractionalScaleManager, surface);
+	wp_fractional_scale_v1_add_listener (fractionalScale, &fractionalScaleListener, this);
+    }
+
     zwlr_layer_surface_v1_set_size (layerSurface, 0, 0);
     zwlr_layer_surface_v1_set_anchor (
 	layerSurface,
@@ -215,7 +243,7 @@ void WaylandOutputViewport::setupLS () {
     wl_surface_commit (surface);
     wl_display_roundtrip (m_driver->getWaylandContext ()->display);
 
-    eglWindow = wl_egl_window_create (surface, size.x * scale, size.y * scale);
+    eglWindow = wl_egl_window_create (surface, bufferSize ().x, bufferSize ().y);
     eglSurface = m_driver->getEGLContext ()->eglCreatePlatformWindowSurfaceEXT (
 	m_driver->getEGLContext ()->display, m_driver->getEGLContext ()->config, eglWindow, nullptr
     );
@@ -273,7 +301,12 @@ void WaylandOutputViewport::swapOutput () {
     frameCallback = wl_surface_frame (surface);
     wl_callback_add_listener (frameCallback, &frameListener, this);
     eglSwapBuffers (m_driver->getEGLContext ()->display, this->eglSurface);
-    wl_surface_set_buffer_scale (surface, scale);
+    if (this->surfaceViewport != nullptr && this->fractionalScale120 > 0) {
+	wl_surface_set_buffer_scale (surface, 1);
+	wp_viewport_set_destination (this->surfaceViewport, this->size.x, this->size.y);
+    } else {
+	wl_surface_set_buffer_scale (surface, scale);
+    }
     wl_surface_damage_buffer (surface, 0, 0, INT32_MAX, INT32_MAX);
     wl_surface_commit (surface);
 }
@@ -283,7 +316,7 @@ void WaylandOutputViewport::resize () {
 	return;
     }
 
-    wl_egl_window_resize (this->eglWindow, this->size.x * this->scale, this->size.y * this->scale, 0, 0);
+    wl_egl_window_resize (this->eglWindow, this->bufferSize ().x, this->bufferSize ().y, 0, 0);
 
     this->getDriver ()->getOutput ().reset ();
 }

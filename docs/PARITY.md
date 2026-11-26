@@ -993,6 +993,7 @@ the rows are `inferred` until a capture of the same gallery exists.
 | One long-lived engine owning every monitor | missing | A1a | One process per wallpaper today |
 | Switching wallpapers without a restart | done | F0b | Control verb `open` |
 | Background surface on Wayland (layer shell) | done | A1a | |
+| Fractional display scaling (125%, 150%...) on Wayland | done | A1a | With the compositor's fractional-scale and viewporter protocols the buffer has exactly the screen's pixels (Windows draws at the monitor's pixels); without them the next whole scale, as before |
 | Background on the X11 root window | done | A1a | |
 | Run in a window | done | A1a | `--window` |
 | A different wallpaper per monitor | partial | A1a | Renderer supports it; the front end shows one everywhere |
@@ -1596,7 +1597,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 15. Web | 2 | 5 | 24 | 0 | 0 | 0 | 31 |
 | 16. 3D and lighting | 1 | 3 | 15 | 0 | 10 | 0 | 29 |
 | 17. Puppets | 6 | 1 | 8 | 0 | 5 | 0 | 20 |
-| 18. Engine process, monitors, playback rules | 18 | 10 | 8 | 0 | 0 | 0 | 36 |
+| 18. Engine process, monitors, playback rules | 18 | 10 | 9 | 0 | 0 | 0 | 37 |
 | 19. Control interface | 19 | 4 | 15 | 0 | 0 | 3 | 41 |
 | 20. Playlists and transitions | 44 | 7 | 1 | 0 | 0 | 0 | 52 |
 | 21. Configuration keys | 70 | 14 | 3 | 0 | 0 | 0 | 87 |
@@ -1608,4 +1609,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **400** | **164** | **535** | **0** | **110** | **40** | **1249** |
+| **Total** | **400** | **164** | **536** | **0** | **110** | **40** | **1250** |
