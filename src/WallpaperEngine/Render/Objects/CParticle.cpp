@@ -1262,6 +1262,7 @@ void CParticle::setupPass () {
 	m_refractFBO = m_passFBOProvider->create (
 	    "_rt_FullFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, { w, h }, { w, h }
 	);
+	getScene ().followSceneSize (m_refractFBO);
     }
 
     // Create CPass with the WP particle shader

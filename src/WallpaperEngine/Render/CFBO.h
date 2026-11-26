@@ -67,6 +67,11 @@ public:
      * "swap" step of effects that carry a result over to the next frame
      */
     void swapContents (CFBO& other);
+    /**
+     * Gives the target a new size, keeping its name, format, sampling, depth buffer, samples and
+     * smaller copies; whoever holds it keeps using it. What it held is lost (it starts clear).
+     */
+    void resize (uint32_t width, uint32_t height) const;
 
     void incrementUsageCount () const override;
     void decrementUsageCount () const override;
@@ -81,9 +86,12 @@ private:
     mutable GLuint m_sampledColour = GL_NONE;
     mutable bool m_sampledAhead = false;
     mutable uint32_t m_mipmaps = 1;
+    /** Samples of the depth buffer and multisampled colour, when there are any */
+    mutable int m_samples = 1;
+    mutable bool m_depthPicture = false;
     void resolve () const;
     GLuint m_texture = GL_NONE;
-    glm::vec4 m_resolution = {};
+    mutable glm::vec4 m_resolution = {};
     float m_scale = 0;
     std::string m_name = "";
     mutable TextureFormat m_format = TextureFormat_UNKNOWN;

@@ -4,6 +4,61 @@
 
 using namespace WallpaperEngine::Render;
 
+namespace {
+struct PixelFormat {
+    GLint internal;
+    GLenum layout;
+    GLenum type;
+};
+
+/** The format of a target's pixels: 8-bit RGBA unless the effect asks for something else */
+PixelFormat pixelFormat (const TextureFormat format) {
+    GLint internal = GL_RGBA8;
+    GLenum layout = GL_RGBA;
+    GLenum type = GL_UNSIGNED_BYTE;
+    switch (format) {
+	case TextureFormat_RGB888:
+	    internal = GL_RGB8;
+	    layout = GL_RGB;
+	    break;
+	case TextureFormat_RG88:
+	    internal = GL_RG8;
+	    layout = GL_RG;
+	    break;
+	case TextureFormat_R8:
+	    internal = GL_R8;
+	    layout = GL_RED;
+	    break;
+	case TextureFormat_RG1616f:
+	    internal = GL_RG16F;
+	    layout = GL_RG;
+	    type = GL_HALF_FLOAT;
+	    break;
+	case TextureFormat_R16f:
+	    internal = GL_R16F;
+	    layout = GL_RED;
+	    type = GL_HALF_FLOAT;
+	    break;
+	case TextureFormat_RGBA16161616f:
+	    internal = GL_RGBA16F;
+	    type = GL_HALF_FLOAT;
+	    break;
+	case TextureFormat_RGB161616f:
+	    internal = GL_RGB16F;
+	    layout = GL_RGB;
+	    type = GL_HALF_FLOAT;
+	    break;
+	case TextureFormat_RGBa1010102:
+	    internal = GL_RGB10_A2;
+	    type = GL_UNSIGNED_INT_2_10_10_10_REV;
+	    break;
+	default:
+	    break;
+    }
+    return { internal, layout, type };
+}
+} // namespace
+
 CFBO::CFBO (
     std::string name, const TextureFormat format, const uint32_t flags, const float scale, uint32_t realWidth,
     uint32_t realHeight, uint32_t textureWidth, uint32_t textureHeight
@@ -19,49 +74,7 @@ CFBO::CFBO (
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
     // give OpenGL an empty image
     {
-	// the format of the target's pixels: 8-bit RGBA unless the effect asks for something else
-	GLint internal = GL_RGBA8;
-	GLenum layout = GL_RGBA;
-	GLenum type = GL_UNSIGNED_BYTE;
-	switch (format) {
-	    case TextureFormat_RGB888:
-		internal = GL_RGB8;
-		layout = GL_RGB;
-		break;
-	    case TextureFormat_RG88:
-		internal = GL_RG8;
-		layout = GL_RG;
-		break;
-	    case TextureFormat_R8:
-		internal = GL_R8;
-		layout = GL_RED;
-		break;
-	    case TextureFormat_RG1616f:
-		internal = GL_RG16F;
-		layout = GL_RG;
-		type = GL_HALF_FLOAT;
-		break;
-	    case TextureFormat_R16f:
-		internal = GL_R16F;
-		layout = GL_RED;
-		type = GL_HALF_FLOAT;
-		break;
-	    case TextureFormat_RGBA16161616f:
-		internal = GL_RGBA16F;
-		type = GL_HALF_FLOAT;
-		break;
-	    case TextureFormat_RGB161616f:
-		internal = GL_RGB16F;
-		layout = GL_RGB;
-		type = GL_HALF_FLOAT;
-		break;
-	    case TextureFormat_RGBa1010102:
-		internal = GL_RGB10_A2;
-		type = GL_UNSIGNED_INT_2_10_10_10_REV;
-		break;
-	    default:
-		break;
-	}
+	const auto [internal, layout, type] = pixelFormat (format);
 	glTexImage2D (GL_TEXTURE_2D, 0, internal, textureWidth, textureHeight, 0, layout, type, nullptr);
     }
     // label stuff for debugging
@@ -193,6 +206,7 @@ void CFBO::updateMipmaps () const {
 }
 
 void CFBO::makeDepthPicture () const {
+    this->m_depthPicture = true;
     GLint previous = 0;
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &previous);
     glBindTexture (GL_TEXTURE_2D, this->m_texture);
@@ -228,6 +242,7 @@ void CFBO::addDepth (int samples) const {
     GLint limit = 1;
     glGetIntegerv (GL_MAX_SAMPLES, &limit);
     samples = std::clamp (samples, 1, std::max (limit, 1));
+    this->m_samples = samples;
     const auto width = static_cast<GLsizei> (this->m_resolution.x);
     const auto height = static_cast<GLsizei> (this->m_resolution.y);
 
@@ -354,4 +369,66 @@ void CFBO::swapContents (CFBO& other) {
     std::swap (this->m_flags, other.m_flags);
     std::swap (this->m_scale, other.m_scale);
     std::swap (this->m_frames, other.m_frames);
+}
+
+void CFBO::resize (const uint32_t width, const uint32_t height) const {
+    const uint32_t w = std::max (width, 1u);
+    const uint32_t h = std::max (height, 1u);
+    if (static_cast<uint32_t> (this->m_resolution.x) == w && static_cast<uint32_t> (this->m_resolution.y) == h) {
+	return;
+    }
+    this->m_resolution = { w, h, w, h };
+    for (const auto& frame : this->m_frames) {
+	frame->width1 = frame->width2 = static_cast<float> (w);
+	frame->height1 = frame->height2 = static_cast<float> (h);
+    }
+
+    glBindTexture (GL_TEXTURE_2D, this->m_texture);
+    if (this->m_depthPicture) {
+	glTexImage2D (
+	    GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, static_cast<GLsizei> (w), static_cast<GLsizei> (h), 0,
+	    GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr
+	);
+    } else {
+	const auto [internal, layout, type] = pixelFormat (this->m_format);
+	glTexImage2D (
+	    GL_TEXTURE_2D, 0, internal, static_cast<GLsizei> (w), static_cast<GLsizei> (h), 0, layout, type, nullptr
+	);
+    }
+    if (this->m_mipmaps > 1) {
+	uint32_t levels = 1;
+	for (uint32_t size = std::max (w, h); size > 1; size /= 2) {
+	    levels++;
+	}
+	this->m_mipmaps = levels;
+	glGenerateMipmap (GL_TEXTURE_2D);
+    }
+    glBindTexture (GL_TEXTURE_2D, 0);
+
+    if (this->m_depthbuffer != GL_NONE) {
+	glBindRenderbuffer (GL_RENDERBUFFER, this->m_depthbuffer);
+	if (this->m_samples > 1) {
+	    glRenderbufferStorageMultisample (
+		GL_RENDERBUFFER, this->m_samples, GL_DEPTH_COMPONENT32F, static_cast<GLsizei> (w),
+		static_cast<GLsizei> (h)
+	    );
+	} else {
+	    glRenderbufferStorage (
+		GL_RENDERBUFFER, GL_DEPTH_COMPONENT32F, static_cast<GLsizei> (w), static_cast<GLsizei> (h)
+	    );
+	}
+    }
+    if (this->m_sampledColour != GL_NONE) {
+	glBindRenderbuffer (GL_RENDERBUFFER, this->m_sampledColour);
+	glRenderbufferStorageMultisample (
+	    GL_RENDERBUFFER, this->m_samples, this->m_format == TextureFormat_RGBA16161616f ? GL_RGBA16F : GL_RGBA8,
+	    static_cast<GLsizei> (w), static_cast<GLsizei> (h)
+	);
+	this->m_sampledAhead = false;
+    }
+    glBindRenderbuffer (GL_RENDERBUFFER, 0);
+
+    if (!this->m_depthPicture) {
+	this->clear (glm::vec4 (0.0f));
+    }
 }

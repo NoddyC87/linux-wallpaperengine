@@ -117,6 +117,37 @@ public:
     [[nodiscard]] std::shared_ptr<const CFBO> captureFrame ();
 
     /**
+     * The scene is drawn at the size the screens show it (Wallpaper Engine's frame buffer is the
+     * window's size), not at the scene's own size: a big scene on a small screen is drawn small,
+     * a small one on a big screen big. Targets made at the frame buffer's size (or a part of it)
+     * follow it here when it changes: screens added or changed, or a new fit mode.
+     */
+    void followSceneSize (const std::shared_ptr<const CFBO>& target, uint32_t divisor = 1);
+    /**
+     * How many pixels per scene unit a screen of `viewport` shows a scene of `scene` units with
+     * these texture coordinates (the part of the scene it shows); 0 when nothing is shown
+     */
+    [[nodiscard]] static float shownScale (
+	glm::ivec2 scene, const glm::ivec4& viewport, float ustart, float uend, float vstart, float vend
+    );
+    /**
+     * The frame buffer for a scene of `scene` units drawn at `scale` pixels per unit: the scene's
+     * shape, at most `limit` pixels along either side, at least 8
+     */
+    [[nodiscard]] static glm::uvec2 renderSizeFor (glm::ivec2 scene, float scale, int limit);
+    /** `g_Screen` (frame buffer width, height and their ratio) and `g_TexelSize`, kept up to date */
+    [[nodiscard]] const glm::vec3* getScreenUniform () const { return &this->m_screenUniform; }
+    [[nodiscard]] const glm::vec2* getTexelSizeUniform () const { return &this->m_texelSizeUniform; }
+    [[nodiscard]] const glm::vec2* getTexelSizeHalfUniform () const { return &this->m_texelSizeHalfUniform; }
+    /** The size the scene is drawn at now, in pixels */
+    [[nodiscard]] glm::uvec2 getRenderSize () const {
+	// video and web wallpapers are drawn at their own size, which they learn once playing
+	return this->drawsAtShownSize () && this->m_renderSize.x > 0 && this->m_renderSize.y > 0
+	    ? this->m_renderSize
+	    : glm::uvec2 (std::max (this->getWidth (), 1), std::max (this->getHeight (), 1));
+    }
+
+    /**
      * Updates the UVs coordinates if window/screen/vflip/projection has changed
      */
     void updateUVs (const glm::ivec4& viewport, const bool vflip);
@@ -187,6 +218,9 @@ protected:
      */
     void setupFramebuffers ();
 
+    /** Whether the wallpaper is drawn at the size it is shown (scenes) or at its own size (video, web) */
+    [[nodiscard]] virtual bool drawsAtShownSize () const { return false; }
+
     const Wallpaper& m_wallpaperData;
 
     [[nodiscard]] const Wallpaper& getWallpaperData () const;
@@ -228,5 +262,16 @@ private:
     std::optional<SpanInfo> m_spanInfo = std::nullopt;
     /** Frame counter to avoid redundant renderFrame calls when shared across viewports */
     uint32_t m_lastRenderedFrame = UINT32_MAX;
+
+    /** Pixels per scene unit the screens showed this wallpaper at, the largest of this frame's screens */
+    float m_shownScale = 0.0f;
+    glm::uvec2 m_renderSize = { 0, 0 };
+    glm::vec3 m_screenUniform = glm::vec3 (1.0f);
+    glm::vec2 m_texelSizeUniform = glm::vec2 (1.0f);
+    glm::vec2 m_texelSizeHalfUniform = glm::vec2 (0.5f);
+    void setRenderSize (glm::uvec2 size);
+    std::vector<std::pair<std::weak_ptr<const CFBO>, uint32_t>> m_sizeFollowers = {};
+    /** Draws the scene at `scale` pixels per scene unit from now on (within what the GPU allows) */
+    void applyRenderScale (float scale);
 };
 } // namespace WallpaperEngine::Render

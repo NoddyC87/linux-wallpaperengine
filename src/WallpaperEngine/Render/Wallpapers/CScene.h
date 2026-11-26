@@ -145,6 +145,7 @@ public:
 
 protected:
     void renderFrame (const glm::ivec4& viewport) override;
+    [[nodiscard]] bool drawsAtShownSize () const override { return true; }
     void updateMouse (const glm::ivec4& viewport);
 
     friend class CWallpaper;

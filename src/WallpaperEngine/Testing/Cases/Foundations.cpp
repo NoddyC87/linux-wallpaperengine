@@ -913,3 +913,32 @@ TEST_CASE ("Fragment inputs a shader writes get a writable copy") {
     const std::string untouched = "varying vec2 v_TexCoord;\nvoid main() { gl_FragColor = vec4(v_TexCoord, 0, 1); }\n";
     REQUIRE (ShaderUnit::applyWritableFragmentInputs (untouched) == untouched);
 }
+
+TEST_CASE ("Scenes are drawn at the size the screens show them") {
+    using WallpaperEngine::Render::CWallpaper;
+    const glm::ivec2 ultrawide { 7680, 2160 };
+    const glm::ivec4 screen { 0, 0, 1920, 1080 };
+
+    // cover: the middle half of the width fills the screen, so half a pixel per scene unit
+    REQUIRE (CWallpaper::shownScale (ultrawide, screen, 0.25f, 0.75f, 1.0f, 0.0f) == Catch::Approx (0.5f));
+    // fit: the whole width in 1920 pixels, bars above and below
+    REQUIRE (CWallpaper::shownScale (ultrawide, screen, 0.0f, 1.0f, 1.5f, -0.5f) == Catch::Approx (0.25f));
+    // stretch: sharp along the side that is squeezed least
+    REQUIRE (CWallpaper::shownScale (ultrawide, screen, 0.0f, 1.0f, 1.0f, 0.0f) == Catch::Approx (0.5f));
+    // a flipped picture shows the same amount
+    REQUIRE (CWallpaper::shownScale (ultrawide, screen, 0.75f, 0.25f, 0.0f, 1.0f) == Catch::Approx (0.5f));
+    // one screen of a span across two shows its slice
+    REQUIRE (CWallpaper::shownScale ({ 3840, 1080 }, screen, 0.0f, 0.5f, 1.0f, 0.0f) == Catch::Approx (1.0f));
+    // a small scene on a 4K screen is drawn bigger
+    REQUIRE (CWallpaper::shownScale ({ 1920, 1080 }, { 0, 0, 3840, 2160 }, 0.0f, 1.0f, 1.0f, 0.0f) == Catch::Approx (2.0f));
+    // nothing shown (a hidden or zero-sized output) asks for nothing
+    REQUIRE (CWallpaper::shownScale (ultrawide, { 0, 0, 0, 0 }, 0.0f, 1.0f, 1.0f, 0.0f) == 0.0f);
+    REQUIRE (CWallpaper::shownScale (ultrawide, screen, 0.5f, 0.5f, 1.0f, 0.0f) == 0.0f);
+
+    REQUIRE (CWallpaper::renderSizeFor (ultrawide, 0.5f, 16384) == glm::uvec2 (3840, 1080));
+    REQUIRE (CWallpaper::renderSizeFor ({ 1920, 1080 }, 2.0f, 16384) == glm::uvec2 (3840, 2160));
+    // what the GPU cannot hold is drawn as big as it can, in the scene's shape
+    REQUIRE (CWallpaper::renderSizeFor ({ 1920, 1080 }, 4.0f, 4096) == glm::uvec2 (4096, 2304));
+    // never smaller than the eighth-size glow targets can follow
+    REQUIRE (CWallpaper::renderSizeFor ({ 1920, 1080 }, 0.001f, 16384) == glm::uvec2 (8, 8));
+}

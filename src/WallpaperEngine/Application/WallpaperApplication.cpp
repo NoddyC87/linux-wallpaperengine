@@ -1340,8 +1340,8 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	glFinish ();
 
 	// make room for storing the pixel of this viewport
-	const int readWidth = wallpaper->getWidth ();
-	const int readHeight = wallpaper->getHeight ();
+	const int readWidth = static_cast<int> (wallpaper->getRenderSize ().x);
+	const int readHeight = static_cast<int> (wallpaper->getRenderSize ().y);
 	const auto bufferSize = readWidth * readHeight * 3;
 	auto* buffer = new uint8_t[bufferSize];
 
@@ -1684,8 +1684,8 @@ void WallpaperApplication::setup () {
 	sLog.exception ("Demo mode only supports one background");
     }
 
-    int width = this->m_renderContext->getWallpapers ().begin ()->second->getWidth ();
-    int height = this->m_renderContext->getWallpapers ().begin ()->second->getHeight ();
+    int width = this->m_renderContext->getWallpapers ().begin ()->second->getRenderSize ().x;
+    int height = this->m_renderContext->getWallpapers ().begin ()->second->getRenderSize ().y;
     std::vector<uint8_t> pixels (width * height * 3);
     bool initialized = false;
     int frame = 0;
@@ -1784,8 +1784,8 @@ void WallpaperApplication::render () {
 	// because of size changes
 	if (m_videoDriver->getFrameCounter () > (uint32_t)this->m_context.settings.render.maximumFPS) {
 	    if (!initialized) {
-		width = this->m_renderContext->getWallpapers ().begin ()->second->getWidth ();
-		height = this->m_renderContext->getWallpapers ().begin ()->second->getHeight ();
+		width = this->m_renderContext->getWallpapers ().begin ()->second->getRenderSize ().x;
+		height = this->m_renderContext->getWallpapers ().begin ()->second->getRenderSize ().y;
 		pixels.reserve (width * height * 3);
 		init_encoder ("output.webm", width, height);
 		initialized = true;

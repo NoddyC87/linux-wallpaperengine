@@ -177,6 +177,10 @@ CScene::CScene (
 	    { sceneWidth, sceneHeight }
 	);
     }
+    if (this->m_shadowAtlas.tileSize == 0) {
+	// only a stand-in for shaders that declare it: no bigger than the frame buffer
+	this->followSceneSize (this->_rt_shadowAtlas);
+    }
     this->alias ("_alias_lightCookie", "_rt_shadowAtlas");
 
     // Wallpaper Engine stops at 2048 layers
@@ -214,6 +218,10 @@ CScene::CScene (
 	"_rt_Bloom", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, { sceneWidth / 8, sceneHeight / 8 },
 	{ sceneWidth / 8, sceneHeight / 8 }
     );
+    // the glow's targets are fractions of the frame buffer, which is the size the screens show
+    this->followSceneSize (this->_rt_4FrameBuffer, 4);
+    this->followSceneSize (this->_rt_8FrameBuffer, 8);
+    this->followSceneSize (this->_rt_Bloom, 8);
 
     //
     // Had to get a little creative with the effects to achieve the same bloom effect without any custom code
@@ -270,6 +278,9 @@ CScene::CScene (
     if (scene->camera.bloom.enabled->value->getBool () && !this->m_hdr) {
 	this->m_bloomObjectData = ObjectParser::parse (bloom, scene->project);
 	this->m_bloomObject = this->createObject (*this->m_bloomObjectData);
+	if (this->m_bloomObject != nullptr && this->m_bloomObject->is<Objects::CImage> ()) {
+	    this->m_bloomObject->as<Objects::CImage> ()->followSceneSize ();
+	}
 
 	this->m_objectsByRenderOrder.push_back (this->m_bloomObject);
     }
@@ -795,6 +806,7 @@ std::shared_ptr<const CFBO> CScene::getReflectionPicture () {
 	this->m_reflection
 	    = this->create ("_rt_MipMappedFrameBuffer", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0, size, size);
 	this->m_reflection->enableMipmaps ();
+	this->followSceneSize (this->m_reflection);
     }
     return this->m_reflection;
 }

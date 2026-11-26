@@ -27,6 +27,11 @@ class CImage final : public CRenderable {
     friend CObject;
 
 public:
+    /**
+     * The layer's own targets follow the size the scene is drawn at instead of the layer's size:
+     * for the scene-sized layer that draws the glow (bloom), which works on the frame itself
+     */
+    void followSceneSize () const;
     CImage (Wallpapers::CScene& scene, const Image& image);
     ~CImage () override;
 

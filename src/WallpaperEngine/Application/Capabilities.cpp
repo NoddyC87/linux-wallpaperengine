@@ -28,6 +28,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     caps["scaling"] = { "cover", "fit", "stretch", "free", "zoom" };
     caps["scene"] = {
 	{ "projection", { "orthographic" } },
+	{ "frameBuffer", "shown-size" },
 	{ "general",
 	  { "ambientcolor",
 	    "skylightcolor",

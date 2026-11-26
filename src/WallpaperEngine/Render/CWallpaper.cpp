@@ -4,6 +4,7 @@
 #include "WallpaperEngine/Render/Wallpapers/CVideo.h"
 #include "WallpaperEngine/Render/Wallpapers/CWeb.h"
 #include <algorithm>
+#include <cmath>
 
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
@@ -290,18 +291,6 @@ void CWallpaper::render (
 	? glm::ivec4 { 0, 0, this->m_spanInfo->totalBounds.z, this->m_spanInfo->totalBounds.w }
 	: viewport;
 
-#if !NDEBUG
-    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Rendering scene");
-#endif /* !NDEBUG */
-    if (needsSceneRender) {
-	this->renderFrame (sceneViewport);
-	this->m_lastRenderedFrame = currentFrame;
-    }
-#if !NDEBUG
-    glPopDebugGroup ();
-    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Rendering scene to output");
-#endif /* !NDEBUG */
-
     float ustart, uend, vstart, vend;
 
     if (this->m_spanInfo.has_value ()) {
@@ -352,6 +341,30 @@ void CWallpaper::render (
 	vstart = uvs.vstart;
 	vend = uvs.vend;
     }
+
+    // The scene is drawn at the size the screens show it. Every screen this wallpaper is on says
+    // how big it shows it; a frame is drawn at the largest size the screens of the frame before
+    // asked for (the very first frame at its first screen's)
+    const float shown
+	= shownScale ({ this->getWidth (), this->getHeight () }, viewport, ustart, uend, vstart, vend);
+    if (needsSceneRender) {
+	this->applyRenderScale (this->m_shownScale > 0.0f ? this->m_shownScale : shown);
+	this->m_shownScale = shown;
+    } else {
+	this->m_shownScale = std::max (this->m_shownScale, shown);
+    }
+
+#if !NDEBUG
+    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Rendering scene");
+#endif /* !NDEBUG */
+    if (needsSceneRender) {
+	this->renderFrame (sceneViewport);
+	this->m_lastRenderedFrame = currentFrame;
+    }
+#if !NDEBUG
+    glPopDebugGroup ();
+    glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, "Rendering scene to output");
+#endif /* !NDEBUG */
 
     // per-wallpaper display options: mirror, colour options
     const DisplayOptions& display = this->getContext ().getApp ().getContext ().settings.render.display;
@@ -418,8 +431,10 @@ void CWallpaper::render (
 void CWallpaper::setPause (bool newState) { }
 
 void CWallpaper::setupFramebuffers () {
-    const uint32_t width = this->getWidth ();
-    const uint32_t height = this->getHeight ();
+    // the scene's own size until a screen says how big it is shown
+    const uint32_t width = std::max (this->getWidth (), 1);
+    const uint32_t height = std::max (this->getHeight (), 1);
+    this->setRenderSize ({ width, height });
     const uint32_t clamp = this->m_state.getClampingMode ();
 
     // create framebuffer for the scene
@@ -446,11 +461,99 @@ std::shared_ptr<const CFBO> CWallpaper::findFBO (const std::string& name) const 
 
 std::shared_ptr<const CFBO> CWallpaper::getFBO () const { return this->m_sceneFBO; }
 
+void CWallpaper::setRenderSize (const glm::uvec2 size) {
+    this->m_renderSize = size;
+    const glm::vec2 pixels (std::max (size.x, 1u), std::max (size.y, 1u));
+    this->m_screenUniform = glm::vec3 (pixels, pixels.x / pixels.y);
+    this->m_texelSizeUniform = 1.0f / pixels;
+    this->m_texelSizeHalfUniform = 0.5f / pixels;
+}
+
+void CWallpaper::followSceneSize (const std::shared_ptr<const CFBO>& target, const uint32_t divisor) {
+    if (target == nullptr) {
+	return;
+    }
+    const uint32_t by = std::max (divisor, 1u);
+    this->m_sizeFollowers.emplace_back (target, by);
+    target->resize (std::max (this->m_renderSize.x / by, 1u), std::max (this->m_renderSize.y / by, 1u));
+}
+
+float CWallpaper::shownScale (
+    const glm::ivec2 scene, const glm::ivec4& viewport, const float ustart, const float uend, const float vstart,
+    const float vend
+) {
+    const float width = static_cast<float> (scene.x) * std::abs (uend - ustart);
+    const float height = static_cast<float> (scene.y) * std::abs (vend - vstart);
+    if (!(width > 0.0f) || !(height > 0.0f) || viewport.z <= 0 || viewport.w <= 0) {
+	return 0.0f;
+    }
+    // a stretched picture is drawn sharp along both sides
+    return std::max (static_cast<float> (viewport.z) / width, static_cast<float> (viewport.w) / height);
+}
+
+glm::uvec2 CWallpaper::renderSizeFor (const glm::ivec2 scene, float scale, const int limit) {
+    const auto sceneWidth = static_cast<float> (std::max (scene.x, 1));
+    const auto sceneHeight = static_cast<float> (std::max (scene.y, 1));
+    const auto most = static_cast<uint32_t> (std::max (limit, 8));
+    scale = std::min ({ scale, static_cast<float> (most) / sceneWidth, static_cast<float> (most) / sceneHeight });
+    return {
+	std::clamp (static_cast<uint32_t> (std::lround (sceneWidth * scale)), 8u, most),
+	std::clamp (static_cast<uint32_t> (std::lround (sceneHeight * scale)), 8u, most),
+    };
+}
+
+void CWallpaper::applyRenderScale (float scale) {
+    if (!this->drawsAtShownSize () || this->m_sceneFBO == nullptr) {
+	return;
+    }
+    const float forced = this->getContext ().getApp ().getContext ().settings.render.sceneScale;
+    if (forced > 0.0f) {
+	scale = forced;
+    }
+    if (!(scale > 0.0f) || !std::isfinite (scale)) {
+	return;
+    }
+
+    // what the GPU can hold, asked once
+    static GLint limit = 0;
+    if (limit == 0) {
+	GLint texture = 0, renderbuffer = 0, viewportDims[2] = {};
+	glGetIntegerv (GL_MAX_TEXTURE_SIZE, &texture);
+	glGetIntegerv (GL_MAX_RENDERBUFFER_SIZE, &renderbuffer);
+	glGetIntegerv (GL_MAX_VIEWPORT_DIMS, viewportDims);
+	limit = std::max (
+	    std::min (
+		{ texture > 0 ? texture : 4096, renderbuffer > 0 ? renderbuffer : 4096,
+		  viewportDims[0] > 0 ? viewportDims[0] : 4096, viewportDims[1] > 0 ? viewportDims[1] : 4096 }
+	    ),
+	    64
+	);
+    }
+    const glm::uvec2 size = renderSizeFor ({ this->getWidth (), this->getHeight () }, scale, limit);
+    if (size == this->m_renderSize) {
+	return;
+    }
+    sLog.out (
+	"Drawing the scene at ", size.x, "x", size.y, " (its own size is ", this->getWidth (), "x", this->getHeight (),
+	")"
+    );
+    this->setRenderSize (size);
+    this->m_sceneFBO->resize (size.x, size.y);
+    std::erase_if (this->m_sizeFollowers, [] (const auto& follower) { return follower.first.expired (); });
+    for (const auto& [weak, divisor] : this->m_sizeFollowers) {
+	if (const auto target = weak.lock ()) {
+	    target->resize (std::max (size.x / divisor, 1u), std::max (size.y / divisor, 1u));
+	}
+    }
+}
+
 std::shared_ptr<const CFBO> CWallpaper::captureFrame () {
     const auto width = static_cast<GLint> (this->m_sceneFBO->getRealWidth ());
     const auto height = static_cast<GLint> (this->m_sceneFBO->getRealHeight ());
 
-    if (this->m_frameCopy == nullptr) {
+    if (this->m_frameCopy != nullptr) {
+	this->m_frameCopy->resize (static_cast<uint32_t> (width), static_cast<uint32_t> (height));
+    } else {
 	this->m_frameCopy = std::make_shared<CFBO> (
 	    "_rt_FullFrameBufferCopy", TextureFormat_ARGB8888, TextureFlags_ClampUVs, 1.0f, width, height, width, height
 	);

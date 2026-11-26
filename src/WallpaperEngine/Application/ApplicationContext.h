@@ -132,6 +132,12 @@ public:
 	    int maximumFPS;
 	    /** Load textures one mip level down, halving their resolution */
 	    bool halfTextureResolution = false;
+	    /**
+	     * How big a scene is drawn: 0 draws it at the size the screens show it (as Wallpaper
+	     * Engine does: its frame buffer is the window's size); a number draws it at that multiple
+	     * of the scene's own size (1: the scene's size, as before)
+	     */
+	    float sceneScale = 0.0f;
 	    /** Extra switches for the browser that draws web wallpapers */
 	    std::string browserSwitches;
 	    /** Port the browser's developer tools listen on (0: off) */

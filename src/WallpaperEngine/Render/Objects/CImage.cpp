@@ -484,6 +484,11 @@ std::vector<bool> CImage::effectVisibility () const {
     return visible;
 }
 
+void CImage::followSceneSize () const {
+    this->getScene ().followSceneSize (this->m_mainFBO);
+    this->getScene ().followSceneSize (this->m_subFBO);
+}
+
 void CImage::rebuildPasses () {
     for (auto* pass : this->m_passes) {
 	delete pass;

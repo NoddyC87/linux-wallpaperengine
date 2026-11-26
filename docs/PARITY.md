@@ -327,8 +327,8 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 |---|---|---|---|
 | Core (5): `g_Alpha`, `g_Color`, `g_Color4`, `g_Time`, `g_Daytime` | done | R2a | `g_Time` starts again after 432,000 s; `g_Daytime` counts seconds too |
 | Core (1): `g_Frametime` | done | R2a | Kept between 0.0001 and 0.25 s |
-| Screen (2): `g_TexelSize`, `g_TexelSizeHalf` | done | R2a | |
-| Screen (1): `g_Screen` | partial | R2b | Scene size and aspect; Windows reports the render target, which is screen-sized there (changes with the frame buffer work in R2b) |
+| Screen (2): `g_TexelSize`, `g_TexelSizeHalf` | done | R2a | One over the frame buffer's size, which follows the screens |
+| Screen (1): `g_Screen` | done | R2b | The frame buffer's width, height and aspect; the frame buffer is the size the screens show the scene, as on Windows |
 | Screen (1): `g_TextureReductionScale` | partial | R2a | Always 1 |
 | Matrices (5): `g_ModelMatrix`, `g_ViewProjectionMatrix`, `g_ModelViewProjectionMatrix`, `g_ModelViewProjectionMatrixInverse`, `g_ModelMatrixInverse` | done | R2a |  |
 | Matrices (5): `g_NormalModelMatrix`, `g_EffectModelMatrix`, `g_EffectModelViewProjectionMatrix`, `g_EffectTextureProjectionMatrix`, `g_EffectTextureProjectionMatrixInverse` | done | R2b | The layer's model and screen matrices scaled by half its size, so a -1 to 1 square stands for the layer (pointer effects land under the pointer on any layer); the pass that draws the layer into the scene keeps them unscaled except the texture projection |
@@ -400,6 +400,7 @@ Windows has 140 builtin uniforms. Rows group them; each row names its members.
 | `$mediaThumbnail` album-art texture | done | R2a | Fed from the desktop media player interface |
 | Texture resolution setting (full / half / auto) | partial | A1a | `--texture-resolution half` loads one mip level down and sets `g_TextureReductionScale`; `auto` and the live setting are A1a |
 | Reserved target `_rt_FullFrameBuffer` | done | R2b | |
+| Frame buffer at the size the scene is shown, not the scene's own size | done | R2b | Windows makes it the window's size. Ours: the size the largest screen showing the wallpaper needs for its fit mode (cover, fit, stretch, free, zoom; a span counts per screen), followed when screens or the fit mode change, at most what the GPU allows. The glow targets, reflections, frame copies and refraction copies follow it; layers' own targets keep the layer's size, as on Windows. `--scene-resolution scene` draws at the scene's size as before |
 | Reserved target `_rt_imageLayerComposite` family | partial | R2b | unchecked |
 | Reserved target `_rt_FullAlphaMask` | missing | R7 | Used by clipping masks on puppets; no puppet wallpaper with one was found (searched the Workshop for puppet physics, blend shapes, attachments and clipping masks; ten puppet wallpapers checked) |
 | Reserved target `_rt_MipMappedFrameBuffer` | partial | R6b | The scene as it was a frame ago (before post-processing), with smaller copies for rough surfaces. Windows draws the layers marked `reflected` into it instead: `reflected` is not followed |
@@ -1582,8 +1583,8 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 2. Scene and camera | 5 | 10 | 48 | 0 | 10 | 0 | 73 |
 | 3. Layers | 4 | 16 | 34 | 0 | 7 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 4 | 15 | 42 | 0 | 3 | 0 | 64 |
-| 6. Textures | 4 | 6 | 29 | 0 | 2 | 0 | 41 |
+| 5. Shaders and uniforms | 4 | 14 | 43 | 0 | 3 | 0 | 64 |
+| 6. Textures | 4 | 6 | 30 | 0 | 2 | 0 | 42 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
 | 9. Post-processing | 0 | 2 | 8 | 0 | 2 | 0 | 12 |
@@ -1607,4 +1608,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **400** | **165** | **533** | **0** | **110** | **40** | **1248** |
+| **Total** | **400** | **164** | **535** | **0** | **110** | **40** | **1249** |

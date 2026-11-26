@@ -513,6 +513,26 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    this->settings.render.halfTextureResolution = value == "half";
 	});
 
+    performanceGroup.add_argument ("--scene-resolution")
+	.help (
+	    "How big scenes are drawn: screen (default) draws them at the size the screens show them, as "
+	    "Wallpaper Engine does; scene draws them at their own size; a number draws them at that multiple of "
+	    "their own size"
+	)
+	.action ([this] (const std::string& value) -> void {
+	    if (value == "screen") {
+		this->settings.render.sceneScale = 0.0f;
+	    } else if (value == "scene") {
+		this->settings.render.sceneScale = 1.0f;
+	    } else {
+		try {
+		    this->settings.render.sceneScale = std::clamp (std::stof (value), 0.05f, 4.0f);
+		} catch (const std::exception&) {
+		    sLog.exception ("--scene-resolution takes screen, scene or a number, not ", value);
+		}
+	    }
+	});
+
     performanceGroup.add_argument ("--hwdec")
 	.help ("Selects the libmpv hardware decoder (auto, nvdec-copy, or no). Default: auto")
 	.choices ("auto", "nvdec-copy", "no")

@@ -1061,13 +1061,9 @@ void CPass::setupUniforms () {
     this->addUniform ("g_OrientationRight", glm::vec3 (1.0f, 0.0f, 0.0f));
     this->addUniform ("g_OrientationUp", glm::vec3 (0.0f, 1.0f, 0.0f));
     this->addUniform ("g_Frametime", scene.getFrametime ());
-    this->addUniform (
-	"g_Screen",
-	glm::vec3 (
-	    scene.getWidth (), scene.getHeight (),
-	    static_cast<float> (scene.getWidth ()) / static_cast<float> (scene.getHeight ())
-	)
-    );
+    // the frame buffer's size, which is the size the screens show the scene (as on Windows,
+    // where the frame buffer is the window's size)
+    this->addUniform ("g_Screen", scene.getScreenUniform ());
     this->addUniform ("g_PointerState", &this->m_pointerState);
     this->addUniform ("g_ParallaxPosition", scene.getParallaxPosition ());
     for (const char* name : { "g_RenderVar0", "g_RenderVar1", "g_RenderVar2", "g_RenderVar3", "g_RenderVar4" }) {
@@ -1082,8 +1078,8 @@ void CPass::setupUniforms () {
     }
     this->addUniform ("g_EffectTextureProjectionMatrix", &this->m_effectTextureProjectionMatrix);
     this->addUniform ("g_EffectTextureProjectionMatrixInverse", &this->m_effectTextureProjectionMatrixInverse);
-    this->addUniform ("g_TexelSize", glm::vec2 (1.0 / scene.getWidth (), 1.0 / scene.getHeight ()));
-    this->addUniform ("g_TexelSizeHalf", glm::vec2 (0.5 / scene.getWidth (), 0.5 / scene.getHeight ()));
+    this->addUniform ("g_TexelSize", scene.getTexelSizeUniform ());
+    this->addUniform ("g_TexelSizeHalf", scene.getTexelSizeHalfUniform ());
     this->addUniform ("g_AudioSpectrum16Left", recorder.audio16Left, 16);
     this->addUniform ("g_AudioSpectrum16Right", recorder.audio16Right, 16);
     this->addUniform ("g_AudioSpectrum32Left", recorder.audio32Left, 32);
