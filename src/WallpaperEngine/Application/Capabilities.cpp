@@ -77,21 +77,28 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "effects", true },     { "styles", { "background", "outline", "shadow", "blur", "msdf" } },
 	{ "fontShader", true },  { "colourGlyphs", true },
     };
+    // Every name the particle code handles: wallpapers using any other part are reported as
+    // partly supported, so keep these lists in step with CParticle and ObjectParser.
     caps["particles"] = {
-	{ "emitters", { "boxrandom", "sphererandom" } },
+	{ "emitters", { "boxrandom", "sphererandom", "layerimage" } },
 	{ "initializers",
 	  { "colorrandom", "sizerandom", "alpharandom", "lifetimerandom", "velocityrandom", "rotationrandom",
-	    "angularvelocityrandom", "turbulentvelocityrandom", "mapsequencearoundcontrolpoint" } },
+	    "angularvelocityrandom", "turbulentvelocityrandom", "mapsequencearoundcontrolpoint",
+	    "mapsequencebetweencontrolpoints", "hsvcolorrandom", "colorlist", "inheritcontrolpointvelocity",
+	    "inheritinitialvaluefromevent", "remapinitialvalue" } },
 	{ "operators",
 	  { "movement", "angularmovement", "alphafade", "sizechange", "alphachange", "colorchange", "turbulence",
-	    "vortex_v2", "controlpointattract", "oscillatealpha", "oscillatesize", "oscillateposition" } },
+	    "vortex", "vortex_v2", "controlpointattract", "oscillatealpha", "oscillatesize", "oscillateposition",
+	    "capvelocity", "reducemovementnearcontrolpoint", "maintaindistancetocontrolpoint",
+	    "maintaindistancebetweencontrolpoints", "boids", "collisionplane", "collisionsphere", "collisionbounds",
+	    "collisionbox", "remapvalue", "inheritvaluefromevent" } },
 	{ "renderers", { "sprite", "spritetrail", "rope", "ropetrail" } },
-	{ "children", false },
-	{ "events", false },
+	{ "children", true },
+	{ "events", true },
     };
     caps["shaders"] = {
 	{ "textureSlots", 10 },           { "includeOnce", true },     { "conditionals", "own" },
-	{ "floatAndStringCombos", true }, { "formatCombos", "slot0" },
+	{ "floatAndStringCombos", true }, { "formatCombos", "all" },
     };
     caps["textures"] = {
 	{ "formats",
@@ -123,7 +130,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "persistentLocalStorage", true },
     };
     caps["audio"] = { { "spectrumBands", { 16, 32, 64 } }, { "stereo", true }, { "soundLayers", "basic" } };
-    caps["video"] = { { "player", "mpv" }, { "fitModes", false } };
+    caps["video"] = { { "player", "mpv" }, { "fitModes", true } };
     caps["web"] = {
 	{ "browser", "cef" },
 	{ "api",
