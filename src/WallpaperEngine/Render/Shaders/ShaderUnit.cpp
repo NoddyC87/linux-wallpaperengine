@@ -4,6 +4,8 @@
 
 #include "WallpaperEngine/Logging/Log.h"
 #include <exception>
+#include <mutex>
+#include <unordered_map>
 #include <regex>
 #include <sstream>
 #include <stack>
@@ -363,6 +365,44 @@ std::string ShaderUnit::applyVaryingArrayLimit (std::string source) {
     return std::regex_replace (source, arrayVarying, "varying $1 $2[(($3) < " + limit + " ? ($3) : " + limit + ")];");
 }
 
+std::string ShaderUnit::applyWritableFragmentInputs (std::string source) {
+    static const std::regex input (R"(\bvarying\s+(\w+)\s+([A-Za-z_]\w*)\s*;)");
+    static const std::regex mainStart (R"(\bvoid\s+main\s*\(\s*(void)?\s*\)\s*\{)");
+
+    std::vector<std::pair<std::string, std::string>> inputs;
+    for (auto it = std::sregex_iterator (source.begin (), source.end (), input); it != std::sregex_iterator (); ++it) {
+	const std::string name = (*it)[2].str ();
+	if (std::ranges::none_of (inputs, [&name] (const auto& known) { return known.second == name; })) {
+	    inputs.emplace_back ((*it)[1].str (), name);
+	}
+    }
+
+    std::string copies;
+    for (const auto& [type, name] : inputs) {
+	// written: assigned to (whole or some components, plain or compound) or stepped
+	const std::regex written (
+	    "\\b" + name + R"(\b(\s*\.\s*\w+)?(\s*\[[^\]]*\])?\s*([-+*/%&|^]|<<|>>)?=(?!=))"
+	);
+	const std::regex stepped ("(\\+\\+|--)\\s*" + name + "\\b|\\b" + name + "\\b\\s*(\\+\\+|--)");
+	if (!std::regex_search (source, written) && !std::regex_search (source, stepped)) {
+	    continue;
+	}
+	const std::string copy = name + "__rw";
+	// every use takes the copy, then the declarations take back the input's own name
+	source = std::regex_replace (source, std::regex ("\\b" + name + "\\b"), copy);
+	source = std::regex_replace (
+	    source, std::regex ("\\bvarying\\s+(\\w+)\\s+" + copy + "\\s*;"), "varying $1 " + name + "; $1 " + copy + ";"
+	);
+	copies += " " + copy + " = " + name + ";";
+    }
+
+    std::smatch found;
+    if (!copies.empty () && std::regex_search (source, found, mainStart)) {
+	source.insert (static_cast<size_t> (found.position () + found.length ()), copies);
+    }
+    return source;
+}
+
 std::string ShaderUnit::applyFragmentTexCoordCompatibility (std::string source) const {
     if (this->m_type != GLSLContext::UnitType_Fragment) {
 	return source;
@@ -689,9 +729,30 @@ const std::string& ShaderUnit::compile () {
     }
 
     // this should be the rest of the shader
-    const std::string body = applyVaryingArrayLimit (this->applyNarrowFragmentVaryingCompatibility (
-	this->applyFragmentTexCoordCompatibility (this->applyLinkedVaryingCompatibility (this->m_preprocessed))
-    ));
+    // The rewrites below depend only on this text and the linked stage's, and are slow (regular
+    // expressions over the whole shader): a scene with hundreds of layers on the same shader would
+    // redo them for every layer, so each distinct shader is rewritten once.
+    static std::mutex bodiesLock;
+    static std::unordered_map<std::string, std::string> bodies;
+    const std::string bodyKey = std::to_string (static_cast<int> (this->m_type)) + '\0' + this->m_preprocessed + '\0'
+	+ (this->m_link != nullptr ? this->m_link->m_preprocessed : std::string ());
+    std::string body;
+    {
+	std::scoped_lock lock (bodiesLock);
+	if (const auto found = bodies.find (bodyKey); found != bodies.end ()) {
+	    body = found->second;
+	}
+    }
+    if (body.empty ()) {
+	body = applyVaryingArrayLimit (this->applyNarrowFragmentVaryingCompatibility (
+	    this->applyFragmentTexCoordCompatibility (this->applyLinkedVaryingCompatibility (this->m_preprocessed))
+	));
+	if (this->m_type == GLSLContext::UnitType_Fragment) {
+	    body = applyWritableFragmentInputs (std::move (body));
+	}
+	std::scoped_lock lock (bodiesLock);
+	bodies.emplace (bodyKey, body);
+    }
 
     // Resolve #if and friends by Wallpaper Engine's rules (an identifier nobody defined is 0),
     // header and shader as one text so the header's definitions are seen

@@ -312,6 +312,7 @@ Keys of the `general` block of `scene.json`, then camera and fit behaviour.
 | `texSample2DCompare` as shadow samplers | done | R6b |  |
 | `texLoad2D` | done | R2a |  |
 | Declarations may come after their first use (uniforms, varyings) | done | R2a | Moved to the top, duplicates dropped |
+| Pixel shaders that change their inputs (`v_TexCoord = v_TexCoord.yx`) | done | R2a | Allowed in HLSL, not in GLSL: the shader works on a copy of each input it writes |
 | Uniform defaults: missing, a single number for a vector, too few numbers | done | R2a | |
 | Built-in declarations (`gl_VertexID`, `gl_InstanceID`, `gl_ViewportIndex`) | partial | R6b | Dropped; the viewport index is a plain variable until shadows render |
 | Fragment inputs taken from the vertex outputs | partial | R2b | Approximated by widening or narrowing mismatched varyings |
@@ -1581,7 +1582,7 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 2. Scene and camera | 5 | 10 | 48 | 0 | 10 | 0 | 73 |
 | 3. Layers | 4 | 16 | 34 | 0 | 7 | 2 | 63 |
 | 4. Animation and bindings | 1 | 2 | 20 | 0 | 1 | 0 | 24 |
-| 5. Shaders and uniforms | 4 | 15 | 41 | 0 | 3 | 0 | 63 |
+| 5. Shaders and uniforms | 4 | 15 | 42 | 0 | 3 | 0 | 64 |
 | 6. Textures | 4 | 6 | 29 | 0 | 2 | 0 | 41 |
 | 7. Effects executor and materials | 3 | 6 | 35 | 0 | 1 | 0 | 45 |
 | 8. Shipped effects | 0 | 0 | 1 | 0 | 45 | 0 | 46 |
@@ -1606,4 +1607,4 @@ Grouped rows (for example the builtin uniform groups) count as one row each.
 | 27. LED | 23 | 0 | 0 | 0 | 0 | 2 | 25 |
 | 28. Excluded (Windows-only) | 0 | 0 | 0 | 0 | 0 | 30 | 30 |
 | 29. Optional stages | 24 | 0 | 0 | 0 | 0 | 0 | 24 |
-| **Total** | **400** | **165** | **532** | **0** | **110** | **40** | **1247** |
+| **Total** | **400** | **165** | **533** | **0** | **110** | **40** | **1248** |

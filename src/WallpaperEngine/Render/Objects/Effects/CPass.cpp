@@ -319,9 +319,12 @@ void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvi
     }
 
     // A pass that reads the buffer it is drawing into gets a copy of that buffer as it stands
-    // now (one copy per draw, shared by all the slots that ask)
+    // now (one copy per draw, shared by all the slots that ask). Shaders declare slots their
+    // combos may compile out (genericimage4's slot 4 is the scene, read only for blend modes,
+    // clipping and reflections): those are never read, so they get no copy. The copy is the
+    // whole scene, which for a big scene drawn by many layers is most of the frame's work.
     std::shared_ptr<const TextureProvider> texture = requested;
-    if (this->m_drawTo != nullptr && requested.get () == this->m_drawTo.get ()
+    if (index < TEXTURE_SLOTS && this->m_slotSampled[index] && this->m_drawTo != nullptr && requested.get () == this->m_drawTo.get ()
 	&& this->m_drawTo.get () == this->m_renderable.getScene ().getFBO ().get ()) {
 	if (this->m_frameCopy == nullptr) {
 	    this->m_frameCopy = this->m_renderable.getScene ().captureFrame ();
@@ -816,6 +819,11 @@ void CPass::setupShaders () {
 
     glDeleteShader (vertexShaderID);
     glDeleteShader (fragmentShaderID);
+
+    for (int slot = 0; slot < TEXTURE_SLOTS; slot++) {
+	this->m_slotSampled[slot]
+	    = glGetUniformLocation (this->m_programID, ("g_Texture" + std::to_string (slot)).c_str ()) != -1;
+    }
 
     // first setup the default values, these will be overwritten by future values
     this->setupShaderVariables ();

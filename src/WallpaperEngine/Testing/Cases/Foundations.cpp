@@ -20,6 +20,7 @@
 #include "WallpaperEngine/Render/FBOProvider.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
+#include "WallpaperEngine/Render/Shaders/ShaderUnit.h"
 #include "WallpaperEngine/Render/Text/TextLayout.h"
 #include "WallpaperEngine/Render/Utils/NoiseUtils.h"
 #include "WallpaperEngine/Render/WallpaperState.h"
@@ -890,4 +891,25 @@ TEST_CASE ("Particle 1-D noise is zero on whole numbers and follows the permutat
     for (float t = -10.0f; t < 10.0f; t += 0.037f) {
 	REQUIRE (std::abs (noise1 (t)) < 2.0f);
     }
+}
+
+TEST_CASE ("Fragment inputs a shader writes get a writable copy") {
+    using WallpaperEngine::Render::Shaders::ShaderUnit;
+    const std::string source = "varying vec2 v_TexCoord;\nvarying vec4 v_Color;\n"
+			       "void main() {\n\tv_TexCoord = v_TexCoord.yx;\n\tv_TexCoord.y += 1.0;\n"
+			       "\tif (v_Color.a <= 0.5 && v_Color.r == 1.0) discard;\n"
+			       "\tgl_FragColor = texSample2D(g_Texture0, v_TexCoord) * v_Color;\n}\n";
+    const std::string out = ShaderUnit::applyWritableFragmentInputs (source);
+
+    // the input keeps its name, so it still links to the vertex shader
+    REQUIRE (out.find ("varying vec2 v_TexCoord; vec2 v_TexCoord__rw;") != std::string::npos);
+    REQUIRE (out.find ("void main() { v_TexCoord__rw = v_TexCoord;") != std::string::npos);
+    REQUIRE (out.find ("v_TexCoord__rw = v_TexCoord__rw.yx;") != std::string::npos);
+    REQUIRE (out.find ("v_TexCoord__rw.y += 1.0;") != std::string::npos);
+    REQUIRE (out.find ("texSample2D(g_Texture0, v_TexCoord__rw)") != std::string::npos);
+    // only read (compared, not assigned): left alone
+    REQUIRE (out.find ("v_Color__rw") == std::string::npos);
+    // nothing written: nothing changes
+    const std::string untouched = "varying vec2 v_TexCoord;\nvoid main() { gl_FragColor = vec4(v_TexCoord, 0, 1); }\n";
+    REQUIRE (ShaderUnit::applyWritableFragmentInputs (untouched) == untouched);
 }

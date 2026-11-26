@@ -118,6 +118,16 @@ private:
      */
     [[nodiscard]] static std::string applyVaryingArrayLimit (std::string source);
 
+public:
+    /**
+     * HLSL lets a pixel shader change its inputs (`v_TexCoord = v_TexCoord.yx;`), GLSL does not.
+     * Every fragment input the shader writes gets a writable copy, filled from the input at the
+     * start of main(), and the shader uses the copy everywhere else. Vertex shaders are unchanged.
+     */
+    [[nodiscard]] static std::string applyWritableFragmentInputs (std::string source);
+
+private:
+
     /**
      * Parses a COMBO value to add the proper define to the code
      *

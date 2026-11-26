@@ -248,6 +248,8 @@ private:
 
     /** Wallpaper Engine has ten texture slots; each has its own information uniforms */
     static constexpr int TEXTURE_SLOTS = 10;
+    /** Whether the linked shader samples each slot: a slot the combos compiled out is never read */
+    bool m_slotSampled[TEXTURE_SLOTS] = {};
     /** g_TextureNResolution: texture width and height, then the size of the picture inside it */
     glm::vec4 m_slotResolution[TEXTURE_SLOTS] = {};
     /** g_TextureNTexel: 1 / width, 1 / height, width, height */
