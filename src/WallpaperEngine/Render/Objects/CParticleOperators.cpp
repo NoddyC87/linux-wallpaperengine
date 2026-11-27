@@ -1258,7 +1258,7 @@ InitializerFunc CParticle::createGenericInitializer (const ParticleInitializerBa
 	    number (source, "valuenoise", 0.0f)
 	);
 	// one colour of the list, each of its three numbers varied by the noise amounts
-	return [=, this] (ParticleInstance& p) {
+	return [=] (ParticleInstance& p) {
 	    const size_t index
 		= std::min (static_cast<size_t> (unit () * static_cast<float> (colours.size ())), colours.size () - 1);
 	    glm::vec3 hsv = colours[index];
