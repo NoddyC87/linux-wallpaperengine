@@ -930,7 +930,9 @@ TEST_CASE ("Scenes are drawn at the size the screens show them") {
     // one screen of a span across two shows its slice
     REQUIRE (CWallpaper::shownScale ({ 3840, 1080 }, screen, 0.0f, 0.5f, 1.0f, 0.0f) == Catch::Approx (1.0f));
     // a small scene on a 4K screen is drawn bigger
-    REQUIRE (CWallpaper::shownScale ({ 1920, 1080 }, { 0, 0, 3840, 2160 }, 0.0f, 1.0f, 1.0f, 0.0f) == Catch::Approx (2.0f));
+    REQUIRE (
+	CWallpaper::shownScale ({ 1920, 1080 }, { 0, 0, 3840, 2160 }, 0.0f, 1.0f, 1.0f, 0.0f) == Catch::Approx (2.0f)
+    );
     // nothing shown (a hidden or zero-sized output) asks for nothing
     REQUIRE (CWallpaper::shownScale (ultrawide, { 0, 0, 0, 0 }, 0.0f, 1.0f, 1.0f, 0.0f) == 0.0f);
     REQUIRE (CWallpaper::shownScale (ultrawide, screen, 0.5f, 0.5f, 1.0f, 0.0f) == 0.0f);

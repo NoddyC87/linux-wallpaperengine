@@ -127,9 +127,8 @@ public:
      * How many pixels per scene unit a screen of `viewport` shows a scene of `scene` units with
      * these texture coordinates (the part of the scene it shows); 0 when nothing is shown
      */
-    [[nodiscard]] static float shownScale (
-	glm::ivec2 scene, const glm::ivec4& viewport, float ustart, float uend, float vstart, float vend
-    );
+    [[nodiscard]] static float
+    shownScale (glm::ivec2 scene, const glm::ivec4& viewport, float ustart, float uend, float vstart, float vend);
     /**
      * The frame buffer for a scene of `scene` units drawn at `scale` pixels per unit: the scene's
      * shape, at most `limit` pixels along either side, at least 8

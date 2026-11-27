@@ -1,22 +1,54 @@
 <p align="center">
-	<a href="https://github.com/Almamu/linux-wallpaperengine/blob/main/LICENSE"><img src="https://img.shields.io/github/license/Almamu/linux-wallpaperengine" /></a>
-    <a href="https://github.com/Almamu/linux-wallpaperengine/actions?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/Almamu/linux-wallpaperengine/cmake.yml?branch=main" /></a>
-    <img src="https://img.shields.io/coderabbit/prs/github/Almamu/linux-wallpaperengine?utm_source=oss&utm_medium=github&utm_campaign=Almamu%2Flinux-wallpaperengine&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews" />
-    <a href="https://github.com/Almamu/linux-wallpaperengine/pulse"><img src="https://img.shields.io/endpoint?url=https://ghloc.vercel.app/api/Almamu/linux-wallpaperengine/badge?filter=.cpp$,.h$&style=flat&logoColor=white&label=Lines of Code" /></a>
-	<a href="https://www.codefactor.io/repository/github/almamu/linux-wallpaperengine"><img src="https://img.shields.io/codefactor/grade/github/Almamu/linux-wallpaperengine" /></a>
-	<a href="https://github.com/Almamu/linux-wallpaperengine/graphs/commit-activity"><img src="https://img.shields.io/github/commit-activity/m/Almamu/linux-wallpaperengine" /></a>
-	<a href="https://github.com/Almamu/linux-wallpaperengine/graphs/contributors"><img src="https://img.shields.io/github/contributors/Almamu/linux-wallpaperengine" /></a>
-	<a href="https://github.com/Almamu/linux-wallpaperengine/issues"><img src="https://img.shields.io/github/issues-raw/Almamu/linux-wallpaperengine" /></a>
-	<a href="https://github.com/Almamu/linux-wallpaperengine/issues?q=is%3Aissue+is%3Aopen+label%3A%22help%20wanted%22"><img src="https://img.shields.io/github/issues/Almamu/linux-wallpaperengine/help%20wanted?color=green" alt="help wanted"></a>
-    <a href="https://wpengine.alma.mu/"><img src="https://img.shields.io/badge/showcase_gallery-blue" alt="Showcase gallery" /></a>
-    <a href="https://deepwiki.com/Almamu/linux-wallpaperengine"><img src="https://img.shields.io/badge/Deepwiki-Almamu%2Flinux--wallpaperengine-blue?logo=data%3Aimage%2Fpng%3Bbase64%2CiVBORw0KGgoAAAANSUhEUgAAACwAAAAyCAYAAAAnWDnqAAAAAXNSR0IArs4c6QAAA05JREFUaEPtmUtyEzEQhtWTQyQLHNak2AB7ZnyXZMEjXMGeK%2FAIi%2BQuHrMnbChYY7MIh8g01fJoopFb0uhhEqqcbWTp06%2Fuv1saEDv4O3n3dV60RfP947Mm9%2FSQc0ICFQgzfc4CYZoTPAswgSJCCUJUnAAoRHOAUOcATwbmVLWdGoH%2F%2FPB8mnKqScAhsD0kYP3j%2FYt5LPQe2KvcXmGvRHcDnpxfL2zOYJ1mFwrryWTz0advv1Ut4CJgf5uhDuDj5eUcAUoahrdY%2F56ebRWeraTjMt%2F00Sh3UDtjgHtQNHwcRGOC98BJEAEymycmYcWwOprTgcB6VZ5JK5TAJ%2BfXGLBm3FDAmn6oPPjR4rKCAoJCal2eAiQp2x0vxTPB3ALO2CRkwmDy5WohzBDwSEFKRwPbknEggCPB%2FimwrycgxX2NzoMCHhPkDwqYMr9tRcP5qNrMZHkVnOjRMWwLCcr8ohBVb1OMjxLwGCvjTikrsBOiA6fNyCrm8V1rP93iVPpwaE%2BgO0SsWmPiXB%2Bjikdf6SizrT5qKasx5j8ABbHpFTx%2BvFXp9EnYQmLx02h1QTTrl6eDqxLnGjporxl3NL3agEvXdT0WmEost648sQOYAeJS9Q7bfUVoMGnjo4AZdUMQku50McDcMWcBPvr0SzbTAFDfvJqwLzgxwATnCgnp4wDl6Aa%2BAx283gghmj%2Bvj7feE2KBBRMW3FzOpLOADl0Isb5587h%2FU4gGvkt5v60Z1VLG8BhYjbzRwyQZemwAd6cCR5%2FXFWLYZRIMpX39AR0tjaGGiGzLVyhse5C9RKC6ai42ppWPKiBagOvaYk8lO7DajerabOZP46Lby5wKjw1HCRx7p9sVMOWGzb%2FvA1hwiWc6jm3MvQDTogQkiqIhJV0nBQBTU%2B3okKCFDy9WwferkHjtxib7t3xIUQtHxnIwtx4mpg26%2FHfwVNVDb4oI9RHmx5WGelRVlrtiw43zboCLaxv46AZeB3IlTkwouebTr1y2NjSpHz68WNFjHvupy3q8TFn3Hos2IAk4Ju5dCo8B3wP7VPr%2FFGaKiG%2BT%2Bv%2BTQqIrOqMTL1VdWV1DdmcbO8KXBz6esmYWYKPwDL5b5FA1a0hwapHiom0r%2FcKaoqr%2B27%2FXcrS5UwSMbQAAAABJRU5ErkJggg%3D%3D" alt="DeepWiki documentation" /></a>
+	<a href="https://github.com/NoddyC87/linux-wallpaperengine/blob/main/LICENSE"><img src="https://img.shields.io/github/license/NoddyC87/linux-wallpaperengine" /></a>
+	<a href="https://github.com/NoddyC87/linux-wallpaperengine/actions?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/NoddyC87/linux-wallpaperengine/cmake.yml?branch=main" /></a>
 </p>
 
-# 🖼️ Linux Wallpaper Engine
+# 🖼️ Linux Wallpaper Engine (NoddyC87 fork)
 
 Bring **Wallpaper Engine**-style live wallpapers to Linux! This project allows you to run animated wallpapers from Steam’s Wallpaper Engine right on your desktop.
 
-> ⚠️ This is an educational project that evolved into a functional OpenGL-based wallpaper engine for Linux. Expect some limitations and quirks!
+This is a fork of [Almamu/linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine). It aims at
+**parity with Wallpaper Engine 2.8.42 on Windows**: wallpapers should look and behave as they do there. Everything
+upstream built is still here; the fork adds the features below and tracks every Wallpaper Engine feature in
+[`docs/PARITY.md`](docs/PARITY.md).
+
+> ⚠️ This project is not affiliated with Wallpaper Engine or Valve. You need your own copy of Wallpaper Engine from
+> Steam: its assets are read from your Steam install at run time and are never part of this repository.
+
+## ✨ What this fork adds
+
+**Wallpapers that now work**
+- **3D scenes:** perspective cameras, compiled models, point, spot, tube and directional lights, shadows, fog,
+  volumetric light, reflections, anti-aliasing and camera paths (all ten built-in 3D wallpapers render).
+- **Animated puppets:** skeletons, animations and animation layers, bone physics and hit boxes.
+- **SceneScript:** Wallpaper Engine's own script classes, most of the scene and layer script API, cursor and media
+  events, persistent local storage and locale-aware clocks and dates.
+- **Web wallpapers:** the page API (properties, audio, media, pause, user folders).
+- **HDR scenes**, picture and GIF wallpapers, and settings presets.
+
+**Closer to Windows**
+- **Text:** UTF-8, shaping, system fonts and fallbacks (colour emoji too), wrapping, and the shipped font shader
+  (distance fields, outline, blur, shadow, background).
+- **Particles:** nearly every emitter, initializer and operator with the engine's maths, child systems, events,
+  collisions, ropes and trails.
+- **Effects and materials:** the full effect pipeline (conditions, render targets, swap, compose, live switching),
+  exact blend modes, every texture format, colour and lookup-table filters, bloom; all 45 shipped effects.
+- **Animation:** keyframe curves, bindings and playback modes as the engine solves them.
+- **Fit modes:** cover, fit, stretch, free and zoom with alignment, plus mirroring and colour adjustments.
+- **Audio:** a stereo 64-band spectrum like Wallpaper Engine's, audio source, gain and noise gate, and sound layers
+  with the engine's volume and playback rules.
+
+**Performance and integration**
+- Scenes are drawn at the size the screens show them (as Wallpaper Engine does), not at their own size.
+- Fractional display scaling on Wayland draws exactly the screen's pixels.
+- A control socket switches wallpapers and changes settings on a running renderer ([`docs/CONTROL.md`](docs/CONTROL.md)).
+- `--capabilities` reports what the build supports, for front ends.
+- A conformance harness renders scenes repeatably and compares them with stored frames.
+
+**Status:** most rendering rows in [`docs/PARITY.md`](docs/PARITY.md) are done; some are marked *inferred* (worked
+out, not yet checked against a Windows capture). Wallpaper Engine's app features (playlists, transitions, the
+Workshop browser, playback rules) are mostly outside the renderer and still missing. Tested on Arch Linux with
+Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro P620 graphics.
 
 ---
 
@@ -24,7 +56,7 @@ Bring **Wallpaper Engine**-style live wallpapers to Linux! This project allows y
 
 To compile and run this, you'll need:
 
-- OpenGL 3.3 support
+- OpenGL 3.3 support (4.5 or newer for 3D scenes)
 - CMake
 - LZ4, Zlib
 - SDL2
@@ -35,6 +67,8 @@ To compile and run this, you'll need:
 - MPV
 - PulseAudio
 - FFTW3
+- FreeType, HarfBuzz, Fontconfig
+- wayland-protocols (for Wayland)
 
 Install the required dependencies on Ubuntu/Debian-based systems:
 
@@ -53,7 +87,7 @@ sudo apt-get install build-essential cmake libxrandr-dev libxinerama-dev libxcur
 ### Alt linux
 ```bash
 sudo epm update
-sudo epm install gcc-c++ make cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libGL-devel libGLEW-devel freeglut-devel libSDL2-devel liblz4-devel libavcodec-devel libavformat-devel libavutil-devel libswscale-devel libXxf86vm-devel libglm-devel libglfw3-devel libmpv-devel mpv libpulseaudio-devel libpulseaudio libfftw3-devel libpng-devel libffi-devel libswresample-devel libgmpxx-devel
+sudo epm install gcc-c++ make cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libGL-devel libGLEW-devel freeglut-devel libSDL2-devel liblz4-devel libavcodec-devel libavformat-devel libavutil-devel libswscale-devel libXxf86vm-devel libglm-devel libglfw3-devel libmpv-devel mpv libpulseaudio-devel libpulseaudio libfftw3-devel libfreetype-devel libharfbuzz-devel fontconfig-devel wayland-protocols libpng-devel libffi-devel libswresample-devel libgmpxx-devel
 ```
 
 Install the required dependencies on RHEL/Fedora-based systems:
@@ -61,20 +95,23 @@ Install the required dependencies on RHEL/Fedora-based systems:
 ### Fedora 42
 ```bash
 sudo dnf update
-sudo dnf install gcc g++ cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel glew-devel freeglut-devel SDL2-devel lz4-devel ffmpeg ffmpeg-free-devel libXxf86vm-devel glm-devel glfw-devel mpv mpv-devel pulseaudio-libs-devel fftw-devel gmp-devel
+sudo dnf install gcc g++ cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel glew-devel freeglut-devel SDL2-devel lz4-devel ffmpeg ffmpeg-free-devel libXxf86vm-devel glm-devel glfw-devel mpv mpv-devel pulseaudio-libs-devel fftw-devel gmp-devel freetype-devel harfbuzz-devel fontconfig-devel wayland-protocols-devel
 ```
 
 ---
 
 ## 🐧 Arch Linux Users
 
-You can install this directly from the AUR using your favorite AUR helper:
+Build and install this fork with the PKGBUILD in the repository (it provides and replaces
+`linux-wallpaperengine-git`):
 
 ```bash
-yay -S linux-wallpaperengine-git
+git clone https://github.com/NoddyC87/linux-wallpaperengine.git
+cd linux-wallpaperengine/packaging/archlinux
+makepkg -si
 ```
 
-> This installs the latest development version.
+Upstream's version is on the AUR as `linux-wallpaperengine-git`.
 
 **Note:** You’ll still need assets from the official Wallpaper Engine (via Steam). See below for details.
 
@@ -121,12 +158,12 @@ linux-wallpaperengine --assets-dir /path/to/assets
 
 ### 2. Build from Source
 
-> ⚠️ If you installed the AUR package mentioned before, you can skip this step.
+> ⚠️ If you installed the Arch package mentioned before, you can skip this step.
 
 Clone the repo:
 
 ```bash
-git clone --recurse-submodules https://github.com/Almamu/linux-wallpaperengine.git
+git clone --recurse-submodules https://github.com/NoddyC87/linux-wallpaperengine.git
 cd linux-wallpaperengine
 ```
 
@@ -195,6 +232,21 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--no-fullscreen-pause` | Prevent pausing while fullscreen apps are running |
 | `--fullscreen-pause-only-active` | Wayland only: pause only when a fullscreen window is active |
 | `--fullscreen-pause-ignore-appid <val>` | Wayland only: ignore fullscreen windows whose app_id contains `<val>` (repeatable) |
+
+Options this fork adds (`--help` lists them all):
+
+| Option | Description |
+|--------|-------------|
+| `--scaling <mode>` | Also `free` (1:1) and `zoom`, with `--align-position`, `--align-x`, `--align-y`, `--align-zoom` |
+| `--scene-resolution <mode>` | `screen` (default): draw scenes at the size the screens show them; `scene`: at the scene's own size; or a multiple of it |
+| `--texture-resolution half` | Load textures at half resolution on weak GPUs |
+| `--msaa x2\|x4\|x8`, `--shadows`, `--volumetrics`, `--reflection`, `--post-processing` | Quality settings for 3D and HDR scenes |
+| `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |
+| `--flip`, `--brightness`, `--contrast`, `--saturation`, `--hue`, `--lut`, `--playback-rate` | Display options |
+| `--control-socket <path>` | Accept live commands (switch wallpaper, pause, mute, settings); see [`docs/CONTROL.md`](docs/CONTROL.md) |
+| `--layer <layer>` | Wayland layer-shell layer for the wallpaper (default `bottom`) |
+| `--capabilities` | Print what this build supports as JSON |
+| `--deterministic`, `--time-step`, `--seed`, `--clock`, `--pointer` | Repeatable renders for testing |
 
 ---
 
@@ -354,6 +406,15 @@ We'll be looking at improving this in the future, but for now it can be a useful
 ---
 
 ## 🙏 Special Thanks
+
+- [Alexis Maiquez (Almamu)](https://github.com/Almamu) and the [upstream contributors](https://github.com/Almamu/linux-wallpaperengine/graphs/contributors),
+  who built the engine this fork extends.
+- [Haberno/linux-wallpaperengine](https://github.com/Haberno/linux-wallpaperengine), consulted as a reference while
+  planning the 3D work.
+- [msdfgen](https://github.com/Chlumsky/msdfgen), [HarfBuzz](https://harfbuzz.github.io/), [QuickJS](https://bellard.org/quickjs/),
+  [glslang and SPIRV-Cross](https://github.com/KhronosGroup), [KISS FFT](https://github.com/mborgerding/kissfft),
+  [stb](https://github.com/nothings/stb), [nlohmann/json](https://github.com/nlohmann/json),
+  [argparse](https://github.com/p-ranav/argparse) and [Catch2](https://github.com/catchorg/Catch2).
 
 - [RePKG](https://github.com/notscuffed/repkg) – for texture flag insights
 - [RenderDoc](https://github.com/baldurk/renderdoc) – the best OpenGL debugger out there!

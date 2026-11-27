@@ -20,8 +20,8 @@ namespace {
 std::filesystem::path profileRoot () {
     const char* runtime = std::getenv ("XDG_RUNTIME_DIR");
     std::filesystem::path base = (runtime != nullptr && *runtime != '\0' && std::filesystem::is_directory (runtime))
-				     ? std::filesystem::path (runtime)
-				     : std::filesystem::temp_directory_path ();
+	? std::filesystem::path (runtime)
+	: std::filesystem::temp_directory_path ();
     return base / "linux-wallpaperengine";
 }
 

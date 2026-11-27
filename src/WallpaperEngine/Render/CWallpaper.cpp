@@ -345,8 +345,7 @@ void CWallpaper::render (
     // The scene is drawn at the size the screens show it. Every screen this wallpaper is on says
     // how big it shows it; a frame is drawn at the largest size the screens of the frame before
     // asked for (the very first frame at its first screen's)
-    const float shown
-	= shownScale ({ this->getWidth (), this->getHeight () }, viewport, ustart, uend, vstart, vend);
+    const float shown = shownScale ({ this->getWidth (), this->getHeight () }, viewport, ustart, uend, vstart, vend);
     if (needsSceneRender) {
 	this->applyRenderScale (this->m_shownScale > 0.0f ? this->m_shownScale : shown);
 	this->m_shownScale = shown;

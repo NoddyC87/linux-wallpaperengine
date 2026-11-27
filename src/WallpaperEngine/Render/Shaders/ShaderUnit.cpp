@@ -5,11 +5,11 @@
 #include "WallpaperEngine/Logging/Log.h"
 #include <exception>
 #include <mutex>
-#include <unordered_map>
 #include <regex>
 #include <sstream>
 #include <stack>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 #include "GLSLContext.h"
@@ -380,9 +380,7 @@ std::string ShaderUnit::applyWritableFragmentInputs (std::string source) {
     std::string copies;
     for (const auto& [type, name] : inputs) {
 	// written: assigned to (whole or some components, plain or compound) or stepped
-	const std::regex written (
-	    "\\b" + name + R"(\b(\s*\.\s*\w+)?(\s*\[[^\]]*\])?\s*([-+*/%&|^]|<<|>>)?=(?!=))"
-	);
+	const std::regex written ("\\b" + name + R"(\b(\s*\.\s*\w+)?(\s*\[[^\]]*\])?\s*([-+*/%&|^]|<<|>>)?=(?!=))");
 	const std::regex stepped ("(\\+\\+|--)\\s*" + name + "\\b|\\b" + name + "\\b\\s*(\\+\\+|--)");
 	if (!std::regex_search (source, written) && !std::regex_search (source, stepped)) {
 	    continue;
@@ -391,7 +389,8 @@ std::string ShaderUnit::applyWritableFragmentInputs (std::string source) {
 	// every use takes the copy, then the declarations take back the input's own name
 	source = std::regex_replace (source, std::regex ("\\b" + name + "\\b"), copy);
 	source = std::regex_replace (
-	    source, std::regex ("\\bvarying\\s+(\\w+)\\s+" + copy + "\\s*;"), "varying $1 " + name + "; $1 " + copy + ";"
+	    source, std::regex ("\\bvarying\\s+(\\w+)\\s+" + copy + "\\s*;"),
+	    "varying $1 " + name + "; $1 " + copy + ";"
 	);
 	copies += " " + copy + " = " + name + ";";
     }

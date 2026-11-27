@@ -324,7 +324,8 @@ void CPass::bindTextureUnit (int index, const std::shared_ptr<const TextureProvi
     // clipping and reflections): those are never read, so they get no copy. The copy is the
     // whole scene, which for a big scene drawn by many layers is most of the frame's work.
     std::shared_ptr<const TextureProvider> texture = requested;
-    if (index < TEXTURE_SLOTS && this->m_slotSampled[index] && this->m_drawTo != nullptr && requested.get () == this->m_drawTo.get ()
+    if (index < TEXTURE_SLOTS && this->m_slotSampled[index] && this->m_drawTo != nullptr
+	&& requested.get () == this->m_drawTo.get ()
 	&& this->m_drawTo.get () == this->m_renderable.getScene ().getFBO ().get ()) {
 	if (this->m_frameCopy == nullptr) {
 	    this->m_frameCopy = this->m_renderable.getScene ().captureFrame ();

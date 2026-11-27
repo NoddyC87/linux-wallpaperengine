@@ -127,7 +127,6 @@ public:
     [[nodiscard]] static std::string applyWritableFragmentInputs (std::string source);
 
 private:
-
     /**
      * Parses a COMBO value to add the proper define to the code
      *
