@@ -9,8 +9,8 @@ Bring **Wallpaper Engine**-style live wallpapers to Linux! This project allows y
 
 This is a fork of [Almamu/linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine). It aims at
 **parity with Wallpaper Engine 2.8.42 on Windows**: wallpapers should look and behave as they do there. Everything
-upstream built is still here; the fork adds the features below and tracks every Wallpaper Engine feature in
-[`docs/PARITY.md`](docs/PARITY.md).
+upstream built is still here; the fork adds the features below. [`docs/STATUS.md`](docs/STATUS.md) says what works
+and what is still missing.
 
 > ⚠️ This project is not affiliated with Wallpaper Engine or Valve. You need your own copy of Wallpaper Engine from
 > Steam: its assets are read from your Steam install at run time and are never part of this repository.
@@ -45,9 +45,9 @@ upstream built is still here; the fork adds the features below and tracks every 
 - `--capabilities` reports what the build supports, for front ends.
 - A conformance harness renders scenes repeatably and compares them with stored frames.
 
-**Status:** most rendering rows in [`docs/PARITY.md`](docs/PARITY.md) are done; some are marked *inferred* (worked
-out, not yet checked against a Windows capture). Wallpaper Engine's app features (playlists, transitions, the
-Workshop browser, playback rules) are mostly outside the renderer and still missing. Tested on Arch Linux with
+**Status:** most of what scenes, videos and web pages use renders; a few behaviours were worked out from the files
+Wallpaper Engine ships rather than seen on Windows. Wallpaper Engine's app features (playlists, transitions, the
+Workshop browser, playback rules) are outside the renderer. Details in [`docs/STATUS.md`](docs/STATUS.md). Tested on Arch Linux with
 Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro P620 graphics.
 
 ---
@@ -359,15 +359,14 @@ linux-wallpaperengine --set-property bloom=1 2370927443
 
 ---
 
-## 🧭 Parity, control and testing
+## 🧭 Status, control and testing
 
-- [`docs/PARITY.md`](docs/PARITY.md): every Wallpaper Engine feature and whether it works here yet.
+- [`docs/STATUS.md`](docs/STATUS.md): what works, what works in part and what is missing.
 - [`docs/CONTROL.md`](docs/CONTROL.md): the control socket (`--control-socket`), which switches
   wallpapers, pauses, mutes and changes settings on a running renderer.
 - `--capabilities` prints what the build supports as JSON, for front ends.
 - [`tools/conformance`](tools/conformance/README.md): repeatable test renders (`--deterministic`)
-  compared with stored frames; [`docs/CAPTURES.md`](docs/CAPTURES.md) explains how to take
-  comparison captures on Windows.
+  compared with stored frames, for contributors.
 
 ## 🧪 Wayland & X11 Support
 

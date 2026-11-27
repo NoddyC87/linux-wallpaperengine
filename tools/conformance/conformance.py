@@ -6,7 +6,7 @@ Three kinds of comparison:
 * goldens: frames this renderer produced earlier. A frame that differs from its golden is a
   regression (or an intended change: review the report, then re-run with --update).
 * references: captures of the same wallpaper from Wallpaper Engine on Windows, when someone has
-  made them (see docs/CAPTURES.md). Windows cannot freeze time, so these are scored by structural
+  made them at the same settings. Windows cannot freeze time, so these are scored by structural
   similarity (SSIM) and never fail a run.
 * smoke: web and video wallpapers are not repeatable; they pass when they start and draw
   something that is not blank.

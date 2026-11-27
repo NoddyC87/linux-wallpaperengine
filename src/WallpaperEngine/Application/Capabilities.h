@@ -5,8 +5,8 @@
 namespace WallpaperEngine::Application {
 /**
  * What this build can do, as JSON (printed by --capabilities). Front ends use it to decide what
- * to offer and to tell a user which features of a wallpaper will not render; the parity matrix
- * (docs/PARITY.md) is the human-readable companion.
+ * to offer and to tell a user which features of a wallpaper will not render; docs/STATUS.md is the
+ * human-readable summary.
  *
  * Keep the lists in step with the code: add a name here in the same change that implements it.
  */

@@ -57,7 +57,7 @@ The store is `~/.local/share/linux-wallpaperengine-conformance` (or `--store`, o
 
 ```
 goldens/<id>/frame-<n>.png      frames accepted earlier
-references/<id>/*.png           captures from Windows (docs/CAPTURES.md)
+references/<id>/*.png           screenshots of the wallpaper taken on Windows
 runs/<time>/index.html          reports
 corpus.local.json               your own corpus entries
 ```

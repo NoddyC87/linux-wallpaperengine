@@ -1,0 +1,94 @@
+# What works
+
+This fork aims to render wallpapers the way Wallpaper Engine 2.8.42 does on Windows. This page
+says what works today, what works only in part and what is missing. For the exact list a build
+supports, run `linux-wallpaperengine --capabilities` (JSON, meant for front ends).
+
+"Works" means the feature is implemented and compared with test renders. A few behaviours had to be
+worked out from the files Wallpaper Engine ships rather than seen on Windows; they are noted below
+and may differ in small ways.
+
+Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro P620 graphics.
+
+## Wallpaper types
+
+| Type | State |
+|---|---|
+| Scene | Works, 2D and 3D |
+| Video | Works (anything mpv plays) |
+| Web | Works, including the page API (properties, audio, media, pause, user folders) |
+| Picture and GIF | Works |
+| Presets | Property values work; display options in a preset (alignment, colour) are left to the front end |
+| Application (`.exe`) | Not supported: these are Windows programs |
+
+## Scenes
+
+- **Works:** cameras (orthographic and perspective), parallax, camera shake, zoom, clear colour,
+  fit modes (cover, fit, stretch, free, zoom) with alignment and mirroring, colour adjustments and
+  lookup-table filters, bloom (normal and HDR), HDR scenes drawn for normal screens.
+- **Layers:** image, text, particle, sound, model, light, camera, group, shape and puppet layers;
+  anchors, parenting, sort order, visibility, alignment pivots.
+- **Animation:** keyframe curves, loop, mirror and single modes, bindings to properties and scripts.
+- **Partial:** `fit` and `free` leave the bars empty where Windows can draw layers that reach past
+  the scene. Wind and gravity scene settings are read but not used. Scenes are not paused with a
+  fade.
+- **Missing:** `camerafade`, the animation `random` option (what they do on Windows is not known).
+
+## Effects, shaders and textures
+
+- **Works:** the full effect pipeline (render targets, conditions, swap, compose, live switching),
+  exact blend modes, every texture format, all 45 effects that ship with Wallpaper Engine.
+  125 of the 127 shipped shader programs compile.
+- **Partial:** some render-target formats fall back to 8-bit; array uniforms cannot be set from a
+  material; material functions called from scripts do nothing.
+
+## Text
+
+- **Works:** UTF-8, shaping, system fonts with fallbacks (colour emoji too), wrapping, row limits,
+  ellipsis, and the shipped font shader (outline, blur, shadow, background).
+- **Partial:** a wallpaper that asks for a Windows font gets the nearest installed one, so lines may
+  wrap differently. Layout settings are fixed when the wallpaper loads.
+
+## Particles
+
+- **Works:** all three emitters, nearly every initializer and operator, child systems, events,
+  collisions with planes and spheres, ropes and trails, audio response.
+- **Missing:** collisions with quads and models, `positionoffsetrandom`.
+- **Partial:** control points do not follow angles or parent control points; the image emitter
+  emits evenly instead of following the picture.
+
+## SceneScript
+
+- **Works:** Wallpaper Engine's own script classes and modules, most of the scene and layer API,
+  cursor and media events, timers, persistent local storage, clocks and dates in your locale.
+- **Partial:** scripts run on QuickJS rather than V8, so rare language features may differ. Writable
+  scene settings such as camera and light colours are stored but some have no effect yet.
+- **Missing:** `requestFeatures`, `mediaStatusChanged`, attachment and blend-shape methods.
+
+## Audio, sound and video
+
+- **Works:** a stereo 64-band spectrum for audio-reactive wallpapers, choice of audio source, gain
+  and noise gate, sound layers with Wallpaper Engine's volume and playback rules, video fit modes and
+  looping.
+- **Missing:** sounds placed in space, a separate volume per wallpaper, video audio per monitor.
+  Video letterbox bars are black.
+
+## 3D and puppets
+
+- **Works:** models, point, spot, tube and directional lights, shadows, fog, volumetric light,
+  reflections, anti-aliasing; all ten built-in 3D wallpapers render. Puppets play their skeletons,
+  animations and animation layers, with bone physics and hit boxes.
+- **Partial:** shadows are cast from each model's plain shape. Camera layers place the camera but
+  their paths are not played.
+- **Missing:** puppet attachments, morph targets (blend shapes), clipping masks and inverse
+  kinematics. No wallpaper using them has been found to test against.
+- **Performance:** 3D scenes with shadows and volumetrics are heavy on older integrated graphics.
+
+## Running the renderer
+
+- **Works:** one wallpaper per screen or one spanned across screens, frame limit, pause when a
+  fullscreen window covers the screen (X11 and Wayland), fractional display scaling on Wayland,
+  the [control socket](CONTROL.md) for switching wallpapers and settings live.
+- **Not in the renderer:** playlists, transitions, a Workshop browser, the Windows playback rules
+  (pause when a window is maximised, on battery and so on), hotkeys, screensaver mode and RGB
+  lighting. These belong to a front end; some are planned.
