@@ -16,3 +16,7 @@ AGENTS.md
 Research/
 makepkg.log
 build*.log
+
+# Python caches (tools/)
+__pycache__/
+*.pyc
