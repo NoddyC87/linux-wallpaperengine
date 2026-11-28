@@ -563,7 +563,7 @@ void ApplicationContext::loadSettingsFromArgv () {
     auto& audioSettingsGroup = audioGroup.add_mutually_exclusive_group (false);
 
     audioSettingsGroup.add_argument ("-v", "--volume")
-	.help ("Volume for all the sounds in the background")
+	.help ("Volume for all the sounds in the background, 0-128")
 	.default_value (15)
 	.store_into (this->settings.audio.volume);
 
@@ -731,7 +731,7 @@ void ApplicationContext::loadSettingsFromArgv () {
 	});
 
     configurationGroup.add_argument ("--control-socket")
-	.help ("Listen on this Unix socket for live commands (\"set <property> <value>\", \"ping\")")
+	.help ("Listen on this Unix socket for live commands (see docs/CONTROL.md)")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });
 
     configurationGroup.add_argument ("--set-property", "--property")

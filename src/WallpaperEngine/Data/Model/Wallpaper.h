@@ -142,7 +142,7 @@ struct SceneData {
 	} projection;
     } camera;
 
-    /** Forces particle systems read; parsed here, used by the particle phase */
+    /** Forces particle systems read; parsed here, not used by the renderer yet */
     struct {
 	UserSettingUniquePtr gravityDirection;
 	UserSettingUniquePtr gravityStrength;

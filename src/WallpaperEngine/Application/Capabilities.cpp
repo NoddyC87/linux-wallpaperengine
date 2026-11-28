@@ -27,7 +27,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     caps["presets"] = true;
     caps["scaling"] = { "cover", "fit", "stretch", "free", "zoom" };
     caps["scene"] = {
-	{ "projection", { "orthographic" } },
+	{ "projection", { "orthographic", "perspective" } },
 	{ "frameBuffer", "shown-size" },
 	{ "general",
 	  { "ambientcolor",
@@ -56,9 +56,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "cameraparallaxmouseinfluence" } },
     };
     caps["objects"] = {
-	{ "rendered", { "image", "text", "particle", "sound" } },
+	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "shape" } },
 	{ "groups", true },
-	{ "parsedOnly", { "light", "model", "camera", "sprite", "shape" } },
+	{ "parsedOnly", { "sprite" } },
 	{ "rotation", "xyz" },
 	{ "customSortOrder", true },
     };

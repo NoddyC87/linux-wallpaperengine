@@ -10,7 +10,7 @@
 namespace WallpaperEngine::Render {
 /**
  * How a bone moves on its own, from the settings the puppet editor stores with it. The setting
- * names are Wallpaper Engine's; what each number does here is inferred (no sample with a capture).
+ * names are Wallpaper Engine's; what each number does here is inferred (not checked on Windows).
  */
 struct BonePhysics {
     /** The bone swings about its joint ("r") and its joint gives way ("t") */

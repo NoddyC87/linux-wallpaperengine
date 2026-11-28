@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the 3D micro-scenes (model-3d, camera-path, camera-layer, cursor-3d, script-model): small compiled models, their
+"""Writes the 3D, light, shadow, model-animation and puppet micro-scenes (see main()): small compiled models, their
 materials and shaders, and the scenes that place them in front of a perspective camera.
 
 The model files are written by this script (a box and a plate; the container layout is simple

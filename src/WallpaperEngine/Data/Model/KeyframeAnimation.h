@@ -104,7 +104,7 @@ public:
     /** @param seconds scene time; each value moves on by the time since its own last tick */
     static void tick (float seconds);
 
-    /** Called for every animation event passed (the script phase listens here) */
+    /** Called for every animation event passed (scripts listen here) */
     static std::function<void (DynamicValue& value, const std::string& name)> onEvent;
     /** Also told about every animation event (each scene's scripts listen); returns the way to stop */
     static std::function<void ()> listen (std::function<void (DynamicValue& value, const std::string& name)> listener);

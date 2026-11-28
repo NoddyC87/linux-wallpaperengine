@@ -87,11 +87,11 @@ their goldens stay in the local store.
 container variant, a mip chain, and a volume, all produced by the script itself. Run it again
 after changing the pattern, then re-record the two `micro-texture-formats` goldens.
 
-`make-models.py` writes the 3D micro-scenes (`model-3d`, `camera-path`, `camera-layer`) the same way:
+`make-models.py` writes the 3D, light, shadow, model-animation and puppet micro-scenes the same way:
 their small model files, materials, shaders and scenes.
 
 ## Micro-scenes
 
 A micro-scene is a tiny wallpaper that exercises one feature with nothing else in the way, using
 only this project's own files (plus the shared shaders from the Wallpaper Engine install at run
-time). Add one for each rule a phase implements.
+time). Add one for each behaviour you implement.

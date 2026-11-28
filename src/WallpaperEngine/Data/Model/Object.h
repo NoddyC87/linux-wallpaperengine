@@ -663,9 +663,8 @@ public:
 };
 
 /**
- * Text object data. Phase 1 of text support covers only static text;
- * dynamic (script-driven) text captures the script source for a future
- * pass but renders whatever initial value the scene provides.
+ * Text object data. Script-driven text keeps the script source; the script
+ * engine replaces the value at run time.
  */
 struct TextData {
     /** Initial text content to render (for scripted text, this is the `value` placeholder) */

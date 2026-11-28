@@ -46,8 +46,8 @@ and what is still missing.
 - A conformance harness renders scenes repeatably and compares them with stored frames.
 
 **Status:** most of what scenes, videos and web pages use renders; a few behaviours were worked out from the files
-Wallpaper Engine ships rather than seen on Windows. Wallpaper Engine's app features (playlists, transitions, the
-Workshop browser, playback rules) are outside the renderer. Details in [`docs/STATUS.md`](docs/STATUS.md). Tested on Arch Linux with
+Wallpaper Engine ships rather than seen on Windows. Wallpaper Engine's app features (transitions, the Workshop
+browser, playback rules) are outside the renderer; `--playlist` plays a Wallpaper Engine playlist. Details in [`docs/STATUS.md`](docs/STATUS.md). Tested on Arch Linux with
 Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro P620 graphics.
 
 ---
@@ -66,7 +66,6 @@ To compile and run this, you'll need:
 - GLFW3, GLEW, GLUT, GLM
 - MPV
 - PulseAudio
-- FFTW3
 - FreeType, HarfBuzz, Fontconfig
 - wayland-protocols (for Wayland)
 
@@ -75,19 +74,19 @@ Install the required dependencies on Ubuntu/Debian-based systems:
 ### Ubuntu 22.04
 ```bash
 sudo apt-get update
-sudo apt-get install build-essential cmake libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libxxf86vm-dev libglm-dev libglfw3-dev libmpv-dev mpv libmpv1 libpulse-dev libpulse0 libfftw3-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev
+sudo apt-get install build-essential cmake libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libxxf86vm-dev libglm-dev libglfw3-dev libmpv-dev mpv libmpv1 libpulse-dev libpulse0 libfreetype-dev libharfbuzz-dev libfontconfig-dev wayland-protocols libwayland-dev
 ```
 
 ### Ubuntu 24.04
 ```bash
 sudo apt-get update
-sudo apt-get install build-essential cmake libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libxxf86vm-dev libglm-dev libglfw3-dev libmpv-dev mpv libmpv2 libpulse-dev libpulse0 libfftw3-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev
+sudo apt-get install build-essential cmake libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libxxf86vm-dev libglm-dev libglfw3-dev libmpv-dev mpv libmpv2 libpulse-dev libpulse0 libfreetype-dev libharfbuzz-dev libfontconfig-dev wayland-protocols libwayland-dev
 ```
 
 ### Alt linux
 ```bash
 sudo epm update
-sudo epm install gcc-c++ make cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libGL-devel libGLEW-devel freeglut-devel libSDL2-devel liblz4-devel libavcodec-devel libavformat-devel libavutil-devel libswscale-devel libXxf86vm-devel libglm-devel libglfw3-devel libmpv-devel mpv libpulseaudio-devel libpulseaudio libfftw3-devel libfreetype-devel libharfbuzz-devel fontconfig-devel wayland-protocols libpng-devel libffi-devel libswresample-devel libgmpxx-devel
+sudo epm install gcc-c++ make cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel libGL-devel libGLEW-devel freeglut-devel libSDL2-devel liblz4-devel libavcodec-devel libavformat-devel libavutil-devel libswscale-devel libXxf86vm-devel libglm-devel libglfw3-devel libmpv-devel mpv libpulseaudio-devel libpulseaudio libfreetype-devel libharfbuzz-devel fontconfig-devel wayland-protocols libpng-devel libffi-devel libswresample-devel libgmpxx-devel
 ```
 
 Install the required dependencies on RHEL/Fedora-based systems:
@@ -95,15 +94,15 @@ Install the required dependencies on RHEL/Fedora-based systems:
 ### Fedora 42
 ```bash
 sudo dnf update
-sudo dnf install gcc g++ cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel glew-devel freeglut-devel SDL2-devel lz4-devel ffmpeg ffmpeg-free-devel libXxf86vm-devel glm-devel glfw-devel mpv mpv-devel pulseaudio-libs-devel fftw-devel gmp-devel freetype-devel harfbuzz-devel fontconfig-devel wayland-protocols-devel
+sudo dnf install gcc g++ cmake libXrandr-devel libXinerama-devel libXcursor-devel libXi-devel mesa-libGL-devel glew-devel freeglut-devel SDL2-devel lz4-devel ffmpeg ffmpeg-free-devel libXxf86vm-devel glm-devel glfw-devel mpv mpv-devel pulseaudio-libs-devel gmp-devel freetype-devel harfbuzz-devel fontconfig-devel wayland-devel wayland-protocols-devel
 ```
 
 ---
 
 ## 🐧 Arch Linux Users
 
-Build and install this fork with the PKGBUILD in the repository (it provides and replaces
-`linux-wallpaperengine-git`):
+Build and install this fork's package, `linux-wallpaperengine-noddyc87-git`, with the PKGBUILD in the repository. It
+provides and conflicts with `linux-wallpaperengine` and `linux-wallpaperengine-git`:
 
 ```bash
 git clone https://github.com/NoddyC87/linux-wallpaperengine.git
@@ -203,7 +202,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 - [simple-linux-wallpaperengine-gui](https://github.com/Maxnights/simple-linux-wallpaperengine-gui) by @Maxnights
 - [linux-wallpaper-engine](https://github.com/jagrat7/linux-wallpaper-engine) by @jagrat7
 - [wallpaperengine-gui](https://github.com/MikiDevLog/wallpaperengine-gui) by @MikiDevLog
-- [linux-wallpaperengine-controllfer for Noctalia Shell](https://noctalia.dev/plugins/linux-wallpaperengine-controller/) by @PaloMiku
+- [linux-wallpaperengine-controller for Noctalia Shell](https://noctalia.dev/plugins/linux-wallpaperengine-controller/) by @PaloMiku
 - [waypaper](https://github.com/anufrievroman/waypaper) by @anufrievroman
 
 ### 🔧 Common Options
@@ -211,7 +210,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | Option | Description |
 |--------|-------------|
 | `--silent` | Mute background audio |
-| `--volume <val>` | Set audio volume |
+| `--volume <val>` | Set audio volume, 0-128 (default 15) |
 | `--noautomute` | Don't mute when other apps play audio |
 | `--no-audio-processing` | Disable audio reactive features |
 | `--fps <val>` | Limit frame rate |
@@ -221,7 +220,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--screen-span <screen-1>,<screen-2>,...` | Stretch a single wallpaper across multiple screens |
 | `--bg <id/path>` | Assign a background to a specific screen (use after `--screen-root`/`--screen-span`) |
 | `--scaling <mode>` | Wallpaper scaling: `stretch`, `fit`, `fill`, or `default` |
-| `--clamping <mode>` | Set texture clamping: `clamp`, `border`, `repeat` |
+| `--clamp <mode>` | Set texture clamping: `clamp`, `border`, `repeat` |
 | `--assets-dir <path>` | Set custom path for assets |
 | `--screenshot <file>` | Save screenshot (PNG, JPEG, BMP) |
 | `--screenshot-delay <frames>` | Minimum frames to wait before capturing; video wallpapers also wait for their first decoded frame |
@@ -237,10 +236,10 @@ Options this fork adds (`--help` lists them all):
 
 | Option | Description |
 |--------|-------------|
-| `--scaling <mode>` | Also `free` (1:1) and `zoom`, with `--align-position`, `--align-x`, `--align-y`, `--align-zoom` |
+| `--scaling <mode>` | Also `cover`, `free` (1:1) and `zoom`, with `--align-position`, `--align-x`, `--align-y`, `--align-zoom` |
 | `--scene-resolution <mode>` | `screen` (default): draw scenes at the size the screens show them; `scene`: at the scene's own size; or a multiple of it |
 | `--texture-resolution half` | Load textures at half resolution on weak GPUs |
-| `--msaa x2\|x4\|x8`, `--shadows`, `--volumetrics`, `--reflection`, `--post-processing` | Quality settings for 3D and HDR scenes |
+| `--msaa x2\|x4\|x8`, `--shadows`, `--volumetrics`, `--reflection`, `--post-processing` | Quality settings for 3D and HDR scenes (defaults: x2, medium, medium, on, enabled) |
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |
 | `--flip`, `--brightness`, `--contrast`, `--saturation`, `--hue`, `--lut`, `--playback-rate` | Display options |
 | `--control-socket <path>` | Accept live commands (switch wallpaper, pause, mute, settings); see [`docs/CONTROL.md`](docs/CONTROL.md) |
@@ -317,7 +316,7 @@ bloom - boolean
 frequency - combolist
 	Description: Frequency
 	Value: 2
-		Posible values:
+		Possible values:
 		16 -> 1
 		32 -> 2
 		64 -> 3
@@ -365,6 +364,8 @@ linux-wallpaperengine --set-property bloom=1 2370927443
 - [`docs/CONTROL.md`](docs/CONTROL.md): the control socket (`--control-socket`), which switches
   wallpapers, pauses, mutes and changes settings on a running renderer.
 - `--capabilities` prints what the build supports as JSON, for front ends.
+- Unit tests: configure with `-DBUILD_TESTING=1`, build the `tests` target, then run `output/tests` from the
+  build folder.
 - [`tools/conformance`](tools/conformance/README.md): repeatable test renders (`--deterministic`)
   compared with stored frames, for contributors.
 

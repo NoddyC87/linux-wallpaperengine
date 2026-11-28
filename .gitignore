@@ -11,10 +11,8 @@ packaging/archlinux/*
 *-protocol.o
 *-protocol.c
 *-protocol.h
-AGENTS.md
 
-# Private reverse-engineering notes and build logs: never part of the repository
-Research/
+# Build logs
 makepkg.log
 build*.log
 

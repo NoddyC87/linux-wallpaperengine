@@ -13,8 +13,8 @@ using namespace WallpaperEngine::Render;
 Camera::Camera (Wallpapers::CScene& scene, const SceneData::Camera& camera) :
     m_width (0), m_height (0), m_camera (camera), m_scene (scene) {
     // Orthographic scenes are drawn in a space centred on the scene, so the view starts as the
-    // identity. The "eye" stored in scene.json is where the editor's camera was left: reference
-    // captures show it does not move a 2D scene.
+    // identity. The "eye" stored in scene.json is where the editor's camera was left: on Windows it
+    // does not move a 2D scene.
     this->m_lookat = glm::mat4 (1.0f);
 }
 

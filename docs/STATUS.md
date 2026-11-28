@@ -32,7 +32,8 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Partial:** `fit` and `free` leave the bars empty where Windows can draw layers that reach past
   the scene. Wind and gravity scene settings are read but not used. Scenes are not paused with a
   fade.
-- **Missing:** `camerafade`, the animation `random` option (what they do on Windows is not known).
+- **Worked out from the shipped files:** `camerafade`.
+- **Missing:** the animation `random` option (what it does on Windows is not known).
 
 ## Effects, shaders and textures
 
@@ -89,6 +90,7 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Works:** one wallpaper per screen or one spanned across screens, frame limit, pause when a
   fullscreen window covers the screen (X11 and Wayland), fractional display scaling on Wayland,
   the [control socket](CONTROL.md) for switching wallpapers and settings live.
-- **Not in the renderer:** playlists, transitions, a Workshop browser, the Windows playback rules
-  (pause when a window is maximised, on battery and so on), hotkeys, screensaver mode and RGB
-  lighting. These belong to a front end; some are planned.
+- **Playlists:** `--playlist <name>` plays a playlist from Wallpaper Engine's `config.json`.
+- **Not in the renderer:** transitions between wallpapers, a Workshop browser, the Windows playback
+  rules (pause when a window is maximised, on battery and so on), hotkeys, screensaver mode and RGB
+  lighting. These belong to a front end.

@@ -3,7 +3,7 @@
 # Based on the AUR linux-wallpaperengine-git PKGBUILD by Alexis Maiquez <aur@almamu.com>.
 #
 # Build and install:   cd packaging/archlinux && makepkg -si
-# Build a local clone: LWE_SOURCE="git+file://$HOME/Projects/linux-wallpaperengine#branch=main" makepkg -si
+# Build a local clone: LWE_SOURCE="git+file:///path/to/clone#branch=main" makepkg -si
 pkgname=linux-wallpaperengine-noddyc87-git
 _pkgname=linux-wallpaperengine
 pkgver=r0
