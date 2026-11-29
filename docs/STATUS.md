@@ -71,7 +71,7 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Works:** a stereo 64-band spectrum for audio-reactive wallpapers, choice of audio source, gain
   and noise gate, sound layers with Wallpaper Engine's volume and playback rules, video fit modes and
   looping.
-- **Missing:** sounds placed in space, a separate volume per wallpaper, video audio per monitor.
+- **Missing:** sounds placed in space.
   Video letterbox bars are black.
 
 ## 3D and puppets

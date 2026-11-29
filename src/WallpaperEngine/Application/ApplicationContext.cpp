@@ -545,8 +545,11 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.store_into (this->settings.render.browserDevToolsPort);
 
     performanceGroup.add_argument ("--texture-resolution")
-	.help ("Texture quality: full, or half to load textures at half their resolution where they allow it")
-	.choices ("full", "half")
+	.help (
+	    "Texture quality: full, or half to load textures at half their resolution where they allow it (auto, "
+	    "Wallpaper Engine's third choice, is full here)"
+	)
+	.choices ("full", "half", "auto")
 	.action ([this] (const std::string& value) -> void {
 	    this->settings.render.halfTextureResolution = value == "half";
 	});

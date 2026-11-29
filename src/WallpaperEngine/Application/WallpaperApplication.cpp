@@ -969,6 +969,24 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    this->syncAudioRule ();
 	    return "ok";
 	}
+	if (key == "resolution") {
+	    // full | half | auto (auto is full here); like Wallpaper Engine, the wallpapers are built again
+	    if (value != "full" && value != "half" && value != "auto") {
+		return "error resolution takes full, half or auto";
+	    }
+	    const bool half = value == "half";
+	    this->m_context.settings.general.stored[key] = value;
+	    if (half != this->m_context.settings.render.halfTextureResolution) {
+		this->m_context.settings.render.halfTextureResolution = half;
+		for (const auto& screen : this->m_backgrounds | std::views::keys) {
+		    if (screen.rfind ("span:", 0) != 0) {
+			this->m_pendingReloads.insert (screen);
+		    }
+		}
+		this->m_reloadAt = std::chrono::steady_clock::now ();
+	    }
+	    return "ok";
+	}
 	if (key == "windowupdaterate") {
 	    this->m_context.settings.playback.windowUpdateRate = std::clamp (std::stoi (value), 50, 5000);
 	    this->m_context.settings.general.stored[key] = value;
@@ -987,7 +1005,7 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    return "ok";
 	}
 	static const std::set<std::string> known
-	    = { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
+	    = { "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
 	if (!known.contains (key)) {
 	    return "error unknown setting " + key;
 	}
@@ -1141,6 +1159,10 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	}
     }
 
+    // the wallpaper's own volume property scales its sound
+    if (found && name == "volume") {
+	this->applyAudioState ();
+    }
     return found ? "ok" : "error unknown property " + name;
 }
 
@@ -1216,8 +1238,18 @@ void WallpaperApplication::applyAudioState () {
 	for (const auto& [screen, wallpaper] : this->m_renderContext->getWallpapers ()) {
 	    // a screen (or the screen a part belongs to) with its sound off keeps its wallpaper silent
 	    const bool quiet = silent.contains (screen) || silent.contains (screen.substr (0, screen.find ('/')));
+	    // a wallpaper's own "volume" property (0-100) scales its sound, as in Wallpaper Engine
+	    float own = 1.0f;
+	    if (const auto project = this->m_backgrounds.find (screen); project != this->m_backgrounds.end ()) {
+		if (const auto volume = project->second->properties.find ("volume");
+		    volume != project->second->properties.end () && volume->second != nullptr) {
+		    own = std::clamp (volume->second->getFloat () / 100.0f, 0.0f, 1.0f);
+		}
+	    }
 	    wallpaper->setVolume (
-		this->m_context.settings.audio.enabled && !quiet ? this->m_context.state.audio.volume : 0
+		this->m_context.settings.audio.enabled && !quiet
+		    ? static_cast<int> (static_cast<float> (this->m_context.state.audio.volume) * own)
+		    : 0
 	    );
 	}
     }
