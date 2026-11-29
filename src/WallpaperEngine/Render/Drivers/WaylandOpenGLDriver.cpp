@@ -2,6 +2,7 @@
 #include "VideoFactories.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include <poll.h>
 
 #define class _class
 #define namespace _namespace
@@ -438,16 +439,36 @@ void WaylandOpenGLDriver::dispatchEventQueue () {
     // TODO: FRAMETIME CONTROL SHOULD GO BACK TO THE CWALLPAPAERAPPLICATION ONCE ACTUAL PARTICLES ARE IMPLEMENTED
     // TODO: AS THOSE, MORE THAN LIKELY, WILL REQUIRE OF A DIFFERENT PROCESSING RATE
 
-    // TODO: WRITE A NON-BLOCKING VERSION OF THIS ONCE PARTICLE SIMULATION STARTS WORKING
-    // TODO: OTHERWISE wl_display_dispatch WILL BLOCK IF NO SURFACES ARE BEING DRAWN
     // read every frame: the frame rate can change while running (control socket "general fps")
     float startTime, endTime;
-    const float minimumTime = 1.0f / static_cast<float> (std::max (1, this->m_context.settings.render.maximumFPS));
+    // a limit of 0 means none
+    const int fps = this->m_context.settings.render.maximumFPS;
+    const float minimumTime = fps > 0 ? 1.0f / static_cast<float> (fps) : 0.0f;
     // get the start time of the frame
     startTime = this->getRenderTime ();
 
-    if (wl_display_dispatch (m_waylandContext.display) == -1) {
-	m_requestedExit = true;
+    // wait for events (frame callbacks above all) at most a quarter of a second: a screen that gets no
+    // frames (display off, covered by a lock screen, held by a playback rule) must not stop the loop
+    {
+	wl_display* display = m_waylandContext.display;
+	while (wl_display_prepare_read (display) != 0) {
+	    if (wl_display_dispatch_pending (display) == -1) {
+		m_requestedExit = true;
+		return;
+	    }
+	}
+	wl_display_flush (display);
+	pollfd descriptor { .fd = wl_display_get_fd (display), .events = POLLIN, .revents = 0 };
+	if (poll (&descriptor, 1, 250) > 0) {
+	    if (wl_display_read_events (display) == -1) {
+		m_requestedExit = true;
+	    }
+	} else {
+	    wl_display_cancel_read (display);
+	}
+	if (wl_display_dispatch_pending (display) == -1) {
+	    m_requestedExit = true;
+	}
     }
 
     m_frameCounter++;

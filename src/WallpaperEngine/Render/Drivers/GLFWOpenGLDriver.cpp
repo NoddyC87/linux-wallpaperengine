@@ -120,7 +120,9 @@ uint32_t GLFWOpenGLDriver::getFrameCounter () const { return this->m_frameCounte
 void GLFWOpenGLDriver::dispatchEventQueue () {
     // read every frame: the frame rate can change while running (control socket "general fps")
     float startTime, endTime;
-    const float minimumTime = 1.0f / static_cast<float> (std::max (1, this->m_context.settings.render.maximumFPS));
+    // a limit of 0 means none
+    const int fps = this->m_context.settings.render.maximumFPS;
+    const float minimumTime = fps > 0 ? 1.0f / static_cast<float> (fps) : 0.0f;
     // get the start time of the frame
     startTime = this->getRenderTime ();
     // clear the screen

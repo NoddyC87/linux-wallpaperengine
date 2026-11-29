@@ -3,6 +3,11 @@
 
 #include <unistd.h>
 
+#include <algorithm>
+#include <cctype>
+
+#include "WallpaperEngine/Data/Utils/ScopeGuard.h"
+
 namespace WallpaperEngine::Audio::Drivers::Detectors {
 namespace {
     // how long the server gets to accept a new connection
@@ -29,8 +34,14 @@ void sinkInputInfoCallback (pa_context* context, const pa_sink_input_info* info,
     // get processid
     const char* value = pa_proplist_gets (info->proplist, PA_PROP_APPLICATION_PROCESS_ID);
 
-    if (value && strtol (value, nullptr, 10) != getpid () && pa_cvolume_avg (&info->volume) != PA_VOLUME_MUTED) {
-	detector->setIsPlaying (true);
+    if (value && strtol (value, nullptr, 10) != getpid () && pa_cvolume_avg (&info->volume) != PA_VOLUME_MUTED
+	&& !info->corked) {
+	const char* binary = pa_proplist_gets (info->proplist, PA_PROP_APPLICATION_PROCESS_BINARY);
+	std::string program = binary != nullptr ? binary : "";
+	std::ranges::transform (program, program.begin (), [] (const unsigned char c) {
+	    return static_cast<char> (std::tolower (c));
+	});
+	detector->notePlaying (program);
     }
 }
 
@@ -111,15 +122,25 @@ void PulseAudioPlayingDetector::connectionFailed () {
 }
 
 void PulseAudioPlayingDetector::update () {
-    if (!this->getApplicationContext ().settings.audio.automute) {
+    const bool automute = this->getApplicationContext ().settings.audio.automute;
+    const bool fullscreen = automute && this->getFullscreenDetector ().anythingFullscreen ();
+
+    if (!automute && !this->m_watching) {
+	this->m_otherPlaying = false;
+	this->m_playingApplications.clear ();
 	return this->setIsPlaying (false);
     }
-    if (this->getFullscreenDetector ().anythingFullscreen ()) {
+    if (fullscreen && !this->m_watching) {
 	return this->setIsPlaying (true);
     }
 
-    // reset playing state
-    this->setIsPlaying (false);
+    // reset playing state; the stream list below adds to it, and the auto-mute result follows at the end
+    this->m_otherPlaying = false;
+    this->m_playingApplications.clear ();
+    this->setIsPlaying (fullscreen);
+    const Data::Utils::ScopeGuard finish ([this, automute, fullscreen] () {
+	this->setIsPlaying (fullscreen || (automute && this->m_otherPlaying));
+    });
 
     // handle whatever the server sent since the last frame without waiting for more
     for (int event = 0; event < MAX_EVENTS_PER_FRAME && pa_mainloop_iterate (this->m_mainloop, 0, nullptr) > 0;

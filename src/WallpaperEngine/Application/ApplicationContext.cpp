@@ -494,7 +494,7 @@ void ApplicationContext::loadSettingsFromArgv () {
     auto& performanceGroup = program.add_group ("Performance options");
 
     performanceGroup.add_argument ("-f", "--fps")
-	.help ("Limits the FPS to the given number, useful to keep battery consumption low")
+	.help ("Limits the FPS to the given number, useful to keep battery consumption low (0: no limit)")
 	.default_value (30)
 	.store_into (this->settings.render.maximumFPS);
 
@@ -541,7 +541,10 @@ void ApplicationContext::loadSettingsFromArgv () {
     performanceGroup.add_argument ("--no-fullscreen-pause")
 	.help ("Prevents the background pausing when an app is fullscreen")
 	.flag ()
-	.action ([this] (const std::string& value) -> void { this->settings.render.pauseOnFullscreen = false; });
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.render.pauseOnFullscreen = false;
+	    this->settings.playback.rules.fullscreen = PlaybackRules::Action::Run;
+	});
 
     performanceGroup.add_argument ("--fullscreen-pause-only-active")
 	.help ("Wayland only: pause only when a fullscreen window is active (activated)")
@@ -559,13 +562,78 @@ void ApplicationContext::loadSettingsFromArgv () {
 	})
 	.append ();
 
-    performanceGroup.add_argument ("--playback-maximized")
+    // Wallpaper Engine's playback rules; each takes run, mute, pause, pauseall or stop
+    const auto ruleOption = [&performanceGroup] (const char* name, const char* help, PlaybackRules::Action& target) {
+	performanceGroup.add_argument (name)
+	    .help (help)
+	    .choices ("run", "mute", "pause", "pauseall", "stop")
+	    .action ([&target] (const std::string& value) -> void { target = PlaybackRules::parseAction (value); });
+    };
+    auto& rules = this->settings.playback.rules;
+    ruleOption (
+	"--playback-focus", "Hyprland only: while another window has focus: run (default), mute, pause or pauseall",
+	rules.focus
+    );
+    ruleOption (
+	"--playback-maximized",
+	"Hyprland only: while a tiled, maximised or fullscreen window covers a screen: run, mute, pause (that "
+	"screen; default), pauseall or stop",
+	rules.maximized
+    );
+    ruleOption (
+	"--playback-fullscreen", "While a fullscreen window has focus: run, mute, pause (default), pauseall or stop",
+	rules.fullscreen
+    );
+    ruleOption (
+	"--playback-audio", "While another application plays sound: run, mute (default) or pauseall", rules.audio
+    );
+    ruleOption ("--playback-on-battery", "On battery power: run (default), pause or stop", rules.onBattery);
+    ruleOption (
+	"--playback-sleep", "Hyprland only: while every display is off: run, pause or stop (default)", rules.sleep
+    );
+
+    performanceGroup.add_argument ("--app-rule")
 	.help (
-	    "Hyprland only: when a tiled, maximised or fullscreen window covers a monitor: run, pause "
-	    "(that monitor; default) or pauseall"
+	    "Rule for one program, repeatable: <program>:<condition>:<action>[:<file>]. Conditions: running, "
+	    "focused, maximized, fullscreen, playingaudio. Actions: mute, pause, pauseall, stop, loadwallpaper, "
+	    "loadprofile"
 	)
-	.choices ("run", "pause", "pauseall")
-	.store_into (this->settings.render.playbackMaximized);
+	.action ([this] (const std::string& value) -> void {
+	    std::vector<std::string> parts;
+	    for (size_t start = 0;;) {
+		const size_t colon = value.find (':', start);
+		// the file may itself hold colons
+		if (parts.size () == 3 || colon == std::string::npos) {
+		    parts.push_back (value.substr (start));
+		    break;
+		}
+		parts.push_back (value.substr (start, colon - start));
+		start = colon + 1;
+	    }
+	    parts.resize (4);
+	    const auto rule = PlaybackRules::parseAppRule (parts[0], parts[1], parts[2], parts[3]);
+	    if (!rule) {
+		sLog.exception ("--app-rule ", value, ": expected <program>:<condition>:<action>[:<file>]");
+	    }
+	    this->settings.playback.rules.appRules.push_back (*rule);
+	})
+	.append ();
+
+    performanceGroup.add_argument ("--window-update-rate")
+	.help ("How often window, power and process state is checked without an event, in ms (50-5000, default 1000)")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.playback.windowUpdateRate = std::clamp (std::stoi (value), 50, 5000);
+	});
+
+    performanceGroup.add_argument ("--process-priority")
+	.help ("normal (default) or belownormal: lower CPU and disk priority")
+	.choices ("normal", "belownormal")
+	.store_into (this->settings.playback.processPriority);
+
+    performanceGroup.add_argument ("--no-lock-pause")
+	.help ("Keep playing while a lock screen holds the session")
+	.flag ()
+	.action ([this] (const std::string& value) -> void { this->settings.playback.pauseOnLock = false; });
 
     auto& audioGroup = program.add_group ("Sound settings");
     auto& audioSettingsGroup = audioGroup.add_mutually_exclusive_group (false);
@@ -583,7 +651,10 @@ void ApplicationContext::loadSettingsFromArgv () {
     audioGroup.add_argument ("--noautomute")
 	.help ("Disables the automute when an app is playing sound")
 	.flag ()
-	.action ([this] (const std::string& value) -> void { this->settings.audio.automute = false; });
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.audio.automute = false;
+	    this->settings.playback.rules.audio = PlaybackRules::Action::Run;
+	});
 
     audioGroup.add_argument ("--no-audio-processing")
 	.help ("Disables audio processing for backgrounds")
@@ -903,6 +974,10 @@ void ApplicationContext::loadSettingsFromArgv () {
 	// perform some extra validation on the inputs
 	this->validateAssets ();
 	this->validateScreenshot ();
+
+	// fullscreen windows are watched only when a rule acts on them
+	this->settings.render.pauseOnFullscreen
+	    = this->settings.playback.rules.fullscreen != PlaybackRules::Action::Run;
 
 	// setup application state
 	this->state.general.keepRunning = true;

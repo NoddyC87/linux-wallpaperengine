@@ -424,6 +424,10 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Drivers/VideoFactories.cpp
     src/WallpaperEngine/Render/Drivers/VideoFactories.h
 
+    src/WallpaperEngine/Application/PlaybackRules.cpp
+    src/WallpaperEngine/Application/PlaybackRules.h
+    src/WallpaperEngine/Application/SystemState.cpp
+    src/WallpaperEngine/Application/SystemState.h
     src/WallpaperEngine/Render/Drivers/Detectors/FullScreenDetector.cpp
     src/WallpaperEngine/Render/Drivers/Detectors/HyprlandWindowDetector.cpp
     src/WallpaperEngine/Render/Drivers/Detectors/HyprlandWindowDetector.h

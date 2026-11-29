@@ -11,6 +11,7 @@
 #include <glm/vec4.hpp>
 
 #include "ApplicationState.h"
+#include "PlaybackRules.h"
 #include "WallpaperEngine/Data/JSON.h"
 
 #include "../Render/TextureProvider.h"
@@ -158,12 +159,6 @@ public:
 	     * Example: "firefox" will match "org.mozilla.firefox".
 	     */
 	    std::vector<std::string> fullscreenPauseIgnoreAppIds;
-	    /**
-	     * Wallpaper Engine's "maximised" playback rule (playbackmaximized): run, pause (the covered
-	     * monitors; the whole renderer when every monitor is covered) or pauseall (everything as soon
-	     * as one monitor is covered). Hyprland only, as background.
-	     */
-	    std::string playbackMaximized;
 	    /** Render debugging switches for scene compatibility work */
 	    struct {
 		bool baseOnly;
@@ -230,6 +225,20 @@ public:
 	    /** The path to where the screenshot must be saved */
 	    std::filesystem::path path;
 	} screenshot;
+
+	/**
+	 * Wallpaper Engine's playback rules (playbackfocus, playbackmaximized, playbackfullscreen,
+	 * playbackaudio, playbackonbattery, playbacksleep, apprules) and the settings around them
+	 */
+	struct {
+	    PlaybackRules::Settings rules;
+	    /** How often window, power and process state is looked at without an event, in ms (windowupdaterate) */
+	    int windowUpdateRate;
+	    /** normal or belownormal (processpriority) */
+	    std::string processPriority;
+	    /** Pause while a lock screen holds the session, as Wallpaper Engine does */
+	    bool pauseOnLock;
+	} playback;
     } settings = {
         .general = {
             .onlyListProperties = false,
@@ -253,7 +262,6 @@ public:
             .pauseOnFullscreen = true,
             .pauseOnFullscreenOnlyWhenActive = false,
             .fullscreenPauseIgnoreAppIds = {},
-            .playbackMaximized = "pause",
             .debug = {
                 .baseOnly = false,
                 .noSolidFinal = false,
@@ -289,6 +297,13 @@ public:
             .take = false,
             .delay = 5,
             .path = "",
+        },
+        .playback = {
+            // the audio rule follows --noautomute: muting while other sound plays is this renderer's default
+            .rules = { .audio = PlaybackRules::Action::Mute },
+            .windowUpdateRate = 1000,
+            .processPriority = "normal",
+            .pauseOnLock = true,
         },
     };
 

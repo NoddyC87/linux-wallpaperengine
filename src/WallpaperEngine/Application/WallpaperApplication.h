@@ -25,6 +25,8 @@
 #include "WallpaperEngine/Data/Model/Types.h"
 #include "WallpaperEngine/Media/MediaSource.h"
 
+#include <map>
+#include <optional>
 #include <set>
 
 namespace WallpaperEngine::Application {
@@ -77,11 +79,20 @@ public:
      */
     void update (Render::Drivers::Output::OutputViewport* viewport);
     /**
-     * Applies the "maximised" playback rule for this frame: fills m_coveredScreens.
+     * Evaluates Wallpaper Engine's playback rules for this frame and applies mute, stop and the
+     * application rules' loads; fills m_rulePausedScreens.
      *
-     * @return Whether the rule pauses everything (every screen covered, or pauseall and one is)
+     * @return Whether everything pauses (every screen paused, stopped, display asleep or locked)
      */
-    bool applyWindowRule ();
+    bool evaluateRules ();
+    /** Unloads every wallpaper for the "stop" outcome; the screens keep their last frame */
+    void stopWallpapers ();
+    /** Loads the wallpapers "stop" unloaded */
+    void resumeWallpapers ();
+    /** Applies (or, with nothing, undoes) an application rule's loadwallpaper/loadprofile */
+    void applyRuleLoad (const std::optional<PlaybackRules::AppRule>& rule);
+    /** Makes the audio auto-mute and the audio watch follow the audio rules */
+    void syncAudioRule ();
     /**
      * Gets the output
      */
@@ -209,10 +220,32 @@ private:
     std::unique_ptr<WallpaperEngine::Render::RenderContext> m_renderContext = nullptr;
     std::unique_ptr<WallpaperEngine::Render::Drivers::VideoDriver> m_videoDriver = nullptr;
     std::unique_ptr<WallpaperEngine::Render::Drivers::Detectors::FullScreenDetector> m_fullScreenDetector = nullptr;
-    /** Windows covering monitors, for the "maximised" playback rule (Hyprland only) */
+    /** Windows for the playback rules (Hyprland only) */
     std::unique_ptr<WallpaperEngine::Render::Drivers::Detectors::HyprlandWindowDetector> m_windowDetector = nullptr;
-    /** Screens a window covers, as of this frame */
-    std::set<std::string> m_coveredScreens = {};
+    /** Screens the playback rules pause, as of this frame */
+    std::set<std::string> m_rulePausedScreens = {};
+    /** The last rule evaluation, for status */
+    PlaybackRules::Outcome m_ruleOutcome = {};
+    /** Muted by a playback rule */
+    bool m_ruleMuted = false;
+    /** Stopped over the control socket ("stop"), until "play" */
+    bool m_commandStopped = false;
+    /** Wallpapers unloaded by "stop", per screen, to load again */
+    std::map<std::string, std::filesystem::path> m_stoppedScreens = {};
+    bool m_stopped = false;
+    /** The application rule whose load is shown, and what the screens showed before it */
+    std::optional<PlaybackRules::AppRule> m_activeLoad = {};
+    std::map<std::string, std::filesystem::path> m_beforeLoad = {};
+    std::map<std::string, std::string> m_propertiesBeforeLoad = {};
+    /** System state looked at every windowupdaterate */
+    std::chrono::steady_clock::time_point m_lastSystemLook = {};
+    bool m_onBattery = false;
+    std::set<std::string> m_runningPrograms = {};
+    /** Other applications' sound counts for five seconds after it stops, as in Wallpaper Engine */
+    std::chrono::steady_clock::time_point m_lastOtherAudio = {};
+    /** Why everything paused this frame, for status */
+    bool m_asleep = false;
+    bool m_locked = false;
     std::unique_ptr<WallpaperEngine::WebBrowser::WebBrowserContext> m_browserContext = nullptr;
     std::unique_ptr<ControlSocket> m_controlSocket = nullptr;
     /** Backgrounds to rebuild after live changes that bindings only read at load time */

@@ -18,14 +18,11 @@ namespace WallpaperEngine::Render::Drivers::Detectors {
 namespace {
     // events that never change which windows cover a monitor; anything else (including events added
     // by newer Hyprland versions) triggers a fresh look
-    constexpr std::array<std::string_view, 14> IGNORED_EVENTS = {
-	"activewindow",    "activewindowv2", "windowtitle", "windowtitlev2", "submap",
-	"activelayout",    "screencast",     "urgent",      "bell",          "lockgroups",
-	"ignoregrouplock", "configreloaded", "openlayer",   "closelayer",
+    constexpr std::array<std::string_view, 12> IGNORED_EVENTS = {
+	"windowtitle", "windowtitlev2", "submap",          "activelayout",   "screencast", "urgent",
+	"bell",        "lockgroups",    "ignoregrouplock", "configreloaded", "openlayer",  "closelayer",
     };
 
-    // a missed event is caught by this regular look
-    constexpr auto FALLBACK_REFRESH = std::chrono::seconds (2);
     // a burst of events (a workspace switch sends several) is read once
     constexpr auto COALESCE = std::chrono::milliseconds (30);
     constexpr auto RECONNECT = std::chrono::seconds (2);
@@ -93,7 +90,7 @@ HyprlandWindowDetector::HyprlandWindowDetector () {
     this->m_requestPath = base + "/.socket.sock";
     this->m_eventPath = base + "/.socket2.sock";
     this->connectEvents ();
-    sLog.out ("Hyprland found: the wallpaper pauses on monitors covered by tiled or maximised windows");
+    sLog.out ("Hyprland found: playback rules follow its windows");
 }
 
 HyprlandWindowDetector::~HyprlandWindowDetector () {
@@ -104,7 +101,9 @@ HyprlandWindowDetector::~HyprlandWindowDetector () {
 
 bool HyprlandWindowDetector::available () const { return !this->m_requestPath.empty (); }
 
-const std::set<std::string>& HyprlandWindowDetector::coveredOutputs () const { return this->m_covered; }
+const WindowState& HyprlandWindowDetector::state () const { return this->m_state; }
+
+const std::set<std::string>& HyprlandWindowDetector::coveredOutputs () const { return this->m_state.maximized; }
 
 void HyprlandWindowDetector::connectEvents () {
     this->m_lastConnect = std::chrono::steady_clock::now ();
@@ -182,39 +181,51 @@ std::optional<std::string> HyprlandWindowDetector::request (const char* command)
 void HyprlandWindowDetector::refresh () {
     const auto monitors = this->request ("j/monitors");
     const auto clients = this->request ("j/clients");
-    if (!monitors || !clients) {
-	// keep the last known state; the fallback timer tries again
+    const auto active = this->request ("j/activewindow");
+    if (!monitors || !clients || !active) {
+	// keep the last known state; the next regular look tries again
 	return;
     }
 
     try {
-	this->m_covered = coveredOutputs (nlohmann::json::parse (*monitors), nlohmann::json::parse (*clients));
+	this->m_state = parse (
+	    nlohmann::json::parse (*monitors), nlohmann::json::parse (*clients),
+	    active->empty () ? nlohmann::json::object () : nlohmann::json::parse (*active)
+	);
 	this->m_dirty = false;
     } catch (const std::exception& e) {
 	sLog.error ("Could not read Hyprland's window list: ", e.what ());
     }
 }
 
-void HyprlandWindowDetector::update () {
+bool HyprlandWindowDetector::update (const std::chrono::milliseconds interval) {
     if (!this->available ()) {
-	return;
+	return false;
     }
 
     this->readEvents ();
 
     const auto now = std::chrono::steady_clock::now ();
     const auto sinceRefresh = now - this->m_lastRefresh;
-    if ((this->m_dirty && sinceRefresh >= COALESCE) || sinceRefresh >= FALLBACK_REFRESH) {
+    if ((this->m_dirty && sinceRefresh >= COALESCE) || sinceRefresh >= interval) {
 	this->m_lastRefresh = now;
 	this->refresh ();
+	return true;
     }
+    return false;
 }
 
 std::set<std::string>
 HyprlandWindowDetector::coveredOutputs (const nlohmann::json& monitors, const nlohmann::json& clients) {
-    std::set<std::string> covered;
+    return parse (monitors, clients, nlohmann::json::object ()).maximized;
+}
+
+WindowState HyprlandWindowDetector::parse (
+    const nlohmann::json& monitors, const nlohmann::json& clients, const nlohmann::json& active
+) {
+    WindowState state;
     if (!monitors.is_array () || !clients.is_array ()) {
-	return covered;
+	return state;
     }
 
     // which monitor shows each workspace: its active one, and the special workspace opened over it
@@ -224,27 +235,59 @@ HyprlandWindowDetector::coveredOutputs (const nlohmann::json& monitors, const nl
 	    continue;
 	}
 	const std::string name = monitor.value ("name", "");
-	if (const int active = workspaceId (monitor, "activeWorkspace"); active != 0) {
-	    shownOn[active] = name;
+	state.screens.insert (name);
+	if (const int workspace = workspaceId (monitor, "activeWorkspace"); workspace != 0) {
+	    shownOn[workspace] = name;
 	}
 	if (const int special = workspaceId (monitor, "specialWorkspace"); special != 0) {
 	    shownOn[special] = name;
 	}
+	if (!monitor.value ("dpmsStatus", true)) {
+	    state.asleep.insert (name);
+	}
+	// an ext-session-lock keeps every monitor from going solitary: the only lock state Hyprland reports
+	if (const auto blockers = monitor.find ("solitaryBlockedBy");
+	    blockers != monitor.end () && blockers->is_array ()) {
+	    for (const auto& reason : *blockers) {
+		state.locked = state.locked || (reason.is_string () && reason.get<std::string> () == "LOCK");
+	    }
+	}
     }
+
+    const std::string activeAddress = active.is_object () ? active.value ("address", "") : "";
 
     for (const auto& client : clients) {
 	if (!client.is_object () || !client.value ("mapped", true) || client.value ("hidden", false)) {
 	    continue;
 	}
-	// a floating window covers only when it is maximised or fullscreen
-	if (client.value ("floating", false) && fullscreenState (client) == 0) {
+	const auto monitor = shownOn.find (workspaceId (client, "workspace"));
+	if (monitor == shownOn.end ()) {
 	    continue;
 	}
-	if (const auto monitor = shownOn.find (workspaceId (client, "workspace")); monitor != shownOn.end ()) {
-	    covered.insert (monitor->second);
+
+	const int mode = fullscreenState (client);
+	WindowState::Window window;
+	window.windowClass = client.value ("class", "");
+	window.pid = client.value ("pid", 0);
+	window.screen = monitor->second;
+	window.focused = !activeAddress.empty () && client.value ("address", "") == activeAddress;
+	// a floating window covers only when it is maximised or fullscreen
+	window.covering = !client.value ("floating", false) || mode != 0;
+	// Windows tests only the focused window for "fullscreen"
+	window.fullscreen = window.focused && mode >= 2;
+
+	if (window.covering) {
+	    state.maximized.insert (window.screen);
 	}
+	if (window.focused) {
+	    state.focused.insert (window.screen);
+	}
+	if (window.fullscreen) {
+	    state.fullscreen.insert (window.screen);
+	}
+	state.windows.push_back (std::move (window));
     }
 
-    return covered;
+    return state;
 }
 } // namespace WallpaperEngine::Render::Drivers::Detectors

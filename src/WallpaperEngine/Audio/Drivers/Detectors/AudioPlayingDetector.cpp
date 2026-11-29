@@ -20,4 +20,17 @@ void AudioPlayingDetector::setIsPlaying (const bool newState) { this->m_isPlayin
 
 void AudioPlayingDetector::update () { }
 
+bool AudioPlayingDetector::otherAudioPlaying () const { return this->m_otherPlaying; }
+
+const std::set<std::string>& AudioPlayingDetector::playingApplications () const { return this->m_playingApplications; }
+
+void AudioPlayingDetector::setWatching (const bool watching) { this->m_watching = watching; }
+
+void AudioPlayingDetector::notePlaying (const std::string& program) {
+    this->m_otherPlaying = true;
+    if (!program.empty ()) {
+	this->m_playingApplications.insert (program);
+    }
+}
+
 } // namespace WallpaperEngine::Audio::Drivers::Detectors

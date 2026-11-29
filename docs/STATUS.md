@@ -87,14 +87,18 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 
 ## Running the renderer
 
-- **Works:** one wallpaper per screen or one spanned across screens, frame limit, pause when a
-  fullscreen window covers the screen (X11 and Wayland), Wallpaper Engine's "maximised" rule on
-  Hyprland (a screen whose workspace has a tiled, maximised or fullscreen window keeps its last
-  frame; when every screen is covered the renderer pauses), fractional display scaling on Wayland,
-  the [control socket](CONTROL.md) for switching wallpapers and settings live.
+- **Works:** one wallpaper per screen or one spanned across screens, frame limit (0 for none), the
+  [control socket](CONTROL.md) for switching wallpapers and settings live, fractional display
+  scaling on Wayland.
+- **Playback rules:** all of Wallpaper Engine's (focus, maximised, fullscreen, other applications'
+  sound, battery, display sleep) with its outcomes (mute, pause, pause all, stop) and order of
+  precedence, application rules, and a pause while the session is locked. On Hyprland a screen
+  counts as covered by a tiled, maximised or fullscreen window; focus, maximised, sleep and lock
+  need Hyprland, fullscreen works on any compositor with the wlr toplevel protocol and on X11.
 - **Playlists:** `--playlist <name>` plays a playlist from Wallpaper Engine's `config.json`.
-- **Partial:** while only some screens are covered, a scene on a covered screen keeps its clock and
-  sounds running and catches up when uncovered (video wallpapers do pause). The other playback rules
-  (on battery, focus, audio) are missing.
+- **Partial:** while only some screens are paused, a scene on a paused screen keeps its clock and
+  sounds running and catches up when it plays again (video wallpapers do pause). The `fps` limit
+  covers every wallpaper type, where Wallpaper Engine limits only scenes. Application rules cannot
+  load a playlist yet.
 - **Not in the renderer:** transitions between wallpapers, a Workshop browser, hotkeys, screensaver
   mode and RGB lighting. These belong to a front end.

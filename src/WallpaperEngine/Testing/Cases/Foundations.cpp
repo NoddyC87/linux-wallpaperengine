@@ -1,9 +1,14 @@
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 
 #include <nlohmann/json.hpp>
 
 #include "WallpaperEngine/Application/Capabilities.h"
 #include "WallpaperEngine/Application/Determinism.h"
+#include "WallpaperEngine/Application/PlaybackRules.h"
+#include "WallpaperEngine/Application/SystemState.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Audio/Spectrum.h"
 #include "WallpaperEngine/Data/Parsers/EffectParser.h"
@@ -996,4 +1001,146 @@ TEST_CASE ("A monitor counts as covered by tiled, maximised or fullscreen window
     auto unmapped = window (1, false, 0);
     unmapped["mapped"] = false;
     REQUIRE (HyprlandWindowDetector::coveredOutputs (monitors, { window (4, false, 0), hidden, unmapped }).empty ());
+}
+
+TEST_CASE ("Playback rules follow Wallpaper Engine's precedence") {
+    using namespace WallpaperEngine::Application::PlaybackRules;
+    Settings settings;
+    Inputs inputs;
+    inputs.screens = { "A", "B" };
+    const std::set<std::string> both { "A", "B" };
+
+    SECTION ("defaults: a maximised window pauses its screen only") {
+	inputs.maximized = { "A" };
+	const auto outcome = evaluate (settings, inputs);
+	REQUIRE (outcome.paused == std::set<std::string> { "A" });
+	REQUIRE_FALSE (outcome.mute);
+	REQUIRE_FALSE (outcome.stop);
+	REQUIRE_FALSE (outcome.pausesEverything (inputs.screens));
+    }
+    SECTION ("in span and duplicate layouts a covered screen pauses only when every screen is covered") {
+	inputs.sharedLayout = true;
+	inputs.maximized = { "A" };
+	REQUIRE (evaluate (settings, inputs).paused.empty ());
+	// a fullscreen window counts as maximised there
+	inputs.fullscreen = { "B" };
+	REQUIRE (evaluate (settings, inputs).paused == both);
+    }
+    SECTION ("in independent layouts a fullscreen window is not counted as maximised") {
+	settings.maximized = Action::Stop;
+	settings.fullscreen = Action::Run;
+	inputs.fullscreen = { "A" };
+	REQUIRE_FALSE (evaluate (settings, inputs).stop);
+    }
+    SECTION ("pauseall pauses every screen") {
+	settings.maximized = Action::PauseAll;
+	inputs.maximized = { "B" };
+	REQUIRE (evaluate (settings, inputs).pausesEverything (inputs.screens));
+    }
+    SECTION ("focus ignores stop, and pause in shared layouts pauses everything") {
+	inputs.focused = { "A" };
+	settings.focus = Action::Stop;
+	REQUIRE_FALSE (evaluate (settings, inputs).stop);
+	settings.focus = Action::Pause;
+	REQUIRE (evaluate (settings, inputs).paused == std::set<std::string> { "A" });
+	inputs.sharedLayout = true;
+	REQUIRE (evaluate (settings, inputs).paused == both);
+    }
+    SECTION ("other audio: mute, or pause everything; never stop") {
+	inputs.audioPlaying = true;
+	settings.audio = Action::Mute;
+	REQUIRE (evaluate (settings, inputs).mute);
+	settings.audio = Action::Pause;
+	REQUIRE (evaluate (settings, inputs).paused == both);
+	settings.audio = Action::Stop;
+	REQUIRE_FALSE (evaluate (settings, inputs).stop);
+    }
+    SECTION ("battery: stop, or pause everything; mute is ignored") {
+	inputs.onBattery = true;
+	settings.onBattery = Action::Mute;
+	REQUIRE_FALSE (evaluate (settings, inputs).mute);
+	settings.onBattery = Action::Stop;
+	REQUIRE (evaluate (settings, inputs).stop);
+	settings.onBattery = Action::Pause;
+	REQUIRE (evaluate (settings, inputs).paused == both);
+    }
+    SECTION ("application rules only add restrictions, on the program's own screens") {
+	settings.maximized = Action::Run;
+	inputs.maximized = { "A" };
+	settings.appRules.push_back (*parseAppRule ("Game.EXE", "maximized", "pause", ""));
+	settings.appRules.push_back (*parseAppRule ("obs", "running", "mute", ""));
+	settings.appRules.push_back (*parseAppRule ("steam", "focused", "loadwallpaper", "/w/1"));
+	inputs.apps["game"].maximized = { "B" };
+	inputs.apps["obs"];
+	const auto outcome = evaluate (settings, inputs);
+	REQUIRE (outcome.paused == std::set<std::string> { "B" });
+	REQUIRE (outcome.mute);
+	REQUIRE_FALSE (outcome.load);
+	inputs.apps["steam"].focused = { "A" };
+	REQUIRE (evaluate (settings, inputs).load->file == "/w/1");
+    }
+    SECTION ("rules that cannot load anything are skipped") {
+	REQUIRE_FALSE (parseAppRule ("x", "focused", "loadprofile", ""));
+	REQUIRE_FALSE (parseAppRule ("", "focused", "pause", ""));
+	REQUIRE (parseAppRule ("C:\\Games\\Foo.exe", "bogus", "pause", "")->executable == "foo");
+	REQUIRE (parseAppRule ("x", "bogus", "pause", "")->condition == Condition::Running);
+    }
+}
+
+TEST_CASE ("Battery power is a mains supply that is offline") {
+    namespace SystemState = WallpaperEngine::Application::SystemState;
+    const auto root = std::filesystem::temp_directory_path () / ("lwe-power-" + std::to_string (getpid ()));
+    std::filesystem::remove_all (root);
+    const auto supply = [&root] (const std::string& name, const std::string& type, const std::string& online) {
+	std::filesystem::create_directories (root / name);
+	std::ofstream (root / name / "type") << type << "\n";
+	if (!online.empty ()) {
+	    std::ofstream (root / name / "online") << online << "\n";
+	}
+    };
+
+    // a desktop: no supplies at all
+    std::filesystem::create_directories (root);
+    REQUIRE_FALSE (SystemState::onBattery (root));
+    supply ("BAT0", "Battery", "");
+    supply ("AC", "Mains", "1");
+    REQUIRE_FALSE (SystemState::onBattery (root));
+    supply ("AC", "Mains", "0");
+    REQUIRE (SystemState::onBattery (root));
+    // a second charger that is plugged in
+    supply ("ucsi-source-psy-USBC000:001", "Mains", "1");
+    REQUIRE_FALSE (SystemState::onBattery (root));
+    std::filesystem::remove_all (root);
+}
+
+TEST_CASE ("Hyprland's state gives focus, fullscreen, sleep and the lock screen") {
+    using WallpaperEngine::Render::Drivers::Detectors::HyprlandWindowDetector;
+    const auto monitors = nlohmann::json::parse (R"([
+	{ "name": "DP-1", "activeWorkspace": { "id": 1 }, "specialWorkspace": { "id": 0 }, "dpmsStatus": true,
+	  "solitaryBlockedBy": [ "CANDIDATE" ] },
+	{ "name": "DP-2", "activeWorkspace": { "id": 2 }, "specialWorkspace": { "id": 0 }, "dpmsStatus": false }
+    ])");
+    const auto clients = nlohmann::json::parse (R"([
+	{ "address": "0x1", "class": "firefox", "pid": 10, "workspace": { "id": 1 }, "floating": false,
+	  "fullscreen": 2, "mapped": true, "hidden": false },
+	{ "address": "0x2", "class": "mpv", "pid": 11, "workspace": { "id": 2 }, "floating": true,
+	  "fullscreen": 0, "mapped": true, "hidden": false }
+    ])");
+
+    auto state = HyprlandWindowDetector::parse (monitors, clients, nlohmann::json::parse (R"({ "address": "0x1" })"));
+    REQUIRE (state.focused == std::set<std::string> { "DP-1" });
+    REQUIRE (state.fullscreen == std::set<std::string> { "DP-1" });
+    REQUIRE (state.maximized == std::set<std::string> { "DP-1" });
+    REQUIRE (state.asleep == std::set<std::string> { "DP-2" });
+    REQUIRE_FALSE (state.locked);
+    REQUIRE (state.windows.size () == 2);
+
+    // a fullscreen window that is not focused does not count for the fullscreen rule
+    state = HyprlandWindowDetector::parse (monitors, clients, nlohmann::json::object ());
+    REQUIRE (state.focused.empty ());
+    REQUIRE (state.fullscreen.empty ());
+
+    auto locked = monitors;
+    locked[1]["solitaryBlockedBy"] = nlohmann::json::array ({ "LOCK" });
+    REQUIRE (HyprlandWindowDetector::parse (locked, clients, nlohmann::json::object ()).locked);
 }

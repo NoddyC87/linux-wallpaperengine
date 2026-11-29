@@ -1,5 +1,8 @@
 #pragma once
 
+#include <set>
+#include <string>
+
 #include "WallpaperEngine/Application/ApplicationContext.h"
 #include "WallpaperEngine/Render/Drivers/Detectors/FullScreenDetector.h"
 
@@ -38,6 +41,18 @@ namespace Audio::Drivers::Detectors {
 	void setIsPlaying (bool newState);
 
 	/**
+	 * @return Whether another application plays sound, whatever the auto-mute setting (only known
+	 * while watching or auto-muting)
+	 */
+	[[nodiscard]] bool otherAudioPlaying () const;
+	/** @return Program names (lower case) of the applications playing sound */
+	[[nodiscard]] const std::set<std::string>& playingApplications () const;
+	/** Keeps looking for playing applications even with auto-mute off (playback rules need it) */
+	void setWatching (bool watching);
+	/** Records an application found playing sound */
+	void notePlaying (const std::string& program);
+
+	/**
 	 * Checks if any audio is playing and updates state accordingly
 	 */
 	virtual void update ();
@@ -51,6 +66,11 @@ namespace Audio::Drivers::Detectors {
 	 * @return The fullscreen detector used
 	 */
 	[[nodiscard]] const Render::Drivers::Detectors::FullScreenDetector& getFullscreenDetector () const;
+
+    protected:
+	bool m_watching = false;
+	bool m_otherPlaying = false;
+	std::set<std::string> m_playingApplications = {};
 
     private:
 	bool m_isPlaying = false;

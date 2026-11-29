@@ -213,7 +213,7 @@ If you're one of those developers, feel free to open an issue to get your projec
 | `--volume <val>` | Set audio volume, 0-128 (default 15) |
 | `--noautomute` | Don't mute when other apps play audio |
 | `--no-audio-processing` | Disable audio reactive features |
-| `--fps <val>` | Limit frame rate |
+| `--fps <val>` | Limit frame rate (0: no limit) |
 | `--hwdec <mode>` | Set libmpv hardware decoding: `auto`, `nvdec-copy`, or `no` (default: `auto`) |
 | `--window <XxYxWxH>` | Run in windowed mode with custom size/position |
 | `--screen-root <screen>` | Set as background for specific screen |
@@ -240,7 +240,9 @@ Options this fork adds (`--help` lists them all):
 | `--scene-resolution <mode>` | `screen` (default): draw scenes at the size the screens show them; `scene`: at the scene's own size; or a multiple of it |
 | `--texture-resolution half` | Load textures at half resolution on weak GPUs |
 | `--msaa x2\|x4\|x8`, `--shadows`, `--volumetrics`, `--reflection`, `--post-processing` | Quality settings for 3D and HDR scenes (defaults: x2, medium, medium, on, enabled) |
-| `--playback-maximized run\|pause\|pauseall` | Hyprland: a screen whose workspace has a tiled, maximised or fullscreen window pauses (`pause`, the default, holds that screen and pauses fully when all are covered; `pauseall` pauses everything when any is) |
+| `--playback-focus`, `--playback-maximized`, `--playback-fullscreen`, `--playback-audio`, `--playback-on-battery`, `--playback-sleep` | Wallpaper Engine's playback rules: `run`, `mute`, `pause`, `pauseall` or `stop` while another window has focus, a window covers a screen (on Hyprland: tiled, maximised or fullscreen), a fullscreen window has focus, another app plays sound, on battery, or every display is off. Defaults as in Wallpaper Engine (pause for maximised and fullscreen, stop for sleep), except that other apps' sound mutes unless `--noautomute` |
+| `--app-rule <program>:<condition>:<action>[:<file>]` | A rule for one program (repeatable): conditions `running`, `focused`, `maximized`, `fullscreen`, `playingaudio`; actions `mute`, `pause`, `pauseall`, `stop`, `loadwallpaper`, `loadprofile` |
+| `--window-update-rate <ms>`, `--process-priority normal\|belownormal`, `--no-lock-pause` | How often state without events is checked; lower CPU and disk priority; keep playing behind the lock screen (it pauses by default) |
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |
 | `--flip`, `--brightness`, `--contrast`, `--saturation`, `--hue`, `--lut`, `--playback-rate` | Display options |
 | `--control-socket <path>` | Accept live commands (switch wallpaper, pause, mute, settings); see [`docs/CONTROL.md`](docs/CONTROL.md) |

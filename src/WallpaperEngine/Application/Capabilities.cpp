@@ -12,11 +12,12 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "schema", CONTROL_SCHEMA },
 	{ "commands",
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
-	    "screenshot" } },
+	    "screenshot", "stop" } },
 	{ "general",
 	  { { "applied",
-	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection",
-		"playbackmaximized" } },
+	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "playbackfocus",
+		"playbackmaximized", "playbackfullscreen", "playbackaudio", "playbackonbattery", "playbacksleep",
+		"apprules", "windowupdaterate", "processpriority" } },
 	    { "stored", { "resolution", "bloom", "displayhdr" } } } },
 	{ "display",
 	  { "flip", "brightness", "contrast", "saturation", "hue", "lut", "lutamount", "rate", "alignment",
@@ -195,8 +196,20 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 			{ "clippingMasks", false },
 			{ "morphs", false } };
     caps["playbackRules"] = {
-	{ "fullscreen", { "run", "pause" } },
-	{ "maximized", { { "values", { "run", "pause", "pauseall" } }, { "detection", { "hyprland" } } } },
+	{ "actions", { "run", "mute", "pause", "pauseall", "stop" } },
+	{ "rules", { "focus", "maximized", "fullscreen", "audio", "onbattery", "sleep" } },
+	// what each rule needs to see windows and displays
+	{ "detection",
+	  { { "focus", { "hyprland" } },
+	    { "maximized", { "hyprland" } },
+	    { "fullscreen", { "hyprland", "wlr-foreign-toplevel", "x11" } },
+	    { "sleep", { "hyprland" } },
+	    { "lock", { "hyprland" } } } },
+	{ "appRules",
+	  { { "conditions", { "running", "focused", "maximized", "fullscreen", "playingaudio" } },
+	    { "actions", { "mute", "pause", "pauseall", "stop", "loadwallpaper", "loadprofile" } } } },
+	{ "fpsUnlimited", true },
+	{ "processPriority", { "normal", "belownormal" } },
     };
     caps["led"] = false;
 

@@ -1,6 +1,8 @@
 #include "WallpaperApplication.h"
 #include "Capabilities.h"
 #include "Determinism.h"
+#include "PlaybackRules.h"
+#include "SystemState.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
 #include "WallpaperEngine/Data/Model/KeyframeAnimation.h"
 #include "WallpaperEngine/Data/Utils/LenientJson.h"
@@ -33,6 +35,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <fstream>
 #include <numeric>
 #include <unistd.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -771,6 +774,15 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
     }
     if (command == "pause" || command == "play") {
 	this->m_userPaused = command == "pause";
+	// play also ends a stop
+	if (command == "play") {
+	    this->m_commandStopped = false;
+	}
+	return "ok";
+    }
+    if (command == "stop") {
+	// unloads the wallpapers (the screens keep their last frame) until "play"
+	this->m_commandStopped = true;
 	return "ok";
     }
     if (command == "mute") {
@@ -791,7 +803,8 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	}
 	try {
 	    if (key == "fps") {
-		this->m_context.settings.render.maximumFPS = std::clamp (std::stoi (value), 1, 1000);
+		// 0: no limit, as in Wallpaper Engine
+		this->m_context.settings.render.maximumFPS = std::clamp (std::stoi (value), 0, 1000);
 		return "ok";
 	    }
 	    if (key == "volume") {
@@ -844,13 +857,68 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    this->m_context.settings.general.stored[key] = value;
 	    return "ok";
 	}
-	if (key == "playbackmaximized") {
-	    // run | pause | pauseall; applies from the next frame
-	    if (value != "run" && value != "pause" && value != "pauseall") {
-		return "error playbackmaximized takes run, pause or pauseall";
+	static const std::map<std::string, PlaybackRules::Action PlaybackRules::Settings::*> ruleKeys = {
+	    { "playbackfocus", &PlaybackRules::Settings::focus },
+	    { "playbackmaximized", &PlaybackRules::Settings::maximized },
+	    { "playbackfullscreen", &PlaybackRules::Settings::fullscreen },
+	    { "playbackaudio", &PlaybackRules::Settings::audio },
+	    { "playbackonbattery", &PlaybackRules::Settings::onBattery },
+	    { "playbacksleep", &PlaybackRules::Settings::sleep },
+	};
+	if (const auto rule = ruleKeys.find (key); rule != ruleKeys.end ()) {
+	    // run | mute | pause | pauseall | stop; applies from the next frame
+	    if (value != "run" && value != "mute" && value != "pause" && value != "pauseall" && value != "stop") {
+		return "error " + key + " takes run, mute, pause, pauseall or stop";
 	    }
-	    this->m_context.settings.render.playbackMaximized = value;
+	    this->m_context.settings.playback.rules.*(rule->second) = PlaybackRules::parseAction (value);
 	    this->m_context.settings.general.stored[key] = value;
+	    this->syncAudioRule ();
+	    return "ok";
+	}
+	if (key == "apprules") {
+	    // a JSON array of { executable, condition, action[, file] }, as in Wallpaper Engine's config
+	    try {
+		const auto list = nlohmann::json::parse (value);
+		if (!list.is_array ()) {
+		    return "error apprules takes a JSON array";
+		}
+		std::vector<PlaybackRules::AppRule> rules;
+		for (const auto& entry : list) {
+		    if (!entry.is_object ()) {
+			continue;
+		    }
+		    const auto text = [&entry] (const char* name) {
+			return entry.contains (name) && entry[name].is_string () ? entry[name].get<std::string> () : "";
+		    };
+		    if (auto rule = PlaybackRules::parseAppRule (
+			    text ("executable"), text ("condition"), text ("action"), text ("file")
+			)) {
+			rules.push_back (std::move (*rule));
+		    }
+		}
+		this->m_context.settings.playback.rules.appRules = std::move (rules);
+	    } catch (const std::exception& e) {
+		return std::string ("error apprules: ") + e.what ();
+	    }
+	    this->m_context.settings.general.stored[key] = value;
+	    this->syncAudioRule ();
+	    return "ok";
+	}
+	if (key == "windowupdaterate") {
+	    this->m_context.settings.playback.windowUpdateRate = std::clamp (std::stoi (value), 50, 5000);
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
+	if (key == "processpriority") {
+	    if (value != "normal" && value != "belownormal") {
+		return "error processpriority takes normal or belownormal";
+	    }
+	    this->m_context.settings.playback.processPriority = value;
+	    this->m_context.settings.general.stored[key] = value;
+	    if (!SystemState::setProcessPriority (value)) {
+		// going back up from belownormal needs a privilege the renderer usually lacks
+		return "ok partial";
+	    }
 	    return "ok";
 	}
 	static const std::set<std::string> known
@@ -1077,7 +1145,7 @@ std::string WallpaperApplication::openBackground (const std::string& screen, con
 }
 
 void WallpaperApplication::applyAudioState () {
-    this->m_context.state.audio.volume = this->m_muted ? 0 : this->m_context.settings.audio.volume;
+    this->m_context.state.audio.volume = this->m_muted || this->m_ruleMuted ? 0 : this->m_context.settings.audio.volume;
     if (this->m_renderContext != nullptr) {
 	for (const auto& wallpaper : this->m_renderContext->getWallpapers () | std::views::values) {
 	    wallpaper->setVolume (this->m_context.settings.audio.enabled ? this->m_context.state.audio.volume : 0);
@@ -1098,7 +1166,20 @@ std::string WallpaperApplication::statusJson () const {
     status["gl"] = version != nullptr ? version : "";
     status["paused"] = this->m_userPaused;
     status["pausedByRule"] = this->m_isPaused && !this->m_userPaused;
-    status["coveredScreens"] = this->m_coveredScreens;
+    status["coveredScreens"]
+	= this->m_windowDetector != nullptr ? this->m_windowDetector->coveredOutputs () : std::set<std::string> {};
+    status["rules"] = {
+	{ "pausedScreens", this->m_rulePausedScreens },
+	{ "muted", this->m_ruleMuted },
+	{ "stopped", this->m_stopped },
+	{ "asleep", this->m_asleep },
+	{ "locked", this->m_locked },
+	{ "onBattery", this->m_onBattery },
+	{ "otherAudio",
+	  this->m_lastOtherAudio != std::chrono::steady_clock::time_point {}
+	      && std::chrono::steady_clock::now () - this->m_lastOtherAudio <= std::chrono::seconds (5) },
+	{ "load", this->m_activeLoad ? this->m_activeLoad->load + " " + this->m_activeLoad->file : "" },
+    };
     status["muted"] = this->m_muted;
     status["audioResponse"] = !this->m_audioResponseOff;
     status["fps"] = this->m_context.settings.render.maximumFPS;
@@ -1547,7 +1628,10 @@ void WallpaperApplication::setupAudio () {
 	this->m_audioRecorder = std::make_unique<WallpaperEngine::Audio::Drivers::Recorders::PlaybackRecorder> ();
     }
 
-    if (this->m_context.settings.audio.automute) {
+    // the audio rules can change over the control socket, so with one the detector is always there
+    const auto& rules = this->m_context.settings.playback.rules;
+    if (this->m_context.settings.audio.automute || rules.audio != PlaybackRules::Action::Run || !rules.appRules.empty ()
+	|| this->m_controlSocket != nullptr) {
 	m_audioDetector = std::make_unique<WallpaperEngine::Audio::Drivers::Detectors::PulseAudioPlayingDetector> (
 	    this->m_context, *this->m_fullScreenDetector
 	);
@@ -1556,6 +1640,8 @@ void WallpaperApplication::setupAudio () {
 	    this->m_context, *this->m_fullScreenDetector
 	);
     }
+
+    this->syncAudioRule ();
 
     // initialize sdl audio driver
     m_audioDriver = std::make_unique<WallpaperEngine::Audio::Drivers::SDLAudioDriver> (
@@ -1669,6 +1755,10 @@ void WallpaperApplication::setupOpenGLDebugging () {
 }
 
 void WallpaperApplication::setup () {
+    // before any thread starts, so they all inherit it
+    if (this->m_context.settings.playback.processPriority != "normal") {
+	SystemState::setProcessPriority (this->m_context.settings.playback.processPriority);
+    }
     if (!this->m_context.settings.general.controlSocket.empty ()) {
 	this->m_controlSocket = std::make_unique<ControlSocket> (
 	    this->m_context.settings.general.controlSocket,
@@ -1712,28 +1802,261 @@ void WallpaperApplication::setup () {
 #endif /* DEMOMODE */
 }
 
-bool WallpaperApplication::applyWindowRule () {
-    this->m_coveredScreens.clear ();
-    const std::string& rule = this->m_context.settings.render.playbackMaximized;
-    if (this->m_windowDetector == nullptr || rule == "run") {
-	return false;
+void WallpaperApplication::syncAudioRule () {
+    using PlaybackRules::Action;
+    using PlaybackRules::Condition;
+    const auto& rules = this->m_context.settings.playback.rules;
+    // "mute" is the renderer's own auto-mute; the other outcomes only need to know that sound plays
+    this->m_context.settings.audio.automute = rules.audio == Action::Mute;
+    const bool appRulesListen = std::ranges::any_of (rules.appRules, [] (const PlaybackRules::AppRule& rule) {
+	return rule.condition == Condition::PlayingAudio;
+    });
+    if (this->m_audioDetector != nullptr) {
+	this->m_audioDetector->setWatching (
+	    rules.audio == Action::Pause || rules.audio == Action::PauseAll || appRulesListen
+	);
+    }
+}
+
+bool WallpaperApplication::evaluateRules () {
+    using PlaybackRules::Action;
+    const auto& playback = this->m_context.settings.playback;
+    const auto now = std::chrono::steady_clock::now ();
+    const auto interval = std::chrono::milliseconds (std::clamp (playback.windowUpdateRate, 50, 5000));
+
+    PlaybackRules::Inputs inputs;
+    for (const auto& screen : this->m_videoDriver->getOutput ().getViewports () | std::views::keys) {
+	inputs.screens.insert (screen);
+    }
+    inputs.sharedLayout = !this->m_context.settings.general.spanGroups.empty ();
+
+    // only as a desktop background, and never in repeatable test runs
+    const bool watch = this->m_context.settings.render.mode == ApplicationContext::DESKTOP_BACKGROUND
+	&& !Determinism::get ().enabled;
+
+    // system state that has no events: power, running programs
+    if (watch && now - this->m_lastSystemLook >= interval) {
+	this->m_lastSystemLook = now;
+	this->m_onBattery = SystemState::onBattery ();
+	const bool needRunning = std::ranges::any_of (playback.rules.appRules, [] (const PlaybackRules::AppRule& rule) {
+	    return rule.condition == PlaybackRules::Condition::Running;
+	});
+	this->m_runningPrograms = needRunning ? SystemState::runningPrograms () : std::set<std::string> {};
+    }
+    inputs.onBattery = watch && this->m_onBattery;
+
+    // windows
+    const Render::Drivers::Detectors::WindowState* windows = nullptr;
+    if (watch && this->m_windowDetector != nullptr) {
+	this->m_windowDetector->update (interval);
+	windows = &this->m_windowDetector->state ();
+	inputs.focused = windows->focused;
+	inputs.maximized = windows->maximized;
+	for (const auto& window : windows->windows) {
+	    if (!window.fullscreen) {
+		continue;
+	    }
+	    // --fullscreen-pause-ignore-appid still applies
+	    const bool ignored = std::ranges::any_of (
+		this->m_context.settings.render.fullscreenPauseIgnoreAppIds, [&window] (const std::string& ignore) {
+		    return !ignore.empty ()
+			&& PlaybackRules::normaliseExecutable (window.windowClass)
+			       .find (PlaybackRules::normaliseExecutable (ignore))
+			!= std::string::npos;
+		}
+	    );
+	    if (!ignored) {
+		inputs.fullscreen.insert (window.screen);
+	    }
+	}
+    } else if (this->m_fullScreenDetector->anythingFullscreen ()) {
+	// without a window list a fullscreen window counts on every screen
+	inputs.fullscreen = inputs.screens;
     }
 
-    this->m_windowDetector->update ();
-    const auto& covered = this->m_windowDetector->coveredOutputs ();
-    bool all = true;
-    for (const auto& screen : this->m_videoDriver->getOutput ().getViewports () | std::views::keys) {
-	if (covered.contains (screen)) {
-	    this->m_coveredScreens.insert (screen);
-	} else {
-	    all = false;
+    // sound from other applications, held for five seconds after it stops; while paused the audio
+    // driver does not run, so the detector is asked here
+    if (this->m_isPaused && this->m_audioDetector != nullptr) {
+	this->m_audioDetector->update ();
+    }
+    if (this->m_audioDetector != nullptr && this->m_audioDetector->otherAudioPlaying ()) {
+	this->m_lastOtherAudio = now;
+    }
+    inputs.audioPlaying = this->m_lastOtherAudio != std::chrono::steady_clock::time_point {}
+	&& now - this->m_lastOtherAudio <= std::chrono::seconds (5);
+
+    // what each program does, for the application rules
+    if (!playback.rules.appRules.empty ()) {
+	if (windows != nullptr) {
+	    for (const auto& window : windows->windows) {
+		for (const auto& name :
+		     { PlaybackRules::normaliseExecutable (window.windowClass), SystemState::programOf (window.pid) }) {
+		    if (name.empty ()) {
+			continue;
+		    }
+		    auto& app = inputs.apps[name];
+		    if (window.focused) {
+			app.focused.insert (window.screen);
+		    }
+		    if (window.covering) {
+			app.maximized.insert (window.screen);
+		    }
+		    if (window.fullscreen) {
+			app.fullscreen.insert (window.screen);
+		    }
+		}
+	    }
+	}
+	for (const auto& program : this->m_runningPrograms) {
+	    inputs.apps[program];
+	}
+	if (this->m_audioDetector != nullptr) {
+	    for (const auto& program : this->m_audioDetector->playingApplications ()) {
+		inputs.apps[PlaybackRules::normaliseExecutable (program)].playingAudio = true;
+	    }
 	}
     }
 
-    if (this->m_coveredScreens.empty ()) {
-	return false;
+    auto outcome = PlaybackRules::evaluate (playback.rules, inputs);
+
+    // the display going to sleep, and the lock screen, are events of their own
+    this->m_asleep = windows != nullptr && !inputs.screens.empty ()
+	&& std::ranges::all_of (inputs.screens, [windows] (const std::string& screen) {
+			 return windows->asleep.contains (screen);
+		     });
+    if (this->m_asleep) {
+	if (playback.rules.sleep == Action::Stop) {
+	    outcome.stop = true;
+	} else if (playback.rules.sleep != Action::Run) {
+	    outcome.paused = inputs.screens;
+	}
     }
-    return rule == "pauseall" || all;
+    this->m_locked = windows != nullptr && windows->locked && playback.pauseOnLock;
+    if (this->m_locked) {
+	outcome.paused = inputs.screens;
+    }
+
+    // mute
+    if (outcome.mute != this->m_ruleMuted) {
+	this->m_ruleMuted = outcome.mute;
+	this->applyAudioState ();
+    }
+
+    // stop: unload, and load again once nothing asks for it
+    const bool stop = outcome.stop || this->m_commandStopped;
+    if (stop && !this->m_stopped) {
+	this->stopWallpapers ();
+    } else if (!stop && this->m_stopped) {
+	this->resumeWallpapers ();
+    }
+
+    // an application rule's loadwallpaper or loadprofile, while its condition holds
+    if (!this->m_stopped) {
+	const bool same = outcome.load.has_value () == this->m_activeLoad.has_value ()
+	    && (!outcome.load
+		|| (outcome.load->executable == this->m_activeLoad->executable
+		    && outcome.load->load == this->m_activeLoad->load
+		    && outcome.load->file == this->m_activeLoad->file));
+	if (!same) {
+	    this->applyRuleLoad (outcome.load);
+	}
+    }
+
+    this->m_rulePausedScreens = outcome.paused;
+    this->m_ruleOutcome = std::move (outcome);
+    return this->m_stopped || this->m_ruleOutcome.pausesEverything (inputs.screens);
+}
+
+void WallpaperApplication::stopWallpapers () {
+    this->m_stopped = true;
+    if (this->m_renderContext == nullptr || !this->makeAnyViewportCurrent ()) {
+	return;
+    }
+    sLog.out ("Playback rules: stopping the wallpapers");
+    for (auto it = this->m_backgrounds.begin (); it != this->m_backgrounds.end ();) {
+	// spans cannot be opened again in place; they stay loaded (and paused)
+	if (it->first.rfind ("span:", 0) == 0) {
+	    ++it;
+	    continue;
+	}
+	const auto screen = this->m_context.settings.general.screenBackgrounds.find (it->first);
+	this->m_stoppedScreens[it->first] = screen != this->m_context.settings.general.screenBackgrounds.end ()
+	    ? screen->second
+	    : this->m_context.settings.general.defaultBackground;
+	this->m_renderContext->removeWallpaper (it->first);
+	this->m_pendingReloads.erase (it->first);
+	it = this->m_backgrounds.erase (it);
+    }
+    this->applyAudioState ();
+}
+
+void WallpaperApplication::resumeWallpapers () {
+    this->m_stopped = false;
+    sLog.out ("Playback rules: loading the wallpapers again");
+    for (const auto& [screen, path] : std::exchange (this->m_stoppedScreens, {})) {
+	if (const std::string error = this->openBackground (screen, path); !error.empty ()) {
+	    sLog.error ("Could not load ", path, " on ", screen, " again: ", error);
+	}
+    }
+}
+
+void WallpaperApplication::applyRuleLoad (const std::optional<PlaybackRules::AppRule>& rule) {
+    // what each screen should show: the rule's choice, or what was there before it
+    std::map<std::string, std::filesystem::path> targets;
+    if (rule) {
+	if (!this->m_activeLoad) {
+	    this->m_beforeLoad.clear ();
+	    for (const auto& screen : this->m_backgrounds | std::views::keys) {
+		const auto path = this->m_context.settings.general.screenBackgrounds.find (screen);
+		this->m_beforeLoad[screen] = path != this->m_context.settings.general.screenBackgrounds.end ()
+		    ? path->second
+		    : this->m_context.settings.general.defaultBackground;
+	    }
+	    this->m_propertiesBeforeLoad = this->m_context.settings.general.properties;
+	}
+	if (rule->load == "loadwallpaper") {
+	    for (const auto& screen : this->m_beforeLoad | std::views::keys) {
+		targets[screen] = rule->file;
+	    }
+	} else if (rule->load == "loadprofile") {
+	    // a profile file: { "wallpaperconfig": { "selectedwallpapers": { "<screen>": { "file": ... } } } }
+	    try {
+		std::ifstream stream (rule->file);
+		const auto profile = nlohmann::json::parse (stream);
+		const nlohmann::json config
+		    = profile.contains ("wallpaperconfig") ? profile["wallpaperconfig"] : profile;
+		const nlohmann::json selected
+		    = config.contains ("selectedwallpapers") && config["selectedwallpapers"].is_object ()
+		    ? config["selectedwallpapers"]
+		    : nlohmann::json::object ();
+		for (const auto& [screen, entry] : selected.items ()) {
+		    if (entry.is_object () && entry.contains ("file") && entry["file"].is_string ()) {
+			targets[screen] = entry["file"].get<std::string> ();
+		    }
+		}
+	    } catch (const std::exception& e) {
+		sLog.error (
+		    "Application rule for ", rule->executable, ": cannot read profile ", rule->file, ": ", e.what ()
+		);
+	    }
+	} else {
+	    sLog.error ("Application rule for ", rule->executable, ": ", rule->load, " is not supported yet");
+	}
+	this->m_context.settings.general.properties.clear ();
+    } else {
+	targets = this->m_beforeLoad;
+	this->m_context.settings.general.properties = this->m_propertiesBeforeLoad;
+    }
+
+    this->m_activeLoad = rule;
+    for (const auto& [screen, path] : targets) {
+	if (const std::string error = this->openBackground (screen, path); !error.empty ()) {
+	    sLog.error ("Could not load ", path, " on ", screen, ": ", error);
+	}
+    }
+    if (!rule) {
+	this->m_beforeLoad.clear ();
+    }
 }
 
 void WallpaperApplication::render () {
@@ -1751,8 +2074,8 @@ void WallpaperApplication::render () {
 	}
     }
 
-    // paused while a covering window is open on every screen (or on any, with pauseall)
-    const bool windowRulePauses = this->applyWindowRule ();
+    // Wallpaper Engine's playback rules: some screens, or everything, may pause
+    const bool windowRulePauses = this->evaluateRules ();
 
     if (this->m_isPaused) {
 	usleep (FULLSCREEN_CHECK_WAIT_TIME);
@@ -1820,7 +2143,7 @@ void WallpaperApplication::render () {
 	// covered screens keep their last frame; a screen let go draws again. When the rule pauses
 	// everything nothing is held: this frame is drawn and the pause below starts, and holding every
 	// screen would leave no frame for the event queue to wait on
-	const std::set<std::string> held = windowRulePauses ? std::set<std::string> {} : this->m_coveredScreens;
+	const std::set<std::string> held = windowRulePauses ? std::set<std::string> {} : this->m_rulePausedScreens;
 	for (const auto& screen : this->m_renderContext->setHeldScreens (held)) {
 	    const auto& viewports = this->m_videoDriver->getOutput ().getViewports ();
 	    if (const auto viewport = viewports.find (screen); viewport != viewports.end ()) {
