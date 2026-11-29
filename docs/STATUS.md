@@ -87,7 +87,9 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 
 ## Running the renderer
 
-- **Works:** one wallpaper per screen or one spanned across screens, frame limit (0 for none), the
+- **Works:** one wallpaper per screen, one spanned across screens, or one duplicated on every
+  screen (Wallpaper Engine's three layouts), screens split into parts with a wallpaper each,
+  mirroring and sound on or off per screen, frame limit (0 for none), the
   [control socket](CONTROL.md) for switching wallpapers and settings live, fractional display
   scaling on Wayland.
 - **Playback rules:** all of Wallpaper Engine's (focus, maximised, fullscreen, other applications'
@@ -99,6 +101,7 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Partial:** while only some screens are paused, a scene on a paused screen keeps its clock and
   sounds running and catches up when it plays again (video wallpapers do pause). The `fps` limit
   covers every wallpaper type, where Wallpaper Engine limits only scenes. Application rules cannot
-  load a playlist yet.
+  load a playlist yet. Parts of a split screen share the screen's playback rules, and screenshots
+  of a split screen show its first part. Duplicate and split layouts need Wayland.
 - **Not in the renderer:** transitions between wallpapers, a Workshop browser, hotkeys, screensaver
   mode and RGB lighting. These belong to a front end.

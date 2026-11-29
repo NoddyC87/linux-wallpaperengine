@@ -241,6 +241,9 @@ Options this fork adds (`--help` lists them all):
 | `--texture-resolution half` | Load textures at half resolution on weak GPUs |
 | `--msaa x2\|x4\|x8`, `--shadows`, `--volumetrics`, `--reflection`, `--post-processing` | Quality settings for 3D and HDR scenes (defaults: x2, medium, medium, on, enabled) |
 | `--playback-focus`, `--playback-maximized`, `--playback-fullscreen`, `--playback-audio`, `--playback-on-battery`, `--playback-sleep` | Wallpaper Engine's playback rules: `run`, `mute`, `pause`, `pauseall` or `stop` while another window has focus, a window covers a screen (on Hyprland: tiled, maximised or fullscreen), a fullscreen window has focus, another app plays sound, on battery, or every display is off. Defaults as in Wallpaper Engine (pause for maximised and fullscreen, stop for sleep), except that other apps' sound mutes unless `--noautomute` |
+| `--layout independent\|duplicate`, `--clone-source <screen>` | Duplicate: every screen shows one screen's wallpaper |
+| `--screen-split <screen>:<h\|v>:<position>` | Split a screen into parts `<screen>/L` and `<screen>/R` (repeatable, parts can be split again); give each part a wallpaper with `--screen-root <screen>/L --bg ...` |
+| `--screen-mirror <screen>`, `--screen-audio-off <screen>` | Mirror one screen's wallpaper; keep one screen's wallpaper silent |
 | `--app-rule <program>:<condition>:<action>[:<file>]` | A rule for one program (repeatable): conditions `running`, `focused`, `maximized`, `fullscreen`, `playingaudio`; actions `mute`, `pause`, `pauseall`, `stop`, `loadwallpaper`, `loadprofile` |
 | `--window-update-rate <ms>`, `--process-priority normal\|belownormal`, `--no-lock-pause` | How often state without events is checked; lower CPU and disk priority; keep playing behind the lock screen (it pauses by default) |
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |

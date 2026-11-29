@@ -437,6 +437,44 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    }
 	})
 	.append ();
+    backgroundGroup.add_argument ("--layout")
+	.help ("independent (default) or duplicate: every screen shows the --clone-source screen's wallpaper")
+	.choices ("independent", "duplicate")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.general.layout = value == "duplicate" ? 2 : 0;
+	});
+    backgroundGroup.add_argument ("--clone-source")
+	.help ("Duplicate layout: the screen whose wallpaper every screen shows (default: the first)")
+	.store_into (this->settings.general.cloneSource);
+    backgroundGroup.add_argument ("--screen-mirror")
+	.help ("Show this screen's wallpaper mirrored (repeatable)")
+	.action ([this] (const std::string& value) -> void { this->settings.general.mirroredScreens.insert (value); })
+	.append ();
+    backgroundGroup.add_argument ("--screen-audio-off")
+	.help ("Keep this screen's wallpaper silent (repeatable)")
+	.action ([this] (const std::string& value) -> void { this->settings.general.silentScreens.insert (value); })
+	.append ();
+    backgroundGroup.add_argument ("--screen-split")
+	.help (
+	    "Split a screen in two, repeatable: <screen>:<h|v>:<position 0-1>. h puts the parts side by side, v one "
+	    "above the other; the parts are <screen>/L (left or top) and <screen>/R, and can be split again. Give "
+	    "each part a wallpaper with --screen-root <screen>/L --bg ..."
+	)
+	.action ([this] (const std::string& value) -> void {
+	    const size_t second = value.rfind (':');
+	    const size_t first = second == std::string::npos ? std::string::npos : value.rfind (':', second - 1);
+	    if (first == std::string::npos || first == 0) {
+		sLog.exception ("--screen-split ", value, ": expected <screen>:<h|v>:<position>");
+	    }
+	    const std::string direction = value.substr (first + 1, second - first - 1);
+	    const float position = std::stof (value.substr (second + 1));
+	    if ((direction != "h" && direction != "v") || position <= 0.0f || position >= 1.0f) {
+		sLog.exception ("--screen-split ", value, ": the direction is h or v and the position between 0 and 1");
+	    }
+	    this->settings.general.splits[value.substr (0, first)]
+		= { { "direction", direction == "v" ? 1 : 0 }, { "position", position } };
+	})
+	.append ();
     backgroundGroup.add_argument ("--clamp")
 	.help (
 	    "Clamp mode to use when rendering the background, this applies to the previous --window, --screen-root, "

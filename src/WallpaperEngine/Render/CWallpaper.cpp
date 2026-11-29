@@ -282,7 +282,8 @@ void CWallpaper::updateUVs (const glm::ivec4& viewport, const bool vflip) {
 }
 
 void CWallpaper::render (
-    const glm::ivec4& viewport, const bool vflip, const glm::ivec2& globalPosition, const glm::ivec2& logicalSize
+    const glm::ivec4& viewport, const bool vflip, const glm::ivec2& globalPosition, const glm::ivec2& logicalSize,
+    const bool mirror
 ) {
     // Get current frame counter from the driver to avoid redundant scene renders
     const uint32_t currentFrame = this->getContext ().getDriver ().getFrameCounter ();
@@ -367,7 +368,8 @@ void CWallpaper::render (
 
     // per-wallpaper display options: mirror, colour options
     const DisplayOptions& display = this->getContext ().getApp ().getContext ().settings.render.display;
-    if (display.flip) {
+    // the screen's own mirroring (duplicate layout) adds to the wallpaper's
+    if (display.flip != mirror) {
 	std::swap (ustart, uend);
     }
     const auto lut = this->getLut ();

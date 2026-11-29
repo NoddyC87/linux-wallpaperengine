@@ -12,7 +12,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "schema", CONTROL_SCHEMA },
 	{ "commands",
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
-	    "screenshot", "stop" } },
+	    "screenshot", "stop", "layout", "profile", "screen" } },
 	{ "general",
 	  { { "applied",
 	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "playbackfocus",
@@ -195,6 +195,14 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 			{ "attachments", false },
 			{ "clippingMasks", false },
 			{ "morphs", false } };
+    caps["layouts"] = {
+	{ "modes", { "independent", "span", "duplicate" } },
+	{ "splits", true },
+	{ "mirror", true },
+	{ "screenAudio", true },
+	// span is chosen at start (--screen-span); the others change live
+	{ "live", { "independent", "duplicate" } },
+    };
     caps["playbackRules"] = {
 	{ "actions", { "run", "mute", "pause", "pauseall", "stop" } },
 	{ "rules", { "focus", "maximized", "fullscreen", "audio", "onbattery", "sleep" } },

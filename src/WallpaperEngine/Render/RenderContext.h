@@ -53,6 +53,19 @@ namespace Render {
 	 * @return Held screens that are let go and must be drawn once to start their frames again
 	 */
 	std::vector<std::string> setHeldScreens (const std::set<std::string>& screens);
+	/**
+	 * How screens show wallpapers besides their own.
+	 *
+	 * @param aliases Screen -> the screen whose wallpaper it shows (duplicate layout)
+	 * @param splits Screen -> its parts and their shares of it (see ScreenLayout::splitScreen)
+	 * @param mirrored Screens (or parts) that show the wallpaper mirrored
+	 */
+	void setLayout (
+	    std::map<std::string, std::string> aliases, std::map<std::string, std::map<std::string, glm::vec4>> splits,
+	    std::set<std::string> mirrored
+	);
+	/** @return The wallpaper a screen or part shows: its own, or its duplicate source's */
+	[[nodiscard]] std::shared_ptr<CWallpaper> wallpaperFor (const std::string& screen) const;
 	[[nodiscard]] Input::InputContext& getInputContext () const;
 	[[nodiscard]] const WallpaperApplication& getApp () const;
 	[[nodiscard]] const Drivers::VideoDriver& getDriver () const;
@@ -66,6 +79,9 @@ namespace Render {
 	Drivers::VideoDriver& m_driver;
 	/** Maps screen -> wallpaper list */
 	std::map<std::string, std::shared_ptr<CWallpaper>> m_wallpapers = {};
+	std::map<std::string, std::string> m_aliases = {};
+	std::map<std::string, std::map<std::string, glm::vec4>> m_splits = {};
+	std::set<std::string> m_mirroredScreens = {};
 	/** Screens held on their last frame */
 	std::set<std::string> m_heldScreens = {};
 	/** Held screens that skipped a frame: no frame is coming for them until they are drawn */

@@ -30,19 +30,45 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
     glPushDebugGroup (GL_DEBUG_SOURCE_APPLICATION, 0, -1, str.c_str ());
 #endif /* DEBUG */
 
-    // search the background in the viewport selection
-
-    // render the background
-    if (const auto ref = this->m_wallpapers.find (viewport->name); ref != this->m_wallpapers.end ()) {
-	ref->second->render (
-	    viewport->viewport, this->getOutput ().renderVFlip (), viewport->globalPosition, viewport->logicalSize
-	);
-    } else {
+    const bool vflip = this->getOutput ().renderVFlip ();
+    const auto clear = [this] (const glm::ivec4& area) {
 	// nothing assigned (closed over the control socket): black, not whatever the buffer held
 	glBindFramebuffer (GL_FRAMEBUFFER, this->m_app.getDestinationFramebuffer ());
-	glViewport (viewport->viewport.x, viewport->viewport.y, viewport->viewport.z, viewport->viewport.w);
+	glViewport (area.x, area.y, area.z, area.w);
 	glClearColor (0.0f, 0.0f, 0.0f, 1.0f);
 	glClear (GL_COLOR_BUFFER_BIT);
+    };
+
+    if (const auto parts = this->m_splits.find (viewport->name);
+	parts != this->m_splits.end () && !parts->second.empty ()) {
+	// a split screen: every part shows its own wallpaper in its share of the screen
+	const glm::ivec4& whole = viewport->viewport;
+	for (const auto& [part, share] : parts->second) {
+	    const int left = whole.x + static_cast<int> (share.x * static_cast<float> (whole.z));
+	    const int right = whole.x + static_cast<int> ((share.x + share.z) * static_cast<float> (whole.z));
+	    const int top = static_cast<int> (share.y * static_cast<float> (whole.w));
+	    const int bottom = static_cast<int> ((share.y + share.w) * static_cast<float> (whole.w));
+	    // OpenGL counts rows from the bottom
+	    const glm::ivec4 area { left, whole.y + whole.w - bottom, right - left, bottom - top };
+	    const glm::ivec2 position {
+		viewport->globalPosition.x + static_cast<int> (share.x * static_cast<float> (viewport->logicalSize.x)),
+		viewport->globalPosition.y + static_cast<int> (share.y * static_cast<float> (viewport->logicalSize.y))
+	    };
+	    const glm::ivec2 size { static_cast<int> (share.z * static_cast<float> (viewport->logicalSize.x)),
+				    static_cast<int> (share.w * static_cast<float> (viewport->logicalSize.y)) };
+	    if (const auto wallpaper = this->wallpaperFor (part)) {
+		wallpaper->render (area, vflip, position, size, this->m_mirroredScreens.contains (part));
+	    } else {
+		clear (area);
+	    }
+	}
+    } else if (const auto wallpaper = this->wallpaperFor (viewport->name)) {
+	wallpaper->render (
+	    viewport->viewport, vflip, viewport->globalPosition, viewport->logicalSize,
+	    this->m_mirroredScreens.contains (viewport->name)
+	);
+    } else {
+	clear (viewport->viewport);
     }
 
 #if !NDEBUG
@@ -58,6 +84,25 @@ void RenderContext::setWallpaper (const std::string& display, std::shared_ptr<CW
 }
 
 void RenderContext::purgeTextureCache () const { this->m_textureCache->purge (); }
+
+std::shared_ptr<CWallpaper> RenderContext::wallpaperFor (const std::string& screen) const {
+    // a duplicate screen shows its source's wallpaper
+    if (const auto alias = this->m_aliases.find (screen); alias != this->m_aliases.end ()) {
+	const auto source = this->m_wallpapers.find (alias->second);
+	return source != this->m_wallpapers.end () ? source->second : nullptr;
+    }
+    const auto own = this->m_wallpapers.find (screen);
+    return own != this->m_wallpapers.end () ? own->second : nullptr;
+}
+
+void RenderContext::setLayout (
+    std::map<std::string, std::string> aliases, std::map<std::string, std::map<std::string, glm::vec4>> splits,
+    std::set<std::string> mirrored
+) {
+    this->m_aliases = std::move (aliases);
+    this->m_splits = std::move (splits);
+    this->m_mirroredScreens = std::move (mirrored);
+}
 
 void RenderContext::removeWallpaper (const std::string& display) { this->m_wallpapers.erase (display); }
 

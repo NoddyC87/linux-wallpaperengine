@@ -19,6 +19,7 @@
 #include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Render/Drivers/VideoFactories.h"
 #include "WallpaperEngine/Render/RenderContext.h"
+#include "WallpaperEngine/Render/ScreenLayout.h"
 
 #include "WallpaperEngine/Data/Dumpers/StringPrinter.h"
 #include "WallpaperEngine/Data/Parsers/ProjectParser.h"
@@ -37,6 +38,7 @@
 #include <climits>
 #include <fstream>
 #include <numeric>
+#include <sstream>
 #include <unistd.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
@@ -780,6 +782,69 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	}
 	return "ok";
     }
+    if (command == "layout") {
+	// layout independent|duplicate [source]
+	const size_t split = arguments.find (' ');
+	const std::string mode = arguments.substr (0, split);
+	if (mode != "independent" && mode != "duplicate") {
+	    return "error usage: layout independent|duplicate [source]";
+	}
+	if (!this->m_context.settings.general.spanGroups.empty ()) {
+	    return "error a span set at start stays until the renderer restarts";
+	}
+	this->m_context.settings.general.layout = mode == "duplicate" ? 2 : 0;
+	if (split != std::string::npos) {
+	    this->m_context.settings.general.cloneSource = arguments.substr (split + 1);
+	}
+	this->applyLayout ();
+	return "ok";
+    }
+    if (command == "profile") {
+	// profile <json>: Wallpaper Engine's wallpaperconfig.profile ({ splits, source, monitorconfig })
+	try {
+	    const auto profile = nlohmann::json::parse (arguments);
+	    if (!profile.is_object ()) {
+		return "error profile takes a JSON object";
+	    }
+	    auto& general = this->m_context.settings.general;
+	    general.splits = profile.contains ("splits") && profile["splits"].is_object () ? profile["splits"]
+											   : nlohmann::json::object ();
+	    if (profile.contains ("source") && profile["source"].is_string ()) {
+		general.cloneSource = profile["source"].get<std::string> ();
+	    }
+	    if (profile.contains ("monitorconfig") && profile["monitorconfig"].is_object ()) {
+		general.mirroredScreens.clear ();
+		for (const auto& [screen, config] : profile["monitorconfig"].items ()) {
+		    if (config.is_object () && config.value ("flip", false)) {
+			general.mirroredScreens.insert (screen);
+		    }
+		}
+	    }
+	} catch (const std::exception& e) {
+	    return std::string ("error profile: ") + e.what ();
+	}
+	this->applyLayout ();
+	return "ok";
+    }
+    if (command == "screen") {
+	// screen <name> audio on|off  |  screen <name> mirror on|off
+	std::istringstream words (arguments);
+	std::string screen, what, state;
+	words >> screen >> what >> state;
+	if (screen.empty () || (what != "audio" && what != "mirror") || (state != "on" && state != "off")) {
+	    return "error usage: screen <name> audio|mirror on|off";
+	}
+	auto& set = what == "audio" ? this->m_context.settings.general.silentScreens
+				    : this->m_context.settings.general.mirroredScreens;
+	// audio on means not silent; mirror on means mirrored
+	if ((what == "audio") == (state == "on")) {
+	    set.erase (screen);
+	} else {
+	    set.insert (screen);
+	}
+	this->applyLayout ();
+	return "ok";
+    }
     if (command == "stop") {
 	// unloads the wallpapers (the screens keep their last frame) until "play"
 	this->m_commandStopped = true;
@@ -1147,8 +1212,13 @@ std::string WallpaperApplication::openBackground (const std::string& screen, con
 void WallpaperApplication::applyAudioState () {
     this->m_context.state.audio.volume = this->m_muted || this->m_ruleMuted ? 0 : this->m_context.settings.audio.volume;
     if (this->m_renderContext != nullptr) {
-	for (const auto& wallpaper : this->m_renderContext->getWallpapers () | std::views::values) {
-	    wallpaper->setVolume (this->m_context.settings.audio.enabled ? this->m_context.state.audio.volume : 0);
+	const auto& silent = this->m_context.settings.general.silentScreens;
+	for (const auto& [screen, wallpaper] : this->m_renderContext->getWallpapers ()) {
+	    // a screen (or the screen a part belongs to) with its sound off keeps its wallpaper silent
+	    const bool quiet = silent.contains (screen) || silent.contains (screen.substr (0, screen.find ('/')));
+	    wallpaper->setVolume (
+		this->m_context.settings.audio.enabled && !quiet ? this->m_context.state.audio.volume : 0
+	    );
 	}
     }
     if (this->m_audioRecorder != nullptr) {
@@ -1168,6 +1238,16 @@ std::string WallpaperApplication::statusJson () const {
     status["pausedByRule"] = this->m_isPaused && !this->m_userPaused;
     status["coveredScreens"]
 	= this->m_windowDetector != nullptr ? this->m_windowDetector->coveredOutputs () : std::set<std::string> {};
+    status["layout"] = {
+	{ "mode",
+	  this->m_context.settings.general.spanGroups.empty ()
+	      ? (this->m_context.settings.general.layout == 2 ? "duplicate" : "independent")
+	      : "span" },
+	{ "source", this->m_context.settings.general.cloneSource },
+	{ "splits", this->m_context.settings.general.splits },
+	{ "mirrored", this->m_context.settings.general.mirroredScreens },
+	{ "silent", this->m_context.settings.general.silentScreens },
+    };
     status["rules"] = {
 	{ "pausedScreens", this->m_rulePausedScreens },
 	{ "muted", this->m_ruleMuted },
@@ -1413,14 +1493,18 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	// activate opengl context so we can read from the framebuffer
 	viewport->makeCurrent ();
 
-	// find the wallpaper for this screen to read from its FBO
-	const auto wallpaperIt = wallpapers.find (screen);
-	if (wallpaperIt == wallpapers.end ()) {
+	// find the wallpaper for this screen to read from its FBO (a duplicate screen's is its source's;
+	// a split screen is captured from its first part)
+	auto wallpaper = this->m_renderContext->wallpaperFor (screen);
+	for (auto part = wallpapers.lower_bound (screen + "/");
+	     wallpaper == nullptr && part != wallpapers.end () && part->first.rfind (screen + "/", 0) == 0; ++part) {
+	    wallpaper = part->second;
+	}
+	if (wallpaper == nullptr) {
 	    sLog.error ("Cannot find wallpaper for screen ", screen);
 	    continue;
 	}
 
-	const auto& wallpaper = wallpaperIt->second;
 	const int vpWidth = viewport->viewport.z - viewport->viewport.x;
 	const int vpHeight = viewport->viewport.w - viewport->viewport.y;
 
@@ -1745,6 +1829,8 @@ void WallpaperApplication::prepareOutputs () {
 	    m_renderContext->setWallpaper (screenName, shared);
 	}
     }
+
+    this->applyLayout ();
 }
 
 void WallpaperApplication::setupOpenGLDebugging () {
@@ -1828,7 +1914,8 @@ bool WallpaperApplication::evaluateRules () {
     for (const auto& screen : this->m_videoDriver->getOutput ().getViewports () | std::views::keys) {
 	inputs.screens.insert (screen);
     }
-    inputs.sharedLayout = !this->m_context.settings.general.spanGroups.empty ();
+    inputs.sharedLayout
+	= !this->m_context.settings.general.spanGroups.empty () || this->m_context.settings.general.layout == 2;
 
     // only as a desktop background, and never in repeatable test runs
     const bool watch = this->m_context.settings.render.mode == ApplicationContext::DESKTOP_BACKGROUND
@@ -1965,6 +2052,49 @@ bool WallpaperApplication::evaluateRules () {
     this->m_rulePausedScreens = outcome.paused;
     this->m_ruleOutcome = std::move (outcome);
     return this->m_stopped || this->m_ruleOutcome.pausesEverything (inputs.screens);
+}
+
+void WallpaperApplication::applyLayout () {
+    if (this->m_renderContext == nullptr) {
+	return;
+    }
+    const auto& general = this->m_context.settings.general;
+    const auto& viewports = this->m_renderContext->getOutput ().getViewports ();
+
+    std::map<std::string, std::string> aliases;
+    std::map<std::string, std::map<std::string, glm::vec4>> splits;
+    if (general.layout == 2 && !viewports.empty ()) {
+	// duplicate: one wallpaper, on the source screen, shown by every screen
+	const std::string source
+	    = viewports.contains (general.cloneSource) ? general.cloneSource : viewports.begin ()->first;
+	for (const auto& screen : viewports | std::views::keys) {
+	    if (screen != source) {
+		aliases[screen] = source;
+	    }
+	}
+	// the other screens' own wallpapers would only take memory
+	if (this->makeAnyViewportCurrent ()) {
+	    for (auto it = this->m_backgrounds.begin (); it != this->m_backgrounds.end ();) {
+		if (aliases.contains (it->first)) {
+		    this->m_renderContext->removeWallpaper (it->first);
+		    it = this->m_backgrounds.erase (it);
+		} else {
+		    ++it;
+		}
+	    }
+	}
+    } else if (general.layout == 0) {
+	for (const auto& [screen, viewport] : viewports) {
+	    if (auto parts = Render::ScreenLayout::splitScreen (
+		    screen, { viewport->viewport.z, viewport->viewport.w }, general.splits
+		);
+		!parts.empty ()) {
+		splits[screen] = std::move (parts);
+	    }
+	}
+    }
+    this->m_renderContext->setLayout (std::move (aliases), std::move (splits), general.mirroredScreens);
+    this->applyAudioState ();
 }
 
 void WallpaperApplication::stopWallpapers () {

@@ -424,6 +424,8 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Render/Drivers/VideoFactories.cpp
     src/WallpaperEngine/Render/Drivers/VideoFactories.h
 
+    src/WallpaperEngine/Render/ScreenLayout.cpp
+    src/WallpaperEngine/Render/ScreenLayout.h
     src/WallpaperEngine/Application/PlaybackRules.cpp
     src/WallpaperEngine/Application/PlaybackRules.h
     src/WallpaperEngine/Application/SystemState.cpp

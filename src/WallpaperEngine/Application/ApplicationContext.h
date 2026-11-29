@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -111,6 +112,16 @@ public:
 	    bool checkShaders = false;
 	    /** General settings received over the control socket that nothing consumes yet (key -> value) */
 	    std::map<std::string, std::string> stored;
+	    /** Wallpaper Engine's wallpaperconfig.layout: 0 independent, 1 span, 2 duplicate */
+	    int layout = 0;
+	    /** Duplicate layout: the screen whose wallpaper the others show (profile.source; empty: the first) */
+	    std::string cloneSource;
+	    /** Screens that show their wallpaper mirrored (profile.monitorconfig.<screen>.flip) */
+	    std::set<std::string> mirroredScreens;
+	    /** Screens whose wallpaper stays silent (usermonitors.<screen>.videoaudiooutput = false) */
+	    std::set<std::string> silentScreens;
+	    /** Independent layout: screens split into parts (profile.splits) */
+	    nlohmann::json splits = nlohmann::json::object ();
 	} general;
 
 	/**

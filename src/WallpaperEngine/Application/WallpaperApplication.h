@@ -93,6 +93,8 @@ public:
     void applyRuleLoad (const std::optional<PlaybackRules::AppRule>& rule);
     /** Makes the audio auto-mute and the audio watch follow the audio rules */
     void syncAudioRule ();
+    /** Hands the layout settings (duplicate, splits, mirroring) to the render context */
+    void applyLayout ();
     /**
      * Gets the output
      */

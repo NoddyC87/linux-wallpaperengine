@@ -24,6 +24,7 @@
 #include "WallpaperEngine/Render/DisplayOptions.h"
 #include "WallpaperEngine/Render/Drivers/Detectors/HyprlandWindowDetector.h"
 #include "WallpaperEngine/Render/FBOProvider.h"
+#include "WallpaperEngine/Render/ScreenLayout.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
 #include "WallpaperEngine/Render/Shaders/ShaderUnit.h"
@@ -1143,4 +1144,27 @@ TEST_CASE ("Hyprland's state gives focus, fullscreen, sleep and the lock screen"
     auto locked = monitors;
     locked[1]["solitaryBlockedBy"] = nlohmann::json::array ({ "LOCK" });
     REQUIRE (HyprlandWindowDetector::parse (locked, clients, nlohmann::json::object ()).locked);
+}
+
+TEST_CASE ("Screens split into parts as in Wallpaper Engine's profile") {
+    using WallpaperEngine::Render::ScreenLayout::splitScreen;
+    const glm::ivec2 size { 3440, 1440 };
+
+    REQUIRE (splitScreen ("DP-1", size, nlohmann::json::object ()).empty ());
+    // out-of-range positions are ignored
+    REQUIRE (splitScreen ("DP-1", size, { { "DP-1", { { "direction", 0 }, { "position", 1.0 } } } }).empty ());
+
+    // side by side, then the right part one above the other
+    const auto parts = splitScreen (
+	"DP-1", size,
+	{ { "DP-1", { { "direction", 0 }, { "position", 0.5 } } },
+	  { "DP-1/R", { { "direction", 1 }, { "position", 0.25 } } } }
+    );
+    REQUIRE (parts.size () == 3);
+    REQUIRE (parts.at ("DP-1/L") == glm::vec4 (0.0f, 0.0f, 0.5f, 1.0f));
+    REQUIRE (parts.at ("DP-1/R/L") == glm::vec4 (0.5f, 0.0f, 0.5f, 360.0f / 1440.0f));
+    REQUIRE (parts.at ("DP-1/R/R") == glm::vec4 (0.5f, 0.25f, 0.5f, 0.75f));
+    // the cut falls on a whole pixel
+    const auto third = splitScreen ("A", { 1000, 10 }, { { "A", { { "direction", 0 }, { "position", 0.3333 } } } });
+    REQUIRE (third.at ("A/L").z == 333.0f / 1000.0f);
 }

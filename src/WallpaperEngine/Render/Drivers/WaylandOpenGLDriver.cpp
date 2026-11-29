@@ -338,7 +338,13 @@ void WaylandOpenGLDriver::setupOutputLayerSurfaces () {
     bool any = false;
 
     for (const auto& o : this->m_screens) {
-	bool shouldSetup = m_context.settings.general.screenBackgrounds.contains (o->name);
+	// a screen with a wallpaper of its own or for one of its parts, or any screen in the duplicate layout
+	bool shouldSetup = m_context.settings.general.screenBackgrounds.contains (o->name)
+	    || m_context.settings.general.layout == 2
+	    || std::ranges::any_of (
+			       m_context.settings.general.screenBackgrounds | std::views::keys,
+			       [&o] (const std::string& screen) { return screen.rfind (o->name + "/", 0) == 0; }
+	    );
 
 	// also check if this screen is in any span group
 	if (!shouldSetup) {
