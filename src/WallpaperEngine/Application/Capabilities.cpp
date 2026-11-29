@@ -59,14 +59,16 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "cameraparallaxmouseinfluence" } },
     };
     caps["objects"] = {
-	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "shape", "sprite" } },
+	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "sprite" } },
 	{ "groups", true },
-	{ "parsedOnly", json::array () },
+	// only the direct-draw quad (light shafts) is drawn; other shapes are read and place their children
+	{ "parsedOnly", { "shape" } },
+	{ "partial", { { "shape", "directdraw-quad" } } },
 	{ "rotation", "xyz" },
 	{ "customSortOrder", true },
     };
     caps["effects"] = {
-	{ "fbos", { "scale", "format", "fit", "width", "height", "clear", "uvs", "conditions" } },
+	{ "fbos", { "scale", "format", "fit", "width", "height", "clear", "uvs", "conditions", "unique" } },
 	{ "passBind", true },
 	{ "usershadervalues", true },
 	{ "commands", { "copy", "swap" } },
@@ -84,6 +86,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     // Every name the particle code handles: wallpapers using any other part are reported as
     // partly supported, so keep these lists in step with CParticle and ObjectParser.
     caps["particles"] = {
+	{ "audioResponse", true },
 	{ "emitters", { "boxrandom", "sphererandom", "layerimage" } },
 	{ "initializers",
 	  { "colorrandom", "sizerandom", "alpharandom", "lifetimerandom", "velocityrandom", "rotationrandom",
@@ -128,6 +131,8 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	  { "rgba8888", "rgb888", "rgb565", "dxt1", "dxt3", "dxt5", "rg88", "r8", "rg1616f", "r16f", "bc7",
 	    "rgba1010102", "rgba16161616f", "rgb161616f" } },
 	{ "containers", { "TEXV0005", "TEXV0004" } },
+	{ "videoTextures", true },
+	{ "spriteSheets", true },
 	{ "volumes", true },
 	{ "sourceImages", { "png", "jpg", "bmp", "tga", "gif" } },
 	{ "resolution", { "full", "half" } },
@@ -141,8 +146,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "startpaused", true },
 	{ "events", "internal" },
     };
-    caps["propertyTypes"] = { "color",        "bool", "slider",    "combo",        "text", "textinput",
-			      "scenetexture", "file", "directory", "usershortcut", "group" };
+    caps["propertyTypes"]
+	= { "color", "bool", "slider", "combo", "text", "textinput", "file", "directory", "usershortcut", "group" };
+    // read and stored, but scene materials do not use the chosen image yet
+    caps["parsedOnlyPropertyTypes"] = { "scenetexture" };
     caps["scripting"] = {
 	{ "engine", "quickjs" },
 	{ "baseClasses", "shipped" },
@@ -159,7 +166,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "api",
 	  { "wallpaperPropertyListener", "wallpaperRegisterAudioListener", "wallpaperRegisterMediaStatusListener",
 	    "wallpaperRegisterMediaPropertiesListener", "wallpaperRegisterMediaThumbnailListener",
-	    "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener" } },
+	    "wallpaperRegisterMediaPlaybackListener", "wallpaperRegisterMediaTimelineListener",
+	    "wallpaperRequestRandomFileForProperty", "userDirectoryFilesAddedOrChanged", "userDirectoryFilesRemoved",
+	    "setPaused", "applyGeneralProperties" } },
     };
     caps["models3d"] = {
 	{ "meshes", true },
@@ -167,7 +176,8 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "lights", "four-point" },
 	{ "lightKinds", { "point", "lpoint", "lspot", "ltube", "ldirectional" } },
 	{ "cameraPaths", true },
-	{ "cameraLayers", true },
+	// camera layers place the camera; their own path queue is not played (scene camera paths are)
+	{ "cameraLayers", "placement" },
 	{ "cameraFade", "inferred" },
 	{ "fog", true },
 	{ "transparentSorting", true },
@@ -212,7 +222,18 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    { "maximized", { "hyprland" } },
 	    { "fullscreen", { "hyprland", "wlr-foreign-toplevel", "x11" } },
 	    { "sleep", { "hyprland" } },
-	    { "lock", { "hyprland" } } } },
+	    { "lock", { "hyprland" } },
+	    // application rules' window conditions (focused, maximized, fullscreen) need the window list
+	    { "appRuleWindows", { "hyprland" } } } },
+	// what each rule does with each action, as Wallpaper Engine decodes them (other actions act as run;
+	// audio's pause and sleep's mute pause every screen)
+	{ "honoured",
+	  { { "focus", { "run", "mute", "pause", "pauseall" } },
+	    { "maximized", { "run", "mute", "pause", "pauseall", "stop" } },
+	    { "fullscreen", { "run", "mute", "pause", "pauseall", "stop" } },
+	    { "audio", { "run", "mute", "pause", "pauseall" } },
+	    { "onbattery", { "run", "pause", "pauseall", "stop" } },
+	    { "sleep", { "run", "mute", "pause", "pauseall", "stop" } } } },
 	{ "appRules",
 	  { { "conditions", { "running", "focused", "maximized", "fullscreen", "playingaudio" } },
 	    { "actions", { "mute", "pause", "pauseall", "stop", "loadwallpaper", "loadplaylist", "loadprofile" } } } },
