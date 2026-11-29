@@ -1,14 +1,17 @@
 #pragma once
 
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <vector>
 
 #include "ScriptEngine.h"
+#include "WallpaperEngine/Data/Model/Project.h"
 
 namespace WallpaperEngine::Render::Wallpapers {
 class CScene;
@@ -31,6 +34,9 @@ namespace WallpaperEngine::Scripting {
  * materials to scripts, feeds the engine what scripts ask about (time, pointer, screen, audio,
  * user properties), and passes the scene's events on.
  */
+/** Where a wallpaper's script storage (localStorage) is kept; nothing for test renders */
+[[nodiscard]] std::optional<std::filesystem::path> scriptStorageFile (const Data::Model::Project& project);
+
 class SceneBindings {
 public:
     explicit SceneBindings (Render::Wallpapers::CScene& scene);

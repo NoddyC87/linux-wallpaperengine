@@ -161,6 +161,15 @@ private:
      * move (paused or stopped)
      */
     [[nodiscard]] int transitionFor (const std::string& screen, const Playlist::Transition& transition);
+    /**
+     * Changes a property of the wallpapers that have it (`only`: the wallpaper on that screen).
+     * Wallpaper Engine's own options (alignment, colours, rate, volume...) count as properties.
+     */
+    std::string setProperty (const std::string& name, const std::string& value, const std::string& only);
+    /** Gives a screen's wallpaper the display settings its engine options ask for */
+    void refreshEngineValues (const std::string& screen);
+    /** The engine volume option of a screen's wallpaper, 0..1, when it has one */
+    [[nodiscard]] std::optional<float> engineVolume (const std::string& screen) const;
     /** Volume and audio response follow mute state and the loaded wallpapers */
     void applyAudioState ();
     /** Compiles every shader that can be found and prints the ones that fail (--check-shaders) */
@@ -222,6 +231,8 @@ private:
     ApplicationContext& m_context;
     /** Maps screens to backgrounds */
     std::map<std::string, ProjectUniquePtr> m_backgrounds {};
+    /** The property values each screen's wallpaper plays with (its own, engine options included) */
+    std::map<std::string, std::map<std::string, std::string>> m_screenProperties {};
     /** The playlist playing on each screen, and the JSON it came from (to tell when it changes) */
     std::map<std::string, Playlist::Runner> m_playlists {};
     std::map<std::string, std::string> m_playlistSources {};

@@ -34,7 +34,7 @@ CVideo::CVideo (
     this->m_volume = audioSettings.enabled ? static_cast<float> (audioSettings.volume) / 128.0f : 0.0f;
     this->m_heard = this->m_volume;
     this->m_player->setVolume (this->m_heard * 100.0);
-    this->m_player->setSpeed (this->getContext ().getApp ().getContext ().settings.render.display.rate / 100.0);
+    this->m_player->setSpeed (this->getDisplay ().rate / 100.0);
     // make sure the video has at least one usage marked, this ensures the video plays
     this->m_player->incrementUsageCount ();
 }

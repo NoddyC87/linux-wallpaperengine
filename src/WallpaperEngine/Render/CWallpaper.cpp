@@ -16,7 +16,7 @@ CWallpaper::CWallpaper (
     const WallpaperState::TextureUVsScaling& scalingMode, const uint32_t& clampMode
 ) :
     ContextAware (context), FBOProvider (nullptr), m_wallpaperData (wallpaperData), m_audioContext (audioContext),
-    m_state (scalingMode, clampMode) {
+    m_state (scalingMode, clampMode), m_display (context.getApp ().getContext ().settings.render.display) {
     // generate the VAO to stop opengl from complaining
     glGenVertexArrays (1, &this->m_vaoBuffer);
     glBindVertexArray (this->m_vaoBuffer);
@@ -226,7 +226,7 @@ void CWallpaper::setupShaders () {
 }
 
 std::shared_ptr<const TextureProvider> CWallpaper::getLut () {
-    const std::string& name = this->getContext ().getApp ().getContext ().settings.render.display.lut;
+    const std::string& name = this->m_display.lut;
     if (name != this->m_lutName) {
 	this->m_lutName = name;
 	this->m_lut = nullptr;
@@ -264,7 +264,7 @@ const CWallpaper::SpanInfo* CWallpaper::getSpanInfo () const {
 
 void CWallpaper::updateUVs (const glm::ivec4& viewport, const bool vflip) {
     {
-	const DisplayOptions& display = this->getContext ().getApp ().getContext ().settings.render.display;
+	const DisplayOptions& display = this->m_display;
 	this->m_state.setAlignment (
 	    {
 		.position = glm::clamp (display.alignPosition, 0.0f, 100.0f) * 0.01f,
@@ -367,7 +367,7 @@ void CWallpaper::render (
 #endif /* !NDEBUG */
 
     // per-wallpaper display options: mirror, colour options
-    const DisplayOptions& display = this->getContext ().getApp ().getContext ().settings.render.display;
+    const DisplayOptions& display = this->m_display;
     // the screen's own mirroring (duplicate layout) adds to the wallpaper's
     if (display.flip != mirror) {
 	std::swap (ustart, uend);

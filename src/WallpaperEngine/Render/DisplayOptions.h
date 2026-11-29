@@ -35,9 +35,11 @@ struct DisplayOptions {
      */
     std::string lut;
     float lutAmount = 100.0f;
+    /** Wallpaper Engine's "show colour options" switch (`wec_e`): off leaves the colours as they are */
+    bool colourEnabled = true;
 
     [[nodiscard]] bool colourNeutral () const {
-	return brightness == 50.0f && contrast == 50.0f && saturation == 50.0f && hue == 50.0f;
+	return !colourEnabled || (brightness == 50.0f && contrast == 50.0f && saturation == 50.0f && hue == 50.0f);
     }
 
     /**
@@ -45,6 +47,9 @@ struct DisplayOptions {
      * x = brightness, y = contrast, z = saturation (1 = unchanged), w = hue offset in turns.
      */
     [[nodiscard]] glm::vec4 colourParams () const {
+	if (!colourEnabled) {
+	    return { 1.0f, 1.0f, 1.0f, 0.0f };
+	}
 	return {
 	    glm::clamp (brightness, 0.0f, 100.0f) / 50.0f,
 	    glm::clamp (contrast, 0.0f, 100.0f) / 50.0f,

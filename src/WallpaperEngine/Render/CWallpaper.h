@@ -13,6 +13,7 @@
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
 #include "WallpaperEngine/Media/MediaSource.h"
 
+#include "DisplayOptions.h"
 #include "FBOProvider.h"
 #include "WallpaperState.h"
 
@@ -62,6 +63,12 @@ public:
     virtual void setPlaybackRate (float rate) { }
     /** Changes how the wallpaper is fitted to the screen */
     void setScaling (WallpaperState::TextureUVsScaling mode) { this->m_state.setTextureUVsStrategy (mode); }
+    /** This wallpaper's display options (flip, colours, rate, alignment, colour filter) */
+    [[nodiscard]] const DisplayOptions& getDisplay () const { return this->m_display; }
+    void setDisplay (const DisplayOptions& display) { this->m_display = display; }
+    /** Mouse parallax for this wallpaper (Wallpaper Engine's per-wallpaper `cameraparallax`) */
+    [[nodiscard]] bool getParallax () const { return this->m_parallax; }
+    void setParallax (bool parallax) { this->m_parallax = parallax; }
     /** Colour of the bars left when the wallpaper does not cover the screen */
     /** The colour lookup table chosen in the display options, loaded on first use (null: none) */
     [[nodiscard]] std::shared_ptr<const TextureProvider> getLut ();
@@ -270,6 +277,8 @@ private:
     AudioContext& m_audioContext;
     /** Current Wallpaper state */
     WallpaperState m_state;
+    DisplayOptions m_display;
+    bool m_parallax = true;
     /** Span info for multi-monitor spanning (optional) */
     std::optional<SpanInfo> m_spanInfo = std::nullopt;
     /** Frame counter to avoid redundant renderFrame calls when shared across viewports */

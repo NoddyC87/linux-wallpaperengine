@@ -12,7 +12,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "schema", CONTROL_SCHEMA },
 	{ "commands", { "ping",    "status",  "open",   "close",    "pause", "play",       "mute",
 			"general", "set",     "reload", "display",  "audio", "screenshot", "stop",
-			"layout",  "profile", "screen", "playlist", "next",  "transition" } },
+			"layout",  "profile", "screen", "playlist", "next",  "transition", "resetstorage" } },
 	{ "general",
 	  { { "applied",
 	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "playbackfocus",
@@ -248,6 +248,16 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "special", { "none", "random", "-2" } },
 	{ "browse", true },
     };
+    // Wallpaper Engine's own options, set like properties (per screen with "screen <name> set")
+    caps["engineProperties"] = { "alignment",  "alignmentposition",
+				 "alignmentx", "alignmenty",
+				 "alignmentz", "alignmentfliph",
+				 "rate",       "volume",
+				 "wec_e",      "wec_brs",
+				 "wec_con",    "wec_sa",
+				 "wec_hue",    "wcc_v",
+				 "wcc_amt",    "cameraparallax" };
+    caps["userShortcuts"] = true;
     caps["led"] = false;
 
     return caps.dump (2);

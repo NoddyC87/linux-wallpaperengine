@@ -1,6 +1,7 @@
 #include "WallpaperApplication.h"
 #include "Capabilities.h"
 #include "Determinism.h"
+#include "EngineProperties.h"
 #include "PlaybackRules.h"
 #include "SystemState.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
@@ -10,6 +11,7 @@
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/Shader.h"
 #include "WallpaperEngine/Render/Wallpapers/CWeb.h"
+#include "WallpaperEngine/Scripting/SceneBindings.h"
 
 #include "Steam/FileSystem/FileSystem.h"
 #include "WallpaperEngine/Application/ApplicationState.h"
@@ -975,6 +977,18 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	return "ok";
     }
     if (command == "screen") {
+	// screen <name> set <property> <value>: a value for the wallpaper on one screen only
+	if (const size_t first = arguments.find (' ');
+	    first != std::string::npos && arguments.compare (first + 1, 4, "set ") == 0) {
+	    const std::string screen = arguments.substr (0, first);
+	    const std::string rest = arguments.substr (first + 5);
+	    const size_t space = rest.find (' ');
+	    const std::string name = rest.substr (0, space);
+	    if (name.empty ()) {
+		return "error usage: screen <name> set <property> <value>";
+	    }
+	    return this->setProperty (name, space == std::string::npos ? "" : rest.substr (space + 1), screen);
+	}
 	// screen <name> audio on|off  |  screen <name> mirror on|off
 	std::istringstream words (arguments);
 	std::string screen, what, state;
@@ -991,6 +1005,30 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    set.insert (screen);
 	}
 	this->applyLayout ();
+	return "ok";
+    }
+    if (command == "resetstorage") {
+	// resetstorage <screen|*>: forgets what the wallpaper's scripts stored, and starts it again
+	if (arguments.empty ()) {
+	    return "error usage: resetstorage <screen|*>";
+	}
+	std::vector<std::string> screens;
+	for (const auto& [screen, project] : this->m_backgrounds) {
+	    if (arguments != "*" && screen != arguments) {
+		continue;
+	    }
+	    if (const auto file = Scripting::scriptStorageFile (*project)) {
+		std::error_code ignored;
+		std::filesystem::remove (*file, ignored);
+	    }
+	    screens.push_back (screen);
+	}
+	if (screens.empty ()) {
+	    return "error nothing open on " + arguments;
+	}
+	for (const auto& screen : screens) {
+	    this->reloadBackground (screen);
+	}
 	return "ok";
     }
     if (command == "stop") {
@@ -1252,6 +1290,10 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	} catch (const std::exception&) {
 	    return "error bad value";
 	}
+	// every wallpaper takes the change, with its own engine options on top
+	for (const auto& screen : this->m_backgrounds | std::views::keys) {
+	    this->refreshEngineValues (screen);
+	}
 	return "ok";
     }
     if (command == "audio") {
@@ -1279,9 +1321,37 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
     if (name.empty ()) {
 	return "error usage: set <property> <value>";
     }
+    return this->setProperty (name, value, "");
+}
+
+std::string
+WallpaperApplication::setProperty (const std::string& name, const std::string& value, const std::string& only) {
+    // Wallpaper Engine's own options (alignment, colours, rate, volume, filter, parallax) are kept with
+    // the values of each screen and become that wallpaper's display settings
+    if (EngineProperties::isEngineKey (name)) {
+	bool any = false;
+	for (const auto& screen : this->m_backgrounds | std::views::keys) {
+	    if (!only.empty () && screen != only) {
+		continue;
+	    }
+	    this->m_screenProperties[screen][name] = value;
+	    this->refreshEngineValues (screen);
+	    any = true;
+	}
+	if (only.empty ()) {
+	    this->m_context.settings.general.properties[name] = value;
+	}
+	if (name == "volume") {
+	    this->applyAudioState ();
+	}
+	return any || only.empty () ? "ok" : "error nothing open on " + only;
+    }
 
     bool found = false;
     for (const auto& [background, project] : this->m_backgrounds) {
+	if (!only.empty () && background != only) {
+	    continue;
+	}
 	const auto property = project->properties.find (name);
 	if (property == project->properties.end ()) {
 	    continue;
@@ -1291,8 +1361,11 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	} catch (const std::exception& e) {
 	    return std::string ("error ") + e.what ();
 	}
-	// keep it for anything set up later (reloads and playlist switches reuse the overrides)
-	this->m_context.settings.general.properties[name] = value;
+	// keep it for anything set up later (reloads and playlist switches reuse the values)
+	this->m_screenProperties[background][name] = value;
+	if (only.empty ()) {
+	    this->m_context.settings.general.properties[name] = value;
+	}
 	found = true;
 
 	// Colours and sliders reach their bindings live. Combos, switches and text mostly turn
@@ -1325,13 +1398,57 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
     return found ? "ok" : "error unknown property " + name;
 }
 
+void WallpaperApplication::refreshEngineValues (const std::string& screen) {
+    if (this->m_renderContext == nullptr) {
+	return;
+    }
+    const auto wallpaper = this->m_renderContext->wallpaperFor (screen);
+    if (wallpaper == nullptr) {
+	return;
+    }
+    EngineProperties::Values values;
+    values.display = this->m_context.settings.render.display;
+    if (const auto stored = this->m_screenProperties.find (screen); stored != this->m_screenProperties.end ()) {
+	for (const auto& [name, value] : stored->second) {
+	    EngineProperties::apply (name, value, values);
+	}
+    }
+    wallpaper->setDisplay (values.display);
+    wallpaper->setPlaybackRate (values.display.rate / 100.0f);
+    wallpaper->setParallax (values.parallax);
+    if (values.scaling.has_value ()) {
+	wallpaper->setScaling (*values.scaling);
+    }
+}
+
+std::optional<float> WallpaperApplication::engineVolume (const std::string& screen) const {
+    EngineProperties::Values values;
+    const auto stored = this->m_screenProperties.find (screen);
+    if (stored == this->m_screenProperties.end ()) {
+	return std::nullopt;
+    }
+    const auto volume = stored->second.find ("volume");
+    if (volume == stored->second.end ()) {
+	return std::nullopt;
+    }
+    EngineProperties::apply ("volume", volume->second, values);
+    return values.volume;
+}
+
 void WallpaperApplication::reloadBackground (const std::string& background) {
     const auto screenIt = this->m_context.settings.general.screenBackgrounds.find (background);
     const std::filesystem::path path = screenIt != this->m_context.settings.general.screenBackgrounds.end ()
 	? screenIt->second
 	: this->m_context.settings.general.defaultBackground;
 
-    if (const std::string error = this->openBackground (background, path); !error.empty ()) {
+    // the screen's own values, not the last ones opened elsewhere
+    auto previous = this->m_context.settings.general.properties;
+    if (const auto own = this->m_screenProperties.find (background); own != this->m_screenProperties.end ()) {
+	this->m_context.settings.general.properties = own->second;
+    }
+    const std::string error = this->openBackground (background, path);
+    this->m_context.settings.general.properties = std::move (previous);
+    if (!error.empty ()) {
 	sLog.error ("Live reload of ", background, " failed: ", error);
     } else {
 	sLog.out ("Reloaded ", background, " with the current properties");
@@ -1385,9 +1502,11 @@ std::string WallpaperApplication::openBackground (
 	    *project->wallpaper, *this->m_renderContext, *this->m_audioContext, this->m_browserContext.get (), scaling,
 	    clamp
 	);
-	wallpaper->setPlaybackRate (this->m_context.settings.render.display.rate / 100.0f);
 	this->m_renderContext->setWallpaper (screen, std::move (wallpaper));
 	this->m_renderContext->armTransition (screen);
+	// the values it opened with are this screen's from now on (engine options included)
+	this->m_screenProperties[screen] = this->m_context.settings.general.properties;
+	this->refreshEngineValues (screen);
 	// the old project must outlive the old wallpaper, which setWallpaper just released
 	this->m_backgrounds[screen] = std::move (project);
 
@@ -1420,6 +1539,9 @@ void WallpaperApplication::applyAudioState () {
 		if (const auto volume = project->second->properties.find ("volume");
 		    volume != project->second->properties.end () && volume->second != nullptr) {
 		    own = std::clamp (volume->second->getFloat () / 100.0f, 0.0f, 1.0f);
+		} else if (const auto engine = this->engineVolume (screen)) {
+		    // Wallpaper Engine's own volume option, for wallpapers without a volume property
+		    own = *engine;
 		}
 	    }
 	    wallpaper->setVolume (
@@ -2057,6 +2179,11 @@ void WallpaperApplication::prepareOutputs () {
 	}
     }
 
+    // the values each screen started with (--set-property), engine options included
+    for (const auto& screen : this->m_backgrounds | std::views::keys) {
+	this->m_screenProperties[screen] = this->m_context.settings.general.properties;
+	this->refreshEngineValues (screen);
+    }
     this->applyLayout ();
 }
 
@@ -2351,7 +2478,13 @@ void WallpaperApplication::resumeWallpapers () {
     this->m_stopped = false;
     sLog.out ("Playback rules: loading the wallpapers again");
     for (const auto& [screen, path] : std::exchange (this->m_stoppedScreens, {})) {
-	if (const std::string error = this->openBackground (screen, path); !error.empty ()) {
+	auto previous = this->m_context.settings.general.properties;
+	if (const auto own = this->m_screenProperties.find (screen); own != this->m_screenProperties.end ()) {
+	    this->m_context.settings.general.properties = own->second;
+	}
+	const std::string error = this->openBackground (screen, path);
+	this->m_context.settings.general.properties = std::move (previous);
+	if (!error.empty ()) {
 	    sLog.error ("Could not load ", path, " on ", screen, " again: ", error);
 	}
     }

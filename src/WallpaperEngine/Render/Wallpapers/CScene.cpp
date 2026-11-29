@@ -542,7 +542,7 @@ void CScene::renderFrame (const glm::ivec4& viewport) {
 
     // update the parallax position if required
     if (this->getScene ().camera.parallax.enabled->value->getBool ()
-	&& !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
+	&& !this->getContext ().getApp ().getContext ().settings.mouse.disableparallax && this->getParallax ()) {
 	const glm::vec2 sceneSize = { this->m_camera->getWidth (), this->m_camera->getHeight () };
 	this->m_parallaxPosition = stepParallaxPosition (
 	    this->m_parallaxPosition, this->m_pointerScene, sceneSize,
@@ -1167,7 +1167,7 @@ glm::mat4 CScene::getSceneToDraw (const Object& object) const {
 
 glm::vec2 CScene::getParallaxOffset (const Object& object) const {
     if (!this->getScene ().camera.parallax.enabled->value->getBool ()
-	|| this->getContext ().getApp ().getContext ().settings.mouse.disableparallax) {
+	|| this->getContext ().getApp ().getContext ().settings.mouse.disableparallax || !this->getParallax ()) {
 	return { 0.0f, 0.0f };
     }
 

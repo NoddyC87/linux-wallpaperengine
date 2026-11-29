@@ -432,6 +432,10 @@ set(COMMON_SOURCES
     src/WallpaperEngine/Application/PlaybackRules.h
     src/WallpaperEngine/Application/Playlist.cpp
     src/WallpaperEngine/Application/Playlist.h
+    src/WallpaperEngine/Application/EngineProperties.cpp
+    src/WallpaperEngine/Application/EngineProperties.h
+    src/WallpaperEngine/Application/UserShortcut.cpp
+    src/WallpaperEngine/Application/UserShortcut.h
     src/WallpaperEngine/Application/SystemState.cpp
     src/WallpaperEngine/Application/SystemState.h
     src/WallpaperEngine/Render/Drivers/Detectors/FullScreenDetector.cpp
@@ -625,7 +629,8 @@ if(BUILD_TESTING)
         src/WallpaperEngine/Testing/Cases/PulseAudioPlayingDetector.cpp
         src/WallpaperEngine/Testing/Cases/Scripting.cpp
         src/WallpaperEngine/Testing/Cases/Models.cpp
-        src/WallpaperEngine/Testing/Cases/Playlists.cpp)
+        src/WallpaperEngine/Testing/Cases/Playlists.cpp
+        src/WallpaperEngine/Testing/Cases/EngineOptions.cpp)
 endif()
 
 add_library(

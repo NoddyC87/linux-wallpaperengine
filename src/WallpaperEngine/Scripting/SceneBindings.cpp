@@ -13,6 +13,7 @@
 #include <functional>
 
 #include "WallpaperEngine/Application/Determinism.h"
+#include "WallpaperEngine/Application/UserShortcut.h"
 #include "WallpaperEngine/Assets/AssetLoadException.h"
 #include "WallpaperEngine/Audio/AudioContext.h"
 #include "WallpaperEngine/Audio/Drivers/Recorders/PlaybackRecorder.h"
@@ -237,7 +238,16 @@ ScriptHost SceneBindings::makeHost () {
     };
 
     host.asset = [] (const std::string& file, bool) { return file; };
-    host.shortcut = [] (const std::string&) { return false; };
+    // engine.openUserShortcut (name): opens what the user bound to that usershortcut property
+    host.shortcut = [this] (const std::string& name) {
+	const auto& properties = this->m_scene.getScene ().project.properties;
+	const auto property = properties.find (name);
+	if (property == properties.end () || property->second == nullptr) {
+	    return false;
+	}
+	const auto shortcut = WallpaperEngine::Application::UserShortcut::parse (property->second->getString ());
+	return shortcut.has_value () && WallpaperEngine::Application::UserShortcut::run (*shortcut);
+    };
     host.modelData = [this] (const ModelDataChange& change) { return this->changeModelData (change); };
 
     const Project& project = scene.getScene ().project;
@@ -884,4 +894,8 @@ void SceneBindings::tick () {
     this->m_engine->tick ();
     // what scripts removed goes once every script has run
     this->destroyPending ();
+}
+
+std::optional<std::filesystem::path> WallpaperEngine::Scripting::scriptStorageFile (const Project& project) {
+    return storageFileFor (project, project.title);
 }
