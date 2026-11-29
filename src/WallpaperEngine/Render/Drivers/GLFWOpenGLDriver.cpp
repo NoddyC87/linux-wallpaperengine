@@ -184,19 +184,25 @@ __attribute__ ((constructor)) void registerGLFWOpenGLDriver () {
     sVideoFactories.registerDriver (
 	ApplicationContext::DESKTOP_BACKGROUND, "x11",
 	[] (ApplicationContext& context, WallpaperApplication& application) -> std::unique_ptr<VideoDriver> {
-	    return std::make_unique<GLFWOpenGLDriver> ("wallpaperengine", context, application);
+	    return std::make_unique<GLFWOpenGLDriver> (
+		context.settings.render.window.title.c_str (), context, application
+	    );
 	}
     );
     sVideoFactories.registerDriver (
 	ApplicationContext::EXPLICIT_WINDOW, DEFAULT_WINDOW_NAME,
 	[] (ApplicationContext& context, WallpaperApplication& application) -> std::unique_ptr<VideoDriver> {
-	    return std::make_unique<GLFWOpenGLDriver> ("wallpaperengine", context, application);
+	    return std::make_unique<GLFWOpenGLDriver> (
+		context.settings.render.window.title.c_str (), context, application
+	    );
 	}
     );
     sVideoFactories.registerDriver (
 	ApplicationContext::NORMAL_WINDOW, DEFAULT_WINDOW_NAME,
 	[] (ApplicationContext& context, WallpaperApplication& application) -> std::unique_ptr<VideoDriver> {
-	    return std::make_unique<GLFWOpenGLDriver> ("wallpaperengine", context, application);
+	    return std::make_unique<GLFWOpenGLDriver> (
+		context.settings.render.window.title.c_str (), context, application
+	    );
 	}
     );
 }

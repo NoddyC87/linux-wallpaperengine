@@ -252,6 +252,7 @@ Options this fork adds (`--help` lists them all):
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |
 | `--flip`, `--brightness`, `--contrast`, `--saturation`, `--hue`, `--lut`, `--playback-rate` | Display options |
 | `--control-socket <path>` | Accept live commands (switch wallpaper, pause, mute, settings); see [`docs/CONTROL.md`](docs/CONTROL.md) |
+| `--window-title <title>` | Title of the window in window mode (default `wallpaperengine`) |
 | `--layer <layer>` | Wayland layer-shell layer for the wallpaper (default `bottom`) |
 | `--capabilities` | Print what this build supports as JSON |
 | `--deterministic`, `--time-step`, `--seed`, `--clock`, `--pointer` | Repeatable renders for testing |

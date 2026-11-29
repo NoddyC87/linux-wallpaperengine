@@ -253,6 +253,9 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    }
 	});
 
+    backgroundMode.add_argument ("--window-title")
+	.help ("Title of the window in window mode (default \"wallpaperengine\")")
+	.action ([this] (const std::string& value) -> void { this->settings.render.window.title = value; });
     backgroundMode.add_argument ("-w", "--window")
 	.help ("Window geometry to use for the given screen")
 	.action ([this] (const std::string& value) -> void {

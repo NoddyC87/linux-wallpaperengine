@@ -178,6 +178,8 @@ public:
 		glm::ivec4 geometry;
 		TextureFlags clamp;
 		WallpaperEngine::Render::WallpaperState::TextureUVsScaling scalingMode;
+		/** The window's title in window mode */
+		std::string title;
 	    } window;
 
 	    struct {
@@ -280,6 +282,7 @@ public:
                 .geometry = {},
                 .clamp = TextureFlags_ClampUVs,
                 .scalingMode = WallpaperEngine::Render::WallpaperState::TextureUVsScaling::DefaultUVs,
+                .title = "wallpaperengine",
             },
             .wayland = {
                 .layer = WAYLAND_LAYER_BOTTOM,
