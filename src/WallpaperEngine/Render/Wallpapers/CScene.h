@@ -1,5 +1,7 @@
 #pragma once
 
+#include <map>
+
 #include <random>
 
 #include "WallpaperEngine/Render/Camera.h"
@@ -203,6 +205,13 @@ private:
     /** Smoothed parallax position in scene units (y up); starts at the centre of the scene */
     glm::vec2 m_parallaxPosition = {};
     float m_frametime = 1.0f / 30.0f;
+    /** Where each camera layer is on its own paths */
+    struct CameraLayerPlayback {
+	int path = -1;
+	Data::Model::KeyframeAnimation::Playback playback = {};
+    };
+    std::map<int, CameraLayerPlayback> m_cameraLayerPlayback = {};
+    std::mt19937 m_cameraRng;
     /** Pointer as a 0-1 fraction of the scene with y up, whatever way the output is flipped */
     glm::vec2 m_pointerScene = { 0.5f, 0.5f };
     glm::vec2 m_parallaxPositionNormalized = { 0.5f, 0.5f };

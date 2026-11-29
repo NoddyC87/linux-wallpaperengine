@@ -83,6 +83,8 @@ MaterialPassUniquePtr MaterialParser::parsePass (const JSON& it, const Project& 
 	.shader = it.require<std::string> ("shader", "Material pass must have a shader"),
 	.textures = textures.has_value () ? TextureParser::parseTextureMap (*textures) : TextureMap {},
 	.usertextures = usertextures.has_value () ? TextureParser::parseTextureMap (*usertextures) : TextureMap {},
+	.userTextureKeepAspect
+	= usertextures.has_value () ? TextureParser::parseKeepAspect (*usertextures) : std::set<int> {},
 	.combos = combos.has_value () ? parseCombos (*combos) : ComboMap {},
 	.constants = constants.has_value () ? ShaderConstantParser::parse (*constants, project) : ShaderConstantMap {},
     });

@@ -437,7 +437,24 @@ void TextureParser::parseSpritesheetMetadata (
     }
 }
 
-TextureUniquePtr TextureParser::fromImage (const char* data, const size_t size, const std::string& metadata) {
+std::set<int> TextureParser::parseKeepAspect (const JSON& it) {
+    std::set<int> out;
+    if (!it.is_array ()) {
+	return out;
+    }
+    int index = -1;
+    for (const auto& entry : it) {
+	index++;
+	if (entry.is_object () && entry.contains ("keepaspect") && entry["keepaspect"].is_boolean ()
+	    && entry["keepaspect"].get<bool> ()) {
+	    out.insert (index);
+	}
+    }
+    return out;
+}
+
+TextureUniquePtr
+TextureParser::fromImage (const char* data, const size_t size, const std::string& metadata, const float aspect) {
     const auto* bytes = reinterpret_cast<const stbi_uc*> (data);
     const int length = static_cast<int> (size);
     int width = 0, height = 0, channels = 0;
@@ -466,13 +483,33 @@ TextureUniquePtr TextureParser::fromImage (const char* data, const size_t size, 
 	}
     }
 
-    const auto rawImage = [] (const stbi_uc* pixels, const int w, const int h) {
+    // keepaspect: the middle part of the picture with the wanted width/height ratio (inferred: the
+    // study leans to a crop rather than bars)
+    int cropX = 0, cropY = 0, cropW = width, cropH = height;
+    if (aspect > 0.0f) {
+	const float own = static_cast<float> (width) / static_cast<float> (height);
+	if (own > aspect) {
+	    cropW = std::max (1, static_cast<int> (static_cast<float> (height) * aspect + 0.5f));
+	    cropX = (width - cropW) / 2;
+	} else if (own < aspect) {
+	    cropH = std::max (1, static_cast<int> (static_cast<float> (width) / aspect + 0.5f));
+	    cropY = (height - cropH) / 2;
+	}
+	result->width = result->textureWidth = static_cast<uint32_t> (cropW);
+	result->height = result->textureHeight = static_cast<uint32_t> (cropH);
+    }
+    const auto rawImage = [cropX, cropY, cropW, cropH] (const stbi_uc* pixels, const int w, const int h) {
 	auto mipmap = std::make_shared<Mipmap> ();
-	mipmap->width = static_cast<uint32_t> (w);
-	mipmap->height = static_cast<uint32_t> (h);
-	mipmap->uncompressedSize = w * h * 4;
+	mipmap->width = static_cast<uint32_t> (cropW);
+	mipmap->height = static_cast<uint32_t> (cropH);
+	mipmap->uncompressedSize = cropW * cropH * 4;
 	mipmap->uncompressedData = std::make_unique<char[]> (mipmap->uncompressedSize);
-	memcpy (mipmap->uncompressedData.get (), pixels, mipmap->uncompressedSize);
+	for (int row = 0; row < cropH; row++) {
+	    memcpy (
+		mipmap->uncompressedData.get () + static_cast<size_t> (row) * cropW * 4,
+		pixels + (static_cast<size_t> (row + cropY) * w + cropX) * 4, static_cast<size_t> (cropW) * 4
+	    );
+	}
 	return mipmap;
     };
 
@@ -497,8 +534,8 @@ TextureUniquePtr TextureParser::fromImage (const char* data, const size_t size, 
 		frame->frameNumber = static_cast<uint32_t> (i);
 		// GIF delays are in milliseconds; browsers and Wallpaper Engine treat 0 as 100 ms
 		frame->frametime = (delays != nullptr && delays[i] > 0 ? delays[i] : 100) / 1000.0f;
-		frame->width1 = static_cast<float> (width);
-		frame->height1 = static_cast<float> (height);
+		frame->width1 = static_cast<float> (cropW);
+		frame->height1 = static_cast<float> (cropH);
 		result->frames.push_back (frame);
 	    }
 	}
@@ -506,8 +543,8 @@ TextureUniquePtr TextureParser::fromImage (const char* data, const size_t size, 
 	if (kept > 1) {
 	    result->flags |= TextureFlags_IsGif;
 	    result->animatedVersion = AnimatedVersion_TEXS0003;
-	    result->gifWidth = static_cast<uint32_t> (width);
-	    result->gifHeight = static_cast<uint32_t> (height);
+	    result->gifWidth = static_cast<uint32_t> (cropW);
+	    result->gifHeight = static_cast<uint32_t> (cropH);
 	}
 	stbi_image_free (pixels);
 	free (delays);

@@ -26,8 +26,12 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Works:** cameras (orthographic and perspective), parallax, camera shake, zoom, clear colour,
   fit modes (cover, fit, stretch, free, zoom) with alignment and mirroring, colour adjustments and
   lookup-table filters, bloom (normal and HDR), HDR scenes drawn for normal screens.
-- **Layers:** image, text, particle, sound, model, light, camera, group, shape and puppet layers;
-  anchors, parenting, sort order, visibility, alignment pivots.
+- **Layers:** image, text, particle, sound, model, light, camera, sprite, group, shape and puppet
+  layers (a shape is an effect-only layer: its last effect paints straight into the picture, as in
+  Wallpaper Engine); anchors, parenting, sort order, visibility, alignment pivots.
+- **User textures:** a `scenetexture` setting puts the chosen picture or GIF into the material's
+  user texture slot of that name, cut to the layer's shape with `keepaspect` (a crop: worked out,
+  not seen on Windows). Videos chosen as a scene texture are not read yet.
 - **Animation:** keyframe curves, loop, mirror and single modes, bindings to properties and scripts.
 - **Partial:** `fit` and `free` leave the bars empty where Windows can draw layers that reach past
   the scene. Wind and gravity scene settings are read but not used. Scenes are not paused with a
@@ -79,8 +83,9 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Works:** models, point, spot, tube and directional lights, shadows, fog, volumetric light,
   reflections, anti-aliasing; all ten built-in 3D wallpapers render. Puppets play their skeletons,
   animations and animation layers, with bone physics and hit boxes.
-- **Partial:** shadows are cast from each model's plain shape. Camera layers place the camera but
-  their paths are not played.
+- **Partial:** shadows are cast from each model's plain shape. Camera layers play their own paths
+  (sequential or random); whether Wallpaper Engine eases between their keys or blends from one
+  path to the next is not known, so keys are followed as written and paths change at their end.
 - **Missing:** puppet attachments, morph targets (blend shapes), clipping masks and inverse
   kinematics. No wallpaper using them has been found to test against.
 - **Performance:** 3D scenes with shadows and volumetrics are heavy on older integrated graphics.

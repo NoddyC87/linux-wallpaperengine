@@ -1,5 +1,7 @@
 #pragma once
 
+#include <set>
+
 #include "WallpaperEngine/Data/Assets/Texture.h"
 
 #include <functional>
@@ -30,7 +32,13 @@ public:
      * @param metadata contents of the optional "<name>.tex-json" beside it (may be empty)
      * @throws std::runtime_error when the data is not an image this build can read
      */
-    static TextureUniquePtr fromImage (const char* data, size_t size, const std::string& metadata);
+    /**
+     * @param aspect When above 0, the picture is cut down to that width/height ratio about its middle
+     *               (Wallpaper Engine's "keepaspect" for user textures)
+     */
+    static TextureUniquePtr fromImage (const char* data, size_t size, const std::string& metadata, float aspect = 0.0f);
+    /** The slots of a pass's `usertextures` whose picture keeps its aspect ratio ("keepaspect": true) */
+    [[nodiscard]] static std::set<int> parseKeepAspect (const JSON& it);
     static MipmapSharedPtr parseMipmap (const BinaryReader& file, const Texture& header);
     static FrameSharedPtr parseFrame (const BinaryReader& file);
     static FrameSharedPtr parseFrameV1 (const BinaryReader& file);

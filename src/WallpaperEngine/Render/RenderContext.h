@@ -72,6 +72,9 @@ namespace Render {
 	[[nodiscard]] const Drivers::VideoDriver& getDriver () const;
 	[[nodiscard]] const Drivers::Output::Output& getOutput () const;
 	[[nodiscard]] std::shared_ptr<const TextureProvider> resolveTexture (const std::string& name) const;
+	/** A picture from a file the user chose (scenetexture), cut to `aspect` when above 0; null if unreadable */
+	[[nodiscard]] std::shared_ptr<const TextureProvider>
+	resolveUserFile (const std::filesystem::path& file, float aspect) const;
 	[[nodiscard]] const std::map<std::string, std::shared_ptr<CWallpaper>>& getWallpapers () const;
 	[[nodiscard]] Media::MediaSource& getMediaSource () const;
 

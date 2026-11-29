@@ -374,6 +374,11 @@ const Drivers::VideoDriver& RenderContext::getDriver () const { return this->m_d
 
 const Drivers::Output::Output& RenderContext::getOutput () const { return this->m_driver.getOutput (); }
 
+std::shared_ptr<const TextureProvider>
+RenderContext::resolveUserFile (const std::filesystem::path& file, const float aspect) const {
+    return this->m_textureCache->resolveFile (file, aspect);
+}
+
 std::shared_ptr<const TextureProvider> RenderContext::resolveTexture (const std::string& name) const {
     return this->m_textureCache->resolve (name);
 }

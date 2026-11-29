@@ -59,11 +59,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "cameraparallaxmouseinfluence" } },
     };
     caps["objects"] = {
-	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "sprite" } },
+	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "sprite", "shape" } },
 	{ "groups", true },
-	// only the direct-draw quad (light shafts) is drawn; other shapes are read and place their children
-	{ "parsedOnly", { "shape" } },
-	{ "partial", { { "shape", "directdraw-quad" } } },
+	// shapes are effect-only layers: their last effect paints straight into the frame (DIRECTDRAW)
+	{ "parsedOnly", json::array () },
 	{ "rotation", "xyz" },
 	{ "customSortOrder", true },
     };
@@ -146,10 +145,12 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "startpaused", true },
 	{ "events", "internal" },
     };
-    caps["propertyTypes"]
-	= { "color", "bool", "slider", "combo", "text", "textinput", "file", "directory", "usershortcut", "group" };
-    // read and stored, but scene materials do not use the chosen image yet
-    caps["parsedOnlyPropertyTypes"] = { "scenetexture" };
+    caps["propertyTypes"] = { "color",        "bool", "slider",    "combo",        "text", "textinput",
+			      "scenetexture", "file", "directory", "usershortcut", "group" };
+    caps["parsedOnlyPropertyTypes"] = json::array ();
+    // scenetexture: the chosen file fills the material's usertextures slot of that name
+    caps["userTextures"]
+	= { { "images", true }, { "gif", true }, { "video", false }, { "keepAspect", "crop (inferred)" } };
     caps["scripting"] = {
 	{ "engine", "quickjs" },
 	{ "baseClasses", "shipped" },
@@ -176,8 +177,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "lights", "four-point" },
 	{ "lightKinds", { "point", "lpoint", "lspot", "ltube", "ldirectional" } },
 	{ "cameraPaths", true },
-	// camera layers place the camera; their own path queue is not played (scene camera paths are)
-	{ "cameraLayers", "placement" },
+	{ "cameraLayers", true },
+	// a camera layer plays its own paths (its "path" file), sequential or random
+	{ "cameraLayerPaths", true },
 	{ "cameraFade", "inferred" },
 	{ "fog", true },
 	{ "transparentSorting", true },

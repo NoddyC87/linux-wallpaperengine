@@ -73,6 +73,15 @@ public:
     [[nodiscard]] std::shared_ptr<const CFBO> resolveFBO (const std::string& name) const;
     /** A texture by the name a shader or material gives: a render target, the light cookie, or a file */
     [[nodiscard]] std::shared_ptr<const TextureProvider> resolveNamedTexture (const std::string& name) const;
+    /**
+     * A user texture's picture. Its name is a user property (Wallpaper Engine's scenetexture): the file
+     * the user chose, cut to the layer's aspect ratio with keepaspect. Nothing when the property is empty
+     * (the material's own texture stays); otherwise the name is a texture of its own ($mediaThumbnail...).
+     */
+    [[nodiscard]] std::shared_ptr<const TextureProvider>
+    resolveUserTexture (const std::string& name, bool keepAspect) const;
+    /** Whether a user texture is a user property with nothing chosen (the slot keeps its own texture) */
+    [[nodiscard]] bool userTextureEmpty (const std::string& name) const;
 
     [[nodiscard]] std::shared_ptr<const FBOProvider> getFBOProvider () const;
     [[nodiscard]] const CRenderable& getRenderable () const;

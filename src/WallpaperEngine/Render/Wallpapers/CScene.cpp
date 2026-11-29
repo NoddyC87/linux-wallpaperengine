@@ -60,6 +60,12 @@ CScene::CScene (
 ) : CWallpaper (wallpaper, context, audioContext, scalingMode, clampMode) {
     // caller should check this, if not a std::bad_cast is good to throw
     auto scene = wallpaper.as<Scene> ();
+    // camera layers' random path order: repeatable in test renders
+    this->m_cameraRng.seed (
+	WallpaperEngine::Application::Determinism::get ().enabled
+	    ? WallpaperEngine::Application::Determinism::get ().seedFor (0xCA3E7A)
+	    : std::random_device {}()
+    );
 
     // setup scripting engine
     this->m_scripts = std::make_unique<Scripting::SceneBindings> (*this);
@@ -735,11 +741,72 @@ void CScene::followCameraLayer () {
 	}
 	// it looks down its own -z, with its own y up
 	const glm::mat4 world = this->getWorldMatrix (*layer);
-	const glm::vec3 eye (world[3]);
-	this->m_camera->follow (
-	    eye, eye - glm::normalize (glm::vec3 (world[2])), glm::normalize (glm::vec3 (world[1])),
-	    layer->fov->value->getFloat (), layer->zoom->value->getFloat ()
-	);
+	glm::vec3 eye (world[3]);
+	glm::vec3 center = eye - glm::normalize (glm::vec3 (world[2]));
+	glm::vec3 up = glm::normalize (glm::vec3 (world[1]));
+	float fov = layer->fov->value->getFloat ();
+	float zoom = layer->zoom->value->getFloat ();
+
+	// its own paths: eye, centre, up, zoom and fov follow the current one; when a path that plays
+	// once ends, the next comes by the layer's queue mode
+	if (!layer->paths.empty ()) {
+	    auto& state = this->m_cameraLayerPlayback[layer->id];
+	    const int count = static_cast<int> (layer->paths.size ());
+	    const auto pick = [this, layer, count] (const int current) {
+		if (count == 1) {
+		    return 0;
+		}
+		if (layer->queueMode == "sequential") {
+		    return (current + 1) % count;
+		}
+		// random, not the same path twice in a row
+		int next = std::uniform_int_distribution<int> (0, count - 2) (this->m_cameraRng);
+		return next >= current && current >= 0 ? next + 1 : next;
+	    };
+	    if (state.path < 0 || state.path >= count) {
+		state.path = layer->queueMode == "sequential" ? 0 : pick (-1);
+		state.playback = {};
+	    }
+	    const auto& path = layer->paths[state.path];
+	    if (const auto* timing = path.timing ()) {
+		timing->advance (state.playback, this->m_frametime);
+		if (state.playback.finished) {
+		    state.path = pick (state.path);
+		    state.playback = {};
+		}
+	    }
+	    const auto& current = layer->paths[state.path];
+	    const float at = state.playback.position;
+	    // the path places the layer; its parents (if any) still move it
+	    glm::mat4 parent (1.0f);
+	    if (layer->parent.has_value ()) {
+		for (const auto& candidate : objects) {
+		    if (candidate->id == *layer->parent) {
+			parent = this->getWorldMatrix (*candidate);
+			break;
+		    }
+		}
+	    }
+	    if (current.eye != nullptr) {
+		eye = glm::vec3 (parent * glm::vec4 (glm::vec3 (current.eye->valueAt (at)), 1.0f));
+	    }
+	    if (current.center != nullptr) {
+		center = glm::vec3 (parent * glm::vec4 (glm::vec3 (current.center->valueAt (at)), 1.0f));
+	    }
+	    if (current.up != nullptr) {
+		const glm::vec3 pathUp = glm::vec3 (parent * glm::vec4 (glm::vec3 (current.up->valueAt (at)), 0.0f));
+		if (glm::length (pathUp) > 1e-6f) {
+		    up = glm::normalize (pathUp);
+		}
+	    }
+	    if (current.zoom != nullptr) {
+		zoom = current.zoom->valueAt (at).x;
+	    }
+	    if (current.fov != nullptr) {
+		fov = current.fov->valueAt (at).x;
+	    }
+	}
+	this->m_camera->follow (eye, center, up, glm::clamp (fov, 0.1f, 179.9f), zoom);
 	return;
     }
 }

@@ -6,6 +6,7 @@
 
 #include "WallpaperEngine/Data/Model/Effect.h"
 #include "WallpaperEngine/Data/Model/Material.h"
+#include "WallpaperEngine/Data/Model/Property.h"
 
 #include "WallpaperEngine/Render/CFBO.h"
 #include "WallpaperEngine/Render/Objects/CImage.h"
@@ -118,6 +119,33 @@ std::shared_ptr<const CFBO> CPass::resolveFBO (const std::string& name) const {
     }
 
     return fbo;
+}
+
+bool CPass::userTextureEmpty (const std::string& name) const {
+    const auto& properties = this->m_renderable.getScene ().getScene ().project.properties;
+    const auto property = properties.find (name);
+    return property != properties.end () && property->second != nullptr && property->second->getString ().empty ();
+}
+
+std::shared_ptr<const TextureProvider>
+CPass::resolveUserTexture (const std::string& name, const bool keepAspect) const {
+    const auto& properties = this->m_renderable.getScene ().getScene ().project.properties;
+    const auto property = properties.find (name);
+    if (property == properties.end () || property->second == nullptr) {
+	return this->resolveNamedTexture (name);
+    }
+    const std::string file = property->second->getString ();
+    if (file.empty ()) {
+	return nullptr;
+    }
+    float aspect = 0.0f;
+    if (keepAspect) {
+	if (const auto* image = dynamic_cast<const CImage*> (&this->m_renderable)) {
+	    const glm::vec2 size = image->getSize ();
+	    aspect = size.y > 0.0f ? size.x / size.y : 0.0f;
+	}
+    }
+    return this->getContext ().resolveUserFile (file, aspect);
 }
 
 std::shared_ptr<const TextureProvider> CPass::resolveNamedTexture (const std::string& name) const {
@@ -734,7 +762,10 @@ void CPass::setupShaders () {
 
     TextureMap passTextures = this->m_pass.textures;
     for (const auto& [index, texture] : this->m_pass.usertextures) {
-	passTextures.insert_or_assign (index, texture);
+	// a scenetexture property with nothing chosen leaves the material's own texture in the slot
+	if (!this->userTextureEmpty (texture)) {
+	    passTextures.insert_or_assign (index, texture);
+	}
     }
 
     // TEX<slot>FORMAT: shaders decode some formats differently (two-channel normal maps, one-channel
@@ -894,7 +925,10 @@ void CPass::setupTextureUniforms () {
 
     for (const auto& [index, textureName] : this->m_pass.usertextures) {
 	try {
-	    auto texture = this->resolveNamedTexture (textureName);
+	    auto texture = this->resolveUserTexture (textureName, this->m_pass.userTextureKeepAspect.contains (index));
+	    if (texture == nullptr) {
+		continue;
+	    }
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {
@@ -927,7 +961,11 @@ void CPass::setupTextureUniforms () {
 
     for (const auto& [index, textureName] : this->m_override.usertextures) {
 	try {
-	    auto texture = this->resolveNamedTexture (textureName);
+	    auto texture
+		= this->resolveUserTexture (textureName, this->m_override.userTextureKeepAspect.contains (index));
+	    if (texture == nullptr) {
+		continue;
+	    }
 
 	    const auto it = this->m_textures.find (index);
 	    const auto chain = std::make_shared<TextureChainEntry> (TextureChainEntry {

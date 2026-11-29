@@ -1,5 +1,7 @@
 #pragma once
 
+#include <set>
+
 #include <map>
 #include <optional>
 #include <string>
@@ -55,6 +57,8 @@ struct MaterialPass {
     TextureMap textures;
     /** List of user textures defined for this pass */
     TextureMap usertextures;
+    /** Slots of `usertextures` whose picture is cut to the layer's aspect ratio ("keepaspect") */
+    std::set<int> userTextureKeepAspect = {};
     /** The combos and their values to pass onto the shader */
     ComboMap combos;
     /** Constant shader values (e.g., overbright, bloom settings) */

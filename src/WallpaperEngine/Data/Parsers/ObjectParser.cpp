@@ -12,38 +12,106 @@
 #include "WallpaperEngine/Logging/Log.h"
 
 #include <glm/gtc/constants.hpp>
+#include <optional>
+
+#include "DynamicValueParser.h"
+#include "WallpaperEngine/Data/Utils/LenientJson.h"
 #include <sstream>
 
 using namespace WallpaperEngine::Data::Parsers;
 using namespace WallpaperEngine::Data::Model;
 
 namespace {
-/** A "quad" volume light whose every effect pass draws directly (DIRECTDRAW = 1). */
-bool isDirectDrawQuad (const WallpaperEngine::Data::JSON::JSON& it) {
-    const auto shape = it.find ("shape");
+/**
+ * A shape layer as Wallpaper Engine builds one: an effect-only layer. It draws only its last effect, with
+ * DIRECTDRAW forced on in every pass (the effect paints into the frame without reading the layer
+ * underneath). Nothing when it has no effect with a file.
+ */
+std::optional<WallpaperEngine::Data::JSON::JSON> shapeAsEffectLayer (const WallpaperEngine::Data::JSON::JSON& it) {
     const auto effects = it.find ("effects");
-
-    if (shape == it.end () || !shape->is_string () || shape->get<std::string> () != "quad" || effects == it.end ()
-	|| !effects->is_array () || effects->empty ()) {
-	return false;
+    if (effects == it.end () || !effects->is_array ()) {
+	return std::nullopt;
     }
-
+    std::optional<WallpaperEngine::Data::JSON::JSON> last;
     for (const auto& effect : *effects) {
-	const auto passes = effect.find ("passes");
-	if (passes == effect.end () || !passes->is_array () || passes->empty ()) {
-	    return false;
-	}
-	for (const auto& pass : *passes) {
-	    const auto combos = pass.find ("combos");
-	    if (combos == pass.end () || !combos->is_object () || combos->value ("DIRECTDRAW", 0) != 1) {
-		return false;
-	    }
+	if (effect.is_object () && effect.contains ("file") && effect["file"].is_string ()) {
+	    last = effect;
 	}
     }
-
-    return true;
+    if (!last.has_value ()) {
+	return std::nullopt;
+    }
+    auto& effect = *last;
+    if (!effect.contains ("passes") || !effect["passes"].is_array () || effect["passes"].empty ()) {
+	effect["passes"] = WallpaperEngine::Data::JSON::JSON::array ({ WallpaperEngine::Data::JSON::JSON::object () });
+    }
+    for (auto& pass : effect["passes"]) {
+	if (!pass.is_object ()) {
+	    pass = WallpaperEngine::Data::JSON::JSON::object ();
+	}
+	if (!pass.contains ("combos") || !pass["combos"].is_object ()) {
+	    pass["combos"] = WallpaperEngine::Data::JSON::JSON::object ();
+	}
+	pass["combos"]["DIRECTDRAW"] = 1;
+    }
+    WallpaperEngine::Data::JSON::JSON layer = it;
+    layer.erase ("shape");
+    layer["effects"] = WallpaperEngine::Data::JSON::JSON::array ({ effect });
+    return layer;
 }
 } // namespace
+
+std::vector<CameraLayerPath> ObjectParser::parseCameraLayerPaths (const JSON& it, const Project& project) {
+    std::vector<CameraLayerPath> out;
+    const auto file = it.optional<std::string> ("path", "");
+    if (file.empty () || project.assetLocator == nullptr) {
+	return out;
+    }
+    JSON root;
+    try {
+	// read leniently, as Wallpaper Engine does for these files (comments and trailing commas)
+	root = JSON::parse (Utils::lenientJson (project.assetLocator->readString (file)));
+    } catch (const std::exception& e) {
+	sLog.error ("Cannot read camera path ", file, ": ", e.what ());
+	return out;
+    }
+    const auto paths = root.find ("paths");
+    if (paths == root.end () || !paths->is_array ()) {
+	return out;
+    }
+    for (const auto& entry : *paths) {
+	const auto options = entry.find ("options");
+	if (!entry.is_object () || options == entry.end () || !options->is_object ()) {
+	    continue;
+	}
+	if ((entry.contains ("enabled") && entry["enabled"].is_boolean () && !entry["enabled"].get<bool> ())
+	    || (entry.contains ("disabled") && entry["disabled"].is_boolean () && entry["disabled"].get<bool> ())) {
+	    continue;
+	}
+	const auto track = [&entry, &options] (const char* key) -> std::shared_ptr<KeyframeAnimation> {
+	    const auto value = entry.find (key);
+	    if (value == entry.end ()) {
+		return nullptr;
+	    }
+	    JSON animation = value->is_array () ? JSON { { "c0", *value } } : *value;
+	    if (!animation.is_object ()) {
+		return nullptr;
+	    }
+	    animation["options"] = *options;
+	    auto parsed = DynamicValueParser::parseAnimation (animation, JSON ("0 0 0"));
+	    return parsed != nullptr && !parsed->channels.empty () ? parsed : nullptr;
+	};
+	CameraLayerPath path { .eye = track ("eye"),
+			       .center = track ("center"),
+			       .up = track ("up"),
+			       .zoom = track ("zoom"),
+			       .fov = track ("fov") };
+	if (path.timing () != nullptr) {
+	    out.push_back (std::move (path));
+	}
+    }
+    return out;
+}
 
 ObjectData ObjectParser::parseBaseData (const JSON& it, const Project& project) {
     // Layers written by hand (and the shipped GIF template) can lack an id or a name, and some
@@ -159,26 +227,27 @@ ObjectUniquePtr ObjectParser::parse (const JSON& it, const Project& project) {
 	    CameraLayerData {
 		.fov = it.user ("fov", project.properties, 50.0f),
 		.zoom = it.user ("zoom", project.properties, 1.0f),
-		.queueMode = it.optional ("queuemode", std::string ("sequential")),
+		.queueMode = it.optional ("queuemode", std::string ("random")),
+		.paths = parseCameraLayerPaths (it, project),
 	    }
 	);
     } else if (isString ("shape")) {
-	// Volume light: a "quad" shape carrying effects. The common one ("lightshafts") draws its
-	// rays with DIRECTDRAW, ignoring the layer underneath, so it renders correctly as a solid
-	// layer with the same effects. Other kinds would show the base layer, so stay unsupported.
-	if (isDirectDrawQuad (it)) {
-	    JSON quad = it;
-	    quad.erase ("shape");
-	    if (!quad.contains ("size")) {
+	// A shape ("quad"; no other kind has been seen) is an effect-only layer: its last effect paints
+	// straight into the frame (DIRECTDRAW, forced on as Wallpaper Engine does), inside a quad as tall
+	// as the scene, under the layer's transform. A solid layer carries it; DIRECTDRAW ignores what
+	// it shows.
+	if (auto quad = shapeAsEffectLayer (it)) {
+	    if (!quad->contains ("size")) {
 		// Shapes carry no size: Wallpaper Engine makes them a square as tall as the scene's
 		// projection, then applies "scale". Automatic and perspective scenes have no height
 		// here yet, so they keep a 512 square (inferred).
 		const int side = shapeSide (project.sceneHeight);
-		quad["size"] = std::to_string (side) + " " + std::to_string (side);
+		(*quad)["size"] = std::to_string (side) + " " + std::to_string (side);
 	    }
-	    quad["color"] = "0 0 0";
-	    return parseImage (quad, project, std::move (basedata), "models/util/solidlayer.json");
+	    (*quad)["color"] = "0 0 0";
+	    return parseImage (*quad, project, std::move (basedata), "models/util/solidlayer.json");
 	}
+	// without an effect a shape draws nothing; it still places its children
 	basedata.placeholderKind = "shape";
     }
 
@@ -479,6 +548,8 @@ ObjectParser::parseImage (const JSON& it, const Project& project, ObjectData bas
 	if (instanceUserTextures.has_value ()) {
 	    const auto parsed = TextureParser::parseTextureMap (*instanceUserTextures);
 	    firstPass.usertextures.insert (parsed.begin (), parsed.end ());
+	    const auto aspect = TextureParser::parseKeepAspect (*instanceUserTextures);
+	    firstPass.userTextureKeepAspect.insert (aspect.begin (), aspect.end ());
 	}
     }
 
@@ -553,6 +624,8 @@ ImageEffectPassOverrideUniquePtr ObjectParser::parseEffectPass (const JSON& it, 
 	.textures = textures.has_value () ? TextureParser::parseTextureMap (textures.value ()) : TextureMap {},
 	.usertextures
 	= usertextures.has_value () ? TextureParser::parseTextureMap (usertextures.value ()) : TextureMap {},
+	.userTextureKeepAspect
+	= usertextures.has_value () ? TextureParser::parseKeepAspect (usertextures.value ()) : std::set<int> {},
     });
 }
 

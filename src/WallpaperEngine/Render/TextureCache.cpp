@@ -145,6 +145,31 @@ std::shared_ptr<const TextureProvider> TextureCache::resolve (const std::string&
     throw AssetLoadException ("Cannot find file", filename, std::error_code ());
 }
 
+std::shared_ptr<const TextureProvider>
+TextureCache::resolveFile (const std::filesystem::path& file, const float aspect) {
+    const std::string key = "$user:" + file.string () + ":" + std::to_string (static_cast<int> (aspect * 1000.0f));
+    if (const auto found = this->m_textureCache.find (key); found != this->m_textureCache.end ()) {
+	return found->second;
+    }
+    std::ifstream stream (file, std::ios::binary);
+    if (!stream) {
+	sLog.error ("Cannot read the picture ", file.string ());
+	return nullptr;
+    }
+    const std::string contents ((std::istreambuf_iterator<char> (stream)), std::istreambuf_iterator<char> ());
+    try {
+	auto texture = std::make_shared<CTexture> (
+	    this->getContext (), TextureParser::fromImage (contents.data (), contents.size (), "", aspect)
+	);
+	this->store (key, texture);
+	return texture;
+    } catch (const std::exception& e) {
+	// videos are not read this way yet
+	sLog.error ("Cannot use ", file.string (), " as a texture: ", e.what ());
+	return nullptr;
+    }
+}
+
 void TextureCache::purge () {
     // names repeat between wallpapers ("materials/background"): a new wallpaper must not get the
     // previous one's textures. Wallpapers still on screen keep theirs through their own references

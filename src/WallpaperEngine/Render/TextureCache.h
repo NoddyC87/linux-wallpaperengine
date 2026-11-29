@@ -1,5 +1,7 @@
 #pragma once
 
+#include <filesystem>
+
 #include <functional>
 #include <map>
 #include <memory>
@@ -32,6 +34,11 @@ public:
      * @return
      */
     std::shared_ptr<const TextureProvider> resolve (const std::string& filename);
+    /**
+     * A picture (or GIF) from a file the user chose (a scenetexture property), cut to `aspect` when above 0.
+     * Nothing when the file cannot be read.
+     */
+    std::shared_ptr<const TextureProvider> resolveFile (const std::filesystem::path& file, float aspect);
 
     /**
      * Registers a texture in the cache

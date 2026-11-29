@@ -54,16 +54,15 @@ TEST_CASE ("Capability report is valid JSON and names the control command set") 
     // what front ends decide compatibility from must match what is drawn
     const auto has = [] (const nlohmann::json& list, const char* name) { return std::ranges::count (list, name) == 1; };
     REQUIRE (has (caps["objects"]["rendered"], "sprite"));
-    // only the direct-draw quad of the shapes is drawn
-    REQUIRE_FALSE (has (caps["objects"]["rendered"], "shape"));
-    REQUIRE (has (caps["objects"]["parsedOnly"], "shape"));
-    REQUIRE (caps["objects"]["partial"]["shape"] == "directdraw-quad");
-    // a scene texture's value is not used by materials yet
-    REQUIRE_FALSE (has (caps["propertyTypes"], "scenetexture"));
-    REQUIRE (has (caps["parsedOnlyPropertyTypes"], "scenetexture"));
+    // shapes are effect-only layers, drawn whatever their combos
+    REQUIRE (has (caps["objects"]["rendered"], "shape"));
+    REQUIRE (caps["objects"]["parsedOnly"].empty ());
+    // scene textures fill user texture slots (pictures and GIFs; videos not yet)
+    REQUIRE (has (caps["propertyTypes"], "scenetexture"));
+    REQUIRE (caps["userTextures"]["video"] == false);
     // every control command the report names is one the socket answers
     REQUIRE (has (caps["control"]["commands"], "resetstorage"));
-    REQUIRE (caps["models3d"]["cameraLayers"] == "placement");
+    REQUIRE (caps["models3d"]["cameraLayerPaths"] == true);
 }
 
 TEST_CASE ("Deterministic seeds repeat and differ per consumer") {

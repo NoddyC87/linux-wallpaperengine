@@ -1,5 +1,9 @@
 #pragma once
 
+#include "KeyframeAnimation.h"
+
+#include <set>
+
 #include <map>
 #include <optional>
 #include <string>
@@ -80,6 +84,8 @@ struct ImageEffectPassOverride {
     ShaderConstantMap constants;
     TextureMap textures;
     TextureMap usertextures;
+    /** Slots of `usertextures` whose picture is cut to the layer's aspect ratio ("keepaspect") */
+    std::set<int> userTextureKeepAspect = {};
     std::optional<std::string> shaderOverride; // Overrides MaterialPass::shader when set
 };
 
@@ -803,13 +809,37 @@ public:
 };
 
 /** A camera placed in the scene: the last visible one is what the scene is seen through */
+/**
+ * One of a camera layer's own paths (its `path` file): animated eye, centre and up (three channels each),
+ * zoom and fov (one channel), all with the path's animation options. A missing track keeps the layer's
+ * own value.
+ */
+struct CameraLayerPath {
+    std::shared_ptr<KeyframeAnimation> eye;
+    std::shared_ptr<KeyframeAnimation> center;
+    std::shared_ptr<KeyframeAnimation> up;
+    std::shared_ptr<KeyframeAnimation> zoom;
+    std::shared_ptr<KeyframeAnimation> fov;
+    /** The track that sets the path's timing (all share the options) */
+    [[nodiscard]] const KeyframeAnimation* timing () const {
+	for (const auto* track : { eye.get (), center.get (), up.get (), zoom.get (), fov.get () }) {
+	    if (track != nullptr) {
+		return track;
+	    }
+	}
+	return nullptr;
+    }
+};
+
 struct CameraLayerData {
     /** Angle of view in degrees (3D scenes) */
     UserSettingUniquePtr fov;
     /** Magnification (2D scenes) */
     UserSettingUniquePtr zoom;
-    /** How the layer's own paths follow each other: "sequential" or "random" (kept for scripts) */
-    std::string queueMode = "sequential";
+    /** How the layer's own paths follow each other: "random" (Wallpaper Engine's first value) or "sequential" */
+    std::string queueMode = "random";
+    /** The layer's own paths, played one after another while it is the active camera */
+    std::vector<CameraLayerPath> paths = {};
 };
 
 class CameraLayer : public Object, public CameraLayerData {
