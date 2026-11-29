@@ -12,7 +12,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "schema", CONTROL_SCHEMA },
 	{ "commands",
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
-	    "screenshot", "stop", "layout", "profile", "screen" } },
+	    "screenshot", "stop", "layout", "profile", "screen", "playlist", "next" } },
 	{ "general",
 	  { { "applied",
 	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "playbackfocus",
@@ -215,9 +215,19 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    { "lock", { "hyprland" } } } },
 	{ "appRules",
 	  { { "conditions", { "running", "focused", "maximized", "fullscreen", "playingaudio" } },
-	    { "actions", { "mute", "pause", "pauseall", "stop", "loadwallpaper", "loadprofile" } } } },
+	    { "actions", { "mute", "pause", "pauseall", "stop", "loadwallpaper", "loadplaylist", "loadprofile" } } } },
 	{ "fpsUnlimited", true },
 	{ "processPriority", { "normal", "belownormal" } },
+    };
+    caps["playlists"] = {
+	{ "modes", { "timer", "logon", "daytime", "dayofweek", "never" } },
+	{ "order", { "random", "sorted" } },
+	{ "settings", { "delay", "videosequence", "updateonpause", "beginfirst", "playintro" } },
+	{ "itemPresets", true },
+	{ "state", true },
+	// playlists play on screens of their own, not on a span
+	{ "span", false },
+	{ "transitions", false },
     };
     caps["led"] = false;
 

@@ -97,11 +97,17 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
   precedence, application rules, and a pause while the session is locked. On Hyprland a screen
   counts as covered by a tiled, maximised or fullscreen window; focus, maximised, sleep and lock
   need Hyprland, fullscreen works on any compositor with the wlr toplevel protocol and on X11.
-- **Playlists:** `--playlist <name>` plays a playlist from Wallpaper Engine's `config.json`.
+- **Playlists:** Wallpaper Engine's five modes (timer, logon, time of day, day of the week, never),
+  random order without repeats or sorted order, change at the end of a video, change while paused,
+  begin with the first item, an intro that plays once, and an item's own property values. A
+  playlist keeps its place and timer between runs (`--playlist-state`), and the time the program
+  was closed counts. Playlists come from a JSON file (`--screen-playlist`), from Wallpaper
+  Engine's `config.json` (`--playlist <name>`), or over the control socket; application rules can
+  load one.
 - **Partial:** while only some screens are paused, a scene on a paused screen keeps its clock and
   sounds running and catches up when it plays again (video wallpapers do pause). The `fps` limit
-  covers every wallpaper type, where Wallpaper Engine limits only scenes. Application rules cannot
-  load a playlist yet. Parts of a split screen share the screen's playback rules, and screenshots
+  covers every wallpaper type, where Wallpaper Engine limits only scenes. A spanned wallpaper cannot
+  play a playlist. Parts of a split screen share the screen's playback rules, and screenshots
   of a split screen show its first part. Duplicate and split layouts need Wayland.
 - **Not in the renderer:** transitions between wallpapers, a Workshop browser, hotkeys, screensaver
   mode and RGB lighting. These belong to a front end.

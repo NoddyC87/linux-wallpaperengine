@@ -189,23 +189,24 @@ private:
      */
     [[nodiscard]] bool backgroundsReadyForScreenshot () const;
 
-    struct ActivePlaylist {
-	ApplicationContext::PlaylistDefinition definition;
-	std::vector<std::size_t> order;
-	std::size_t orderIndex = 0;
-	std::chrono::steady_clock::time_point nextSwitch;
-	std::chrono::steady_clock::time_point lastUpdate;
-	std::set<std::size_t> failedIndices;
-    };
-
+    /** Sets up the playlists given at startup, each with its place from the last run, before loading */
     void initializePlaylists ();
+    /** Lets the playlists' time pass and changes wallpapers when they say so (every frame) */
     void updatePlaylists ();
-    void advancePlaylist (
-	const std::string& screen, ActivePlaylist& playlist, const std::chrono::steady_clock::time_point& now
-    );
-    bool selectNextCandidate (ActivePlaylist& playlist, std::size_t& outOrderIndex);
-    bool preflightWallpaper (const std::string& path);
-    std::vector<std::size_t> buildPlaylistOrder (const ApplicationContext::PlaylistDefinition& definition);
+    /**
+     * Asks a screen's playlist for its next item and shows it when it differs from what is showing.
+     * @return Whether something new is showing
+     */
+    bool advancePlaylist (const std::string& screen, Playlist::Reason reason);
+    /** Shows a playlist item on a screen, with its properties; false when it could not be loaded */
+    bool showPlaylistItem (const std::string& screen, const Playlist::Item& item);
+    /** Starts (or replaces) a screen's playlist and shows its first item */
+    void startPlaylist (const std::string& screen, const Playlist::Definition& definition, const std::string& source);
+    /** Writes where every playlist is to the state file */
+    void savePlaylistState () const;
+    [[nodiscard]] std::filesystem::path playlistStatePath () const;
+    /** The place of every playlist in the state file, read once at startup */
+    void readPlaylistState ();
     void ensureBrowserForProject (const Project& project);
     bool makeAnyViewportCurrent () const;
 
@@ -213,7 +214,18 @@ private:
     ApplicationContext& m_context;
     /** Maps screens to backgrounds */
     std::map<std::string, ProjectUniquePtr> m_backgrounds {};
-    std::map<std::string, ActivePlaylist> m_activePlaylists {};
+    /** The playlist playing on each screen, and the JSON it came from (to tell when it changes) */
+    std::map<std::string, Playlist::Runner> m_playlists {};
+    std::map<std::string, std::string> m_playlistSources {};
+    /** The playlists an application rule's load put aside, to play again when it ends */
+    std::map<std::string, Playlist::Runner> m_playlistsBeforeLoad {};
+    std::map<std::string, std::string> m_playlistSourcesBeforeLoad {};
+    /** Saved places per screen from the last run, and how long the program was closed since */
+    std::map<std::string, Playlist::SavedState> m_savedPlaylists {};
+    double m_playlistDowntime = 0.0;
+    std::chrono::steady_clock::time_point m_lastPlaylistTick {};
+    /** When to write the state file (a few seconds after a change; zero: nothing to write) */
+    std::chrono::steady_clock::time_point m_playlistSaveAt {};
 
     std::unique_ptr<WallpaperEngine::Audio::Drivers::Detectors::AudioPlayingDetector> m_audioDetector = nullptr;
     std::unique_ptr<WallpaperEngine::Audio::AudioContext> m_audioContext = nullptr;

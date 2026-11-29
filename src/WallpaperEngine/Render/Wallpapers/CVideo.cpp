@@ -74,6 +74,16 @@ void CVideo::setPlaybackRate (const float rate) { this->m_player->setSpeed (rate
 
 void CVideo::setVolume (const int volume) { this->m_volume = static_cast<float> (volume) / 128.0f; }
 
+void CVideo::setPlaysOnce (const bool once) {
+    if (this->m_player->getLoop () == once) {
+	this->m_player->setLoop (!once);
+    }
+}
+
+bool CVideo::takeVideoEnded () { return this->m_player->takeEnded (); }
+
+void CVideo::restartVideo () { this->m_player->seek (0.0); }
+
 void CVideo::setPause (bool newState) {
     if (newState) {
 	this->m_player->setPaused ();

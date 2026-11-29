@@ -68,6 +68,12 @@ public:
     [[nodiscard]] virtual glm::vec3 getBarColour () const { return glm::vec3 (0.0f); }
     /** Volume (0-128) for wallpapers with their own sound output (videos); sound layers follow the mixer */
     virtual void setVolume (int volume) { }
+    /** Playlists: a video plays once and reports its end instead of looping */
+    virtual void setPlaysOnce (bool once) { }
+    /** Whether a video reached its end since the last call */
+    [[nodiscard]] virtual bool takeVideoEnded () { return false; }
+    /** Starts a video again from the beginning */
+    virtual void restartVideo () { }
 
     /**
      * @return Whether the wallpaper has content that can be captured by --screenshot

@@ -13,6 +13,7 @@
 
 #include "ApplicationState.h"
 #include "PlaybackRules.h"
+#include "Playlist.h"
 #include "WallpaperEngine/Data/JSON.h"
 
 #include "../Render/TextureProvider.h"
@@ -55,19 +56,7 @@ public:
 	WAYLAND_LAYER_OVERLAY = 3,
     };
 
-    struct PlaylistSettings {
-	uint32_t delayMinutes = 60;
-	std::string mode = "timer";
-	std::string order = "sequential";
-	bool updateOnPause = false;
-	bool videoSequence = false;
-    };
-
-    struct PlaylistDefinition {
-	std::string name;
-	std::vector<std::filesystem::path> items;
-	PlaylistSettings settings;
-    };
+    using PlaylistDefinition = Playlist::Definition;
 
     struct SpanGroup {
 	std::vector<std::string> screens;
@@ -104,6 +93,10 @@ public:
 	    std::map<std::string, PlaylistDefinition> screenPlaylists;
 	    /** Playlist used in window mode */
 	    std::optional<PlaylistDefinition> defaultPlaylist;
+	    /** Where playlists keep their place between runs (empty: the user's state folder) */
+	    std::filesystem::path playlistState;
+	    /** The transition for wallpaper changes outside playlists (`browsetransition`) */
+	    Playlist::Transition browseTransition;
 	    /** Span groups: multiple monitors sharing one stretched wallpaper */
 	    std::vector<SpanGroup> spanGroups;
 	    /** Unix socket to accept live commands on (empty: none) */
@@ -262,6 +255,8 @@ public:
             .screenClamps = {},
             .screenPlaylists = {},
             .defaultPlaylist = std::nullopt,
+            .playlistState = "",
+            .browseTransition = {},
             .spanGroups = {},
             .controlSocket = "",
         },
@@ -351,11 +346,12 @@ public:
 private:
     void loadPlaylistsFromConfig ();
     std::filesystem::path resolvePlaylistItemPath (const std::string& raw) const;
+    /** A playlist item's file as a folder that exists, or a web address; empty when neither */
+    [[nodiscard]] std::string playlistItemFile (const std::string& raw) const;
+    /** Reads a playlist file (`--screen-playlist`) */
+    [[nodiscard]] PlaylistDefinition readPlaylistFile (const std::string& path) const;
     std::filesystem::path configFilePath () const;
     std::optional<WallpaperEngine::Data::JSON::JSON> parseConfigJson (const std::filesystem::path& path) const;
-    PlaylistSettings parsePlaylistSettings (const WallpaperEngine::Data::JSON::JSON& playlistJson) const;
-    std::vector<std::filesystem::path>
-    collectPlaylistItems (const WallpaperEngine::Data::JSON::JSON& playlistJson, const std::string& name) const;
     std::optional<PlaylistDefinition> buildPlaylistDefinition (
 	const WallpaperEngine::Data::JSON::JSON& playlistJson, const std::string& fallbackName
     ) const;

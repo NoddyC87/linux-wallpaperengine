@@ -84,75 +84,67 @@ std::optional<JSON> ApplicationContext::parseConfigJson (const std::filesystem::
     }
 }
 
+std::string ApplicationContext::playlistItemFile (const std::string& raw) const {
+    if (raw.rfind ("http://", 0) == 0 || raw.rfind ("https://", 0) == 0) {
+	return raw;
+    }
+    const auto path = this->resolvePlaylistItemPath (raw);
+    if (path.empty () || !std::filesystem::exists (path)) {
+	sLog.error ("Skipping playlist item not found: ", raw);
+	return "";
+    }
+    return path.string ();
+}
+
 std::optional<ApplicationContext::PlaylistDefinition>
 ApplicationContext::buildPlaylistDefinition (const JSON& playlistJson, const std::string& fallbackName) const {
-    PlaylistDefinition definition;
-    definition.name = playlistJson.optional<std::string> ("name", fallbackName);
-    definition.settings = this->parsePlaylistSettings (playlistJson);
-    definition.items
-	= this->collectPlaylistItems (playlistJson, definition.name.empty () ? fallbackName : definition.name);
-
-    if (definition.items.empty ()) {
+    auto definition = Playlist::parse (
+	nlohmann::json::parse (playlistJson.dump ()),
+	[this] (const std::string& raw) { return this->playlistItemFile (raw); }
+    );
+    if (!definition) {
+	sLog.error ("Skipping playlist ", fallbackName, ": fewer than two usable items");
 	return std::nullopt;
     }
-
-    if (definition.name.empty ()) {
+    if (definition->name.empty ()) {
 	if (fallbackName.empty ()) {
 	    sLog.error ("Skipping playlist with no name");
 	    return std::nullopt;
 	}
-
-	definition.name = fallbackName;
+	definition->name = fallbackName;
     }
-
     return definition;
 }
 
-ApplicationContext::PlaylistSettings ApplicationContext::parsePlaylistSettings (const JSON& playlistJson) const {
-    PlaylistSettings settings;
-    const auto settingsJson = playlistJson.optional ("settings");
-    settings.delayMinutes = settingsJson ? settingsJson->optional<uint32_t> ("delay", 60) : 60;
-    settings.mode = settingsJson ? settingsJson->optional<std::string> ("mode", "timer") : "timer";
-    settings.order = settingsJson ? settingsJson->optional<std::string> ("order", "sequential") : "sequential";
-    settings.updateOnPause = settingsJson ? settingsJson->optional<bool> ("updateonpause", false) : false;
-    settings.videoSequence = settingsJson ? settingsJson->optional<bool> ("videosequence", false) : false;
-    return settings;
-}
-
-std::vector<std::filesystem::path>
-ApplicationContext::collectPlaylistItems (const JSON& playlistJson, const std::string& name) const {
-    std::vector<std::filesystem::path> items;
-    const auto jsonItems = playlistJson.optional ("items");
-
-    if (!jsonItems.has_value () || !jsonItems->is_array ()) {
-	sLog.error ("Skipping playlist ", name, ": missing items");
-	return items;
+ApplicationContext::PlaylistDefinition ApplicationContext::readPlaylistFile (const std::string& path) const {
+    std::ifstream stream (path);
+    if (!stream.is_open ()) {
+	sLog.exception ("Cannot open playlist file ", path);
     }
-
-    for (const auto& rawItem : *jsonItems) {
-	if (!rawItem.is_string ()) {
-	    continue;
-	}
-
-	auto resolvedPath = this->resolvePlaylistItemPath (rawItem.get<std::string> ());
-
-	if (resolvedPath.empty ()) {
-	    continue;
-	}
-
-	if (!std::filesystem::exists (resolvedPath)) {
-	    sLog.error ("Skipping playlist item not found: ", resolvedPath.string ());
-	    continue;
-	}
-
-	items.push_back (resolvedPath);
+    nlohmann::json json;
+    try {
+	json = nlohmann::json::parse (stream);
+    } catch (const std::exception& e) {
+	sLog.exception ("Cannot read playlist file ", path, ": ", e.what ());
     }
-
-    if (items.empty ()) {
-	sLog.error ("Skipping playlist ", name, ": no usable items found");
+    auto definition = Playlist::parse (json, [] (const std::string& file) -> std::string {
+	if (file.rfind ("http://", 0) == 0 || file.rfind ("https://", 0) == 0) {
+	    return file;
+	}
+	try {
+	    return translateBackground (file).string ();
+	} catch (const std::exception&) {
+	    sLog.error ("Skipping playlist item not found: ", file);
+	    return "";
+	}
+    });
+    if (!definition) {
+	sLog.exception ("Playlist file ", path, " has fewer than two usable items");
     }
-
-    return items;
+    if (definition->name.empty ()) {
+	definition->name = std::filesystem::path (path).stem ().string ();
+    }
+    return *definition;
 }
 
 void ApplicationContext::registerPlaylist (PlaylistDefinition&& definition) {
@@ -376,31 +368,40 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    }
 	})
 	.append ();
+    const auto usePlaylist = [this, &lastScreen] (const PlaylistDefinition& playlist) {
+	// the first item until the playlist chooses at startup
+	const std::filesystem::path first = playlist.items.front ().file;
+	if (lastScreen.empty ()) {
+	    this->settings.general.defaultPlaylist = playlist;
+	} else {
+	    this->settings.general.screenPlaylists[lastScreen] = playlist;
+	    this->settings.general.screenBackgrounds[lastScreen] = first;
+	}
+	if (this->settings.general.defaultBackground.empty ()) {
+	    this->settings.general.defaultBackground = first;
+	}
+    };
     backgroundGroup.add_argument ("--playlist")
 	.help (
 	    "Uses a playlist from wallpaper engine's config.json. If used after --screen-root it is applied to that "
 	    "screen, otherwise it is used in window mode."
 	)
-	.action ([this, &lastScreen] (const std::string& value) -> void {
-	    const auto& playlist = this->getPlaylistFromConfig (value);
-
-	    if (lastScreen.empty ()) {
-		this->settings.general.defaultPlaylist = playlist;
-		if (this->settings.general.defaultBackground.empty () && !playlist.items.empty ()) {
-		    this->settings.general.defaultBackground = playlist.items.front ();
-		}
-	    } else {
-		this->settings.general.screenPlaylists[lastScreen] = playlist;
-		if (!playlist.items.empty ()) {
-		    this->settings.general.screenBackgrounds[lastScreen] = playlist.items.front ();
-		}
-
-		if (this->settings.general.defaultBackground.empty () && !playlist.items.empty ()) {
-		    this->settings.general.defaultBackground = playlist.items.front ();
-		}
-	    }
+	.action ([this, usePlaylist] (const std::string& value) -> void {
+	    usePlaylist (this->getPlaylistFromConfig (value));
 	})
 	.append ();
+    backgroundGroup.add_argument ("--screen-playlist")
+	.help (
+	    "Plays the playlist in a JSON file (Wallpaper Engine's playlist object: name, settings, items). After "
+	    "--screen-root it is applied to that screen, otherwise it is used in window mode."
+	)
+	.action ([this, usePlaylist] (const std::string& value) -> void {
+	    usePlaylist (this->readPlaylistFile (value));
+	})
+	.append ();
+    backgroundGroup.add_argument ("--playlist-state")
+	.help ("Where playlists keep their place between runs (default: ~/.local/state/linux-wallpaperengine)")
+	.action ([this] (const std::string& value) -> void { this->settings.general.playlistState = value; });
     backgroundGroup.add_argument ("--scaling")
 	.help (
 	    "Scaling mode to use when rendering the background, this applies to the previous --window, --screen-root, "

@@ -26,6 +26,9 @@ public:
     void setPause (bool newState) override;
     void setPlaybackRate (float rate) override;
     void setVolume (int volume) override;
+    void setPlaysOnce (bool once) override;
+    [[nodiscard]] bool takeVideoEnded () override;
+    void restartVideo () override;
 
     [[nodiscard]] bool isReadyForScreenshot () const override;
 

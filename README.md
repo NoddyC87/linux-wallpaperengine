@@ -46,8 +46,8 @@ and what is still missing.
 - A conformance harness renders scenes repeatably and compares them with stored frames.
 
 **Status:** most of what scenes, videos and web pages use renders; a few behaviours were worked out from the files
-Wallpaper Engine ships rather than seen on Windows. Wallpaper Engine's app features (transitions, the Workshop
-browser, playback rules) are outside the renderer; `--playlist` plays a Wallpaper Engine playlist. Details in [`docs/STATUS.md`](docs/STATUS.md). Tested on Arch Linux with
+Wallpaper Engine ships rather than seen on Windows. Wallpaper Engine's playback rules, layouts and playlists are in the
+renderer; its app features (the Workshop browser, hotkeys, screensaver) belong to a front end. Details in [`docs/STATUS.md`](docs/STATUS.md). Tested on Arch Linux with
 Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro P620 graphics.
 
 ---
@@ -244,7 +244,9 @@ Options this fork adds (`--help` lists them all):
 | `--layout independent\|duplicate`, `--clone-source <screen>` | Duplicate: every screen shows one screen's wallpaper |
 | `--screen-split <screen>:<h\|v>:<position>` | Split a screen into parts `<screen>/L` and `<screen>/R` (repeatable, parts can be split again); give each part a wallpaper with `--screen-root <screen>/L --bg ...` |
 | `--screen-mirror <screen>`, `--screen-audio-off <screen>` | Mirror one screen's wallpaper; keep one screen's wallpaper silent |
-| `--app-rule <program>:<condition>:<action>[:<file>]` | A rule for one program (repeatable): conditions `running`, `focused`, `maximized`, `fullscreen`, `playingaudio`; actions `mute`, `pause`, `pauseall`, `stop`, `loadwallpaper`, `loadprofile` |
+| `--app-rule <program>:<condition>:<action>[:<file>]` | A rule for one program (repeatable): conditions `running`, `focused`, `maximized`, `fullscreen`, `playingaudio`; actions `mute`, `pause`, `pauseall`, `stop`, `loadwallpaper`, `loadplaylist` (a playlist file), `loadprofile` |
+| `--screen-playlist <file>` | Play a playlist (Wallpaper Engine's playlist JSON) on the screen of the preceding `--screen-root`, or in the window |
+| `--playlist-state <file>` | Where playlists keep their place between runs (default `~/.local/state/linux-wallpaperengine/playlists.json`) |
 | `--window-update-rate <ms>`, `--process-priority normal\|belownormal`, `--no-lock-pause` | How often state without events is checked; lower CPU and disk priority; keep playing behind the lock screen (it pauses by default) |
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |
 | `--flip`, `--brightness`, `--contrast`, `--saturation`, `--hue`, `--lut`, `--playback-rate` | Display options |
