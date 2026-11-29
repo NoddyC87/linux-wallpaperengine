@@ -59,9 +59,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	    "cameraparallaxmouseinfluence" } },
     };
     caps["objects"] = {
-	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "shape" } },
+	{ "rendered", { "image", "text", "particle", "sound", "light", "model", "camera", "shape", "sprite" } },
 	{ "groups", true },
-	{ "parsedOnly", { "sprite" } },
+	{ "parsedOnly", json::array () },
 	{ "rotation", "xyz" },
 	{ "customSortOrder", true },
     };
