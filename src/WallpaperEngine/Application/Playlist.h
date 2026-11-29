@@ -96,9 +96,8 @@ struct Definition {
  * @param resolve Turns an item's file into the one to use; an empty result drops the item
  * @return Nothing when fewer than two items remain: that is not a playlist
  */
-[[nodiscard]] std::optional<Definition> parse (
-    const nlohmann::json& playlist, const std::function<std::string (const std::string&)>& resolve = nullptr
-);
+[[nodiscard]] std::optional<Definition>
+parse (const nlohmann::json& playlist, const std::function<std::string (const std::string&)>& resolve = nullptr);
 
 /** The local time as the modes read it */
 struct Clock {
@@ -143,8 +142,10 @@ public:
      * @param downtimeSeconds How long the program was closed since that state was written; it counts
      *                        towards the timer
      */
-    Runner (Definition definition, uint32_t seed, const std::optional<SavedState>& saved = std::nullopt,
-	    double downtimeSeconds = 0.0);
+    Runner (
+	Definition definition, uint32_t seed, const std::optional<SavedState>& saved = std::nullopt,
+	double downtimeSeconds = 0.0
+    );
 
     /**
      * Chooses the item to show.

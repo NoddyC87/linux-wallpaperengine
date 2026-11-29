@@ -99,10 +99,9 @@ std::vector<ShardVertex> glassShards (std::mt19937& rng, const float aspect) {
 
     const Polygon screen = { { -aspect, -1.0f }, { aspect, -1.0f }, { aspect, 1.0f }, { -aspect, 1.0f } };
     const auto vertex = [aspect] (const glm::vec2& p, const float layer, const glm::vec3& center) {
-	return ShardVertex { { p.x, p.y, layer },
-			     { p.x / aspect * 0.5f + 0.5f, 0.5f - p.y * 0.5f },
-			     center,
-			     { 0.0f, 0.0f, -1.0f } };
+	return ShardVertex {
+	    { p.x, p.y, layer }, { p.x / aspect * 0.5f + 0.5f, 0.5f - p.y * 0.5f }, center, { 0.0f, 0.0f, -1.0f }
+	};
     };
 
     std::vector<ShardVertex> out;
@@ -151,7 +150,8 @@ TransitionRenderer::TransitionRenderer (std::filesystem::path assets) : m_assets
     glBindVertexArray (0);
     glBindBuffer (GL_ARRAY_BUFFER, 0);
 
-    for (const auto [sampler, wrap] : { std::pair { &this->m_clamp, GL_CLAMP_TO_EDGE }, { &this->m_wrap, GL_REPEAT } }) {
+    for (const auto [sampler, wrap] :
+	 { std::pair { &this->m_clamp, GL_CLAMP_TO_EDGE }, { &this->m_wrap, GL_REPEAT } }) {
 	glGenSamplers (1, sampler);
 	glSamplerParameteri (*sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glSamplerParameteri (*sampler, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -213,7 +213,7 @@ TransitionRenderer::Program TransitionRenderer::compile (const int effect) const
 	return out;
     }
 
-    (void) Shaders::GLSLContext::get (); // glslang is set up there
+    (void)Shaders::GLSLContext::get (); // glslang is set up there
     const std::string preamble = "#define FADEEFFECT " + std::to_string (effect) + "\n";
     struct Stage {
 	EShLanguage language;
@@ -281,8 +281,8 @@ TransitionRenderer::Program TransitionRenderer::compile (const int effect) const
 	    if (added) {
 		it->second.unit = static_cast<GLuint> (units.size () - 1);
 		it->second.image = image.find ("Noise") != std::string::npos ? 1
-		    : image.find ("Clouds") != std::string::npos           ? 2
-									   : 0;
+		    : image.find ("Clouds") != std::string::npos             ? 2
+									     : 0;
 		it->second.wrap = sampler.find ("Wrap") != std::string::npos;
 	    }
 	    compiler.set_name (combined.combined_id, "lwe_" + image + "_" + sampler);
@@ -363,7 +363,8 @@ void TransitionRenderer::draw (const int effect, const Frame& frame) {
     }
     const Program& program = this->m_programs.at (effect);
 
-    const float aspect = frame.size.y > 0 ? static_cast<float> (frame.size.x) / static_cast<float> (frame.size.y) : 1.0f;
+    const float aspect
+	= frame.size.y > 0 ? static_cast<float> (frame.size.x) / static_cast<float> (frame.size.y) : 1.0f;
     Uniforms uniforms {};
     uniforms.progress = frame.progress;
     uniforms.hash = frame.hash;

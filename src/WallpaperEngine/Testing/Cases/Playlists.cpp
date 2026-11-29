@@ -49,9 +49,12 @@ TEST_CASE ("Playlist settings parse as on Windows") {
 
     // fewer than two items is not a playlist; object items keep their preset and values
     REQUIRE_FALSE (parse (playlistJson ({}, 1)));
-    parsed = parse ({ { "items",
-			{ "a", { { "file", "b" }, { "preset", "Night" }, { "properties", { { "speed", 2 }, { "on", true } } } },
-			  42 } } });
+    parsed = parse (
+	{ { "items",
+	    { "a",
+	      { { "file", "b" }, { "preset", "Night" }, { "properties", { { "speed", 2 }, { "on", true } } } },
+	      42 } } }
+    );
     REQUIRE (parsed->items.size () == 2);
     REQUIRE (parsed->items[1].preset == "Night");
     REQUIRE (parsed->items[1].properties.at ("speed") == "2");
@@ -92,8 +95,11 @@ TEST_CASE ("Transition settings parse as on Windows") {
 TEST_CASE ("Daytime and day-of-week playlists divide the day and the week") {
     // missing ends are spread between their neighbours; the last item always ends the day
     json day = { { "settings", { { "mode", "daytime" } } },
-		 { "items", { { { "file", "a" } }, { { "file", "b" }, { "daytimeend", 0.5 } }, { { "file", "c" } },
-			      { { "file", "d" }, { "daytimeend", 0.2 } } } } };
+		 { "items",
+		   { { { "file", "a" } },
+		     { { "file", "b" }, { "daytimeend", 0.5 } },
+		     { { "file", "c" } },
+		     { { "file", "d" }, { "daytimeend", 0.2 } } } } };
     auto parsed = parse (day);
     REQUIRE (parsed->thresholds == std::vector<float> { 0.25f, 0.5f, 0.75f, 1.0f });
     Runner daytime (*parsed, 1);
@@ -247,8 +253,10 @@ TEST_CASE ("Glass shatter pieces cover the screen") {
 		// texture coordinates follow the screen, v from the top
 		REQUIRE (std::abs (v.texcoord.x - (v.position.x / aspect * 0.5f + 0.5f)) < 1e-5f);
 		REQUIRE (std::abs (v.texcoord.y - (0.5f - v.position.y * 0.5f)) < 1e-5f);
-		REQUIRE ((v.position.z == 0.0f || std::abs (v.position.z + 0.003f) < 1e-6f
-			  || std::abs (v.position.z + 0.006f) < 1e-6f));
+		REQUIRE (
+		    (v.position.z == 0.0f || std::abs (v.position.z + 0.003f) < 1e-6f
+		     || std::abs (v.position.z + 0.006f) < 1e-6f)
+		);
 	    }
 	}
 	// the pieces tile the screen exactly

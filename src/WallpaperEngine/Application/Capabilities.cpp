@@ -10,9 +10,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     caps["schema"] = 1;
     caps["control"] = {
 	{ "schema", CONTROL_SCHEMA },
-	{ "commands",
-	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
-	    "screenshot", "stop", "layout", "profile", "screen", "playlist", "next", "transition" } },
+	{ "commands", { "ping",    "status",  "open",   "close",    "pause", "play",       "mute",
+			"general", "set",     "reload", "display",  "audio", "screenshot", "stop",
+			"layout",  "profile", "screen", "playlist", "next",  "transition" } },
 	{ "general",
 	  { { "applied",
 	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "playbackfocus",
@@ -231,11 +231,20 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     };
     // Wallpaper Engine's transitions, drawn with the shader it ships; -2 holds the old picture
     caps["transitions"] = {
-	{ "ids",
-	  { "fade", "mosaic", "diffuse", "horizontal slide", "vertical slide", "horizontal fade", "vertical fade",
-	    "clouds", "burnt paper", "circular", "zipper", "door", "lines", "zoom", "drip", "pixelate", "bricks",
-	    "paint", "fade to black", "twister", "black hole", "crt", "radial wipe", "glass shatter", "bullets", "ice",
-	    "boilover" } },
+	{ "ids", { "fade",           "mosaic",
+		   "diffuse",        "horizontal slide",
+		   "vertical slide", "horizontal fade",
+		   "vertical fade",  "clouds",
+		   "burnt paper",    "circular",
+		   "zipper",         "door",
+		   "lines",          "zoom",
+		   "drip",           "pixelate",
+		   "bricks",         "paint",
+		   "fade to black",  "twister",
+		   "black hole",     "crt",
+		   "radial wipe",    "glass shatter",
+		   "bullets",        "ice",
+		   "boilover" } },
 	{ "special", { "none", "random", "-2" } },
 	{ "browse", true },
     };

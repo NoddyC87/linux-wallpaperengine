@@ -71,8 +71,8 @@ namespace {
 		continue;
 	    }
 	    for (int k = anchor + 1; k < i; k++) {
-		out[k] = anchorValue + (out[i] - anchorValue) * static_cast<float> (k - anchor)
-		    / static_cast<float> (i - anchor);
+		out[k] = anchorValue
+		    + (out[i] - anchorValue) * static_cast<float> (k - anchor) / static_cast<float> (i - anchor);
 	    }
 	    anchor = i;
 	    anchorValue = out[i];
@@ -256,14 +256,15 @@ std::optional<SavedState> savedStateFromJson (const nlohmann::json& json) {
 	    out.pool.push_back (itemFromJson (entry));
 	}
     }
-    out.elapsedSeconds
-	= json.contains ("elapsed") && json["elapsed"].is_number () ? std::max (0.0, json["elapsed"].get<double> ()) : 0.0;
+    out.elapsedSeconds = json.contains ("elapsed") && json["elapsed"].is_number ()
+	? std::max (0.0, json["elapsed"].get<double> ())
+	: 0.0;
     return out;
 }
 
-Runner::Runner (Definition definition, const uint32_t seed, const std::optional<SavedState>& saved,
-		const double downtimeSeconds) :
-    m_definition (std::move (definition)), m_rng (seed) {
+Runner::Runner (
+    Definition definition, const uint32_t seed, const std::optional<SavedState>& saved, const double downtimeSeconds
+) : m_definition (std::move (definition)), m_rng (seed) {
     const auto& items = this->m_definition.items;
     const auto& settings = this->m_definition.settings;
     // the saved entries stand for this playlist's items, with their preset values
@@ -399,8 +400,7 @@ std::optional<Item> Runner::pickRandom (const std::function<bool (const std::str
 		return std::nullopt;
 	    }
 	}
-	const size_t chosen
-	    = std::uniform_int_distribution<size_t> (0, this->m_pool.size () - 1) (this->m_rng);
+	const size_t chosen = std::uniform_int_distribution<size_t> (0, this->m_pool.size () - 1) (this->m_rng);
 	Item item = this->m_pool[chosen];
 	this->m_pool.erase (this->m_pool.begin () + static_cast<std::ptrdiff_t> (chosen));
 	if (!usable || usable (item.file)) {

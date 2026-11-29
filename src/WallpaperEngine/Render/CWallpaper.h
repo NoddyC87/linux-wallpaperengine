@@ -83,7 +83,9 @@ public:
      * Whether a transition to this wallpaper may start, `waited` seconds after it was put in place:
      * once it shows something, or after three seconds at most (as in Wallpaper Engine)
      */
-    [[nodiscard]] virtual bool readyForTransition (double waited) const { return waited >= 3.0 || this->isReadyForScreenshot (); }
+    [[nodiscard]] virtual bool readyForTransition (double waited) const {
+	return waited >= 3.0 || this->isReadyForScreenshot ();
+    }
 
     /**
      * @return The container to resolve files for this wallpaper

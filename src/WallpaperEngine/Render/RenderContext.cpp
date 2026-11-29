@@ -23,8 +23,9 @@ namespace {
 	const int bottom = static_cast<int> ((share.y + share.w) * static_cast<float> (whole.w));
 	// OpenGL counts rows from the bottom
 	area = { left, whole.y + whole.w - bottom, right - left, bottom - top };
-	position = { viewport.globalPosition.x + static_cast<int> (share.x * static_cast<float> (viewport.logicalSize.x)),
-		     viewport.globalPosition.y + static_cast<int> (share.y * static_cast<float> (viewport.logicalSize.y)) };
+	position
+	    = { viewport.globalPosition.x + static_cast<int> (share.x * static_cast<float> (viewport.logicalSize.x)),
+		viewport.globalPosition.y + static_cast<int> (share.y * static_cast<float> (viewport.logicalSize.y)) };
 	size = { static_cast<int> (share.z * static_cast<float> (viewport.logicalSize.x)),
 		 static_cast<int> (share.w * static_cast<float> (viewport.logicalSize.y)) };
     }
@@ -83,7 +84,9 @@ void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
 	);
 	// a duplicated screen shows its source's transition
 	const auto alias = this->m_aliases.find (viewport->name);
-	this->drawTransition (alias != this->m_aliases.end () ? alias->second : viewport->name, viewport->viewport, vflip);
+	this->drawTransition (
+	    alias != this->m_aliases.end () ? alias->second : viewport->name, viewport->viewport, vflip
+	);
     } else {
 	clear (viewport->viewport);
     }
@@ -126,9 +129,7 @@ void RenderContext::removeWallpaper (const std::string& display) {
     this->cancelTransition (display);
 }
 
-bool RenderContext::areaOf (
-    const std::string& screen, glm::ivec4& area, glm::ivec2& position, glm::ivec2& size
-) const {
+bool RenderContext::areaOf (const std::string& screen, glm::ivec4& area, glm::ivec2& position, glm::ivec2& size) const {
     const auto& viewports = this->getOutput ().getViewports ();
     for (const auto& [name, viewport] : viewports) {
 	if (screen == name || (screen == "default" && viewports.size () == 1)) {
@@ -224,9 +225,8 @@ void RenderContext::captureTransition (const std::string& screen, int effect, co
     glBindFramebuffer (GL_FRAMEBUFFER, this->m_app.getDestinationFramebuffer ());
 
     if (effect == 23) {
-	const auto shards = glassShards (
-	    this->m_transitionRng, static_cast<float> (area.z) / static_cast<float> (area.w)
-	);
+	const auto shards
+	    = glassShards (this->m_transitionRng, static_cast<float> (area.z) / static_cast<float> (area.w));
 	transition.shardVertices = static_cast<GLsizei> (shards.size ());
 	glGenVertexArrays (1, &transition.shards);
 	glGenBuffers (1, &transition.shardBuffer);
@@ -292,8 +292,8 @@ void RenderContext::drawTransition (const std::string& screen, const glm::ivec4&
     }
     const float elapsed = std::chrono::duration<float, std::milli> (now - transition.startedAt).count ();
     const float progress = transition.waiting ? 0.0f
-	: transition.durationMs > 0.0f       ? elapsed / transition.durationMs
-					     : 1.0f;
+	: transition.durationMs > 0.0f        ? elapsed / transition.durationMs
+					      : 1.0f;
     if (!transition.waiting && (transition.effect == -2 || progress >= 1.0f)) {
 	this->cancelTransition (screen);
 	return;

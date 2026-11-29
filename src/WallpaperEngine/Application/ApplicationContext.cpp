@@ -98,10 +98,9 @@ std::string ApplicationContext::playlistItemFile (const std::string& raw) const 
 
 std::optional<ApplicationContext::PlaylistDefinition>
 ApplicationContext::buildPlaylistDefinition (const JSON& playlistJson, const std::string& fallbackName) const {
-    auto definition = Playlist::parse (
-	nlohmann::json::parse (playlistJson.dump ()),
-	[this] (const std::string& raw) { return this->playlistItemFile (raw); }
-    );
+    auto definition = Playlist::parse (nlohmann::json::parse (playlistJson.dump ()), [this] (const std::string& raw) {
+	return this->playlistItemFile (raw);
+    });
     if (!definition) {
 	sLog.error ("Skipping playlist ", fallbackName, ": fewer than two usable items");
 	return std::nullopt;

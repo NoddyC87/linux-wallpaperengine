@@ -453,9 +453,8 @@ void WallpaperApplication::savePlaylistState () const {
     for (const auto& [screen, runner] : playlists) {
 	screens[screen] = Playlist::toJson (runner.save ());
     }
-    const nlohmann::json json = { { "version", 1 },
-				  { "savedAt", static_cast<int64_t> (std::time (nullptr)) },
-				  { "screens", screens } };
+    const nlohmann::json json
+	= { { "version", 1 }, { "savedAt", static_cast<int64_t> (std::time (nullptr)) }, { "screens", screens } };
     try {
 	std::filesystem::create_directories (path.parent_path ());
 	const auto temporary = std::filesystem::path (path.string () + ".tmp");
@@ -473,24 +472,25 @@ void WallpaperApplication::savePlaylistState () const {
 }
 
 namespace {
-    bool playlistItemUsable (const std::string& file) {
-	return file.rfind ("http://", 0) == 0 || file.rfind ("https://", 0) == 0 || std::filesystem::exists (file);
-    }
+bool playlistItemUsable (const std::string& file) {
+    return file.rfind ("http://", 0) == 0 || file.rfind ("https://", 0) == 0 || std::filesystem::exists (file);
+}
 
-    std::string playlistSource (const Playlist::Definition& definition) {
-	nlohmann::json items = nlohmann::json::array ();
-	for (const auto& item : definition.items) {
-	    items.push_back ({ item.file, item.preset, item.properties, item.daytimeEnd });
-	}
-	const auto& settings = definition.settings;
-	return nlohmann::json { { "name", definition.name },
-				{ "items", items },
-				{ "settings",
-				  { static_cast<int> (settings.mode), settings.delayMinutes, settings.sorted,
-				    settings.videoSequence, settings.updateOnPause, settings.beginFirst, settings.playIntro,
-				    settings.transition.id, settings.transition.timeMs, settings.transition.pool } } }
-	    .dump ();
+std::string playlistSource (const Playlist::Definition& definition) {
+    nlohmann::json items = nlohmann::json::array ();
+    for (const auto& item : definition.items) {
+	items.push_back ({ item.file, item.preset, item.properties, item.daytimeEnd });
     }
+    const auto& settings = definition.settings;
+    return nlohmann::json {
+	{ "name", definition.name },
+	{ "items", items },
+	{ "settings",
+	  { static_cast<int> (settings.mode), settings.delayMinutes, settings.sorted, settings.videoSequence,
+	    settings.updateOnPause, settings.beginFirst, settings.playIntro, settings.transition.id,
+	    settings.transition.timeMs, settings.transition.pool } }
+    }.dump ();
+}
 } // namespace
 
 void WallpaperApplication::initializePlaylists () {
@@ -547,8 +547,7 @@ bool WallpaperApplication::showPlaylistItem (const std::string& screen, const Pl
 	transitionMs = settings.timeMs;
     }
     auto previous = std::exchange (this->m_context.settings.general.properties, item.properties);
-    if (const std::string error = this->openBackground (screen, item.file, transition, transitionMs);
-	!error.empty ()) {
+    if (const std::string error = this->openBackground (screen, item.file, transition, transitionMs); !error.empty ()) {
 	this->m_context.settings.general.properties = std::move (previous);
 	sLog.error ("Playlist on ", screen, ": cannot load ", item.file, ": ", error);
 	return false;
@@ -1500,8 +1499,8 @@ std::string WallpaperApplication::statusJson () const {
 	    { "transition", definition.settings.transition.id },
 	};
     }
-    status["transitions"]
-	= this->m_renderContext != nullptr ? this->m_renderContext->runningTransitions () : std::map<std::string, int> {};
+    status["transitions"] = this->m_renderContext != nullptr ? this->m_renderContext->runningTransitions ()
+							     : std::map<std::string, int> {};
     status["general"] = this->m_context.settings.general.stored;
     const auto& display = this->m_context.settings.render.display;
     status["display"] = { { "flip", display.flip },
