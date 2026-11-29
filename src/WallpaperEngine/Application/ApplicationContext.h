@@ -158,6 +158,12 @@ public:
 	     * Example: "firefox" will match "org.mozilla.firefox".
 	     */
 	    std::vector<std::string> fullscreenPauseIgnoreAppIds;
+	    /**
+	     * Wallpaper Engine's "maximised" playback rule (playbackmaximized): run, pause (the covered
+	     * monitors; the whole renderer when every monitor is covered) or pauseall (everything as soon
+	     * as one monitor is covered). Hyprland only, as background.
+	     */
+	    std::string playbackMaximized;
 	    /** Render debugging switches for scene compatibility work */
 	    struct {
 		bool baseOnly;
@@ -247,6 +253,7 @@ public:
             .pauseOnFullscreen = true,
             .pauseOnFullscreenOnlyWhenActive = false,
             .fullscreenPauseIgnoreAppIds = {},
+            .playbackMaximized = "pause",
             .debug = {
                 .baseOnly = false,
                 .noSolidFinal = false,

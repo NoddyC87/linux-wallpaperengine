@@ -559,6 +559,14 @@ void ApplicationContext::loadSettingsFromArgv () {
 	})
 	.append ();
 
+    performanceGroup.add_argument ("--playback-maximized")
+	.help (
+	    "Hyprland only: when a tiled, maximised or fullscreen window covers a monitor: run, pause "
+	    "(that monitor; default) or pauseall"
+	)
+	.choices ("run", "pause", "pauseall")
+	.store_into (this->settings.render.playbackMaximized);
+
     auto& audioGroup = program.add_group ("Sound settings");
     auto& audioSettingsGroup = audioGroup.add_mutually_exclusive_group (false);
 

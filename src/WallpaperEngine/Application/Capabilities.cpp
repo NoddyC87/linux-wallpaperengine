@@ -14,7 +14,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
 	    "screenshot" } },
 	{ "general",
-	  { { "applied", { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection" } },
+	  { { "applied",
+	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection",
+		"playbackmaximized" } },
 	    { "stored", { "resolution", "bloom", "displayhdr" } } } },
 	{ "display",
 	  { "flip", "brightness", "contrast", "saturation", "hue", "lut", "lutamount", "rate", "alignment",
@@ -192,6 +194,10 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 			{ "attachments", false },
 			{ "clippingMasks", false },
 			{ "morphs", false } };
+    caps["playbackRules"] = {
+	{ "fullscreen", { "run", "pause" } },
+	{ "maximized", { { "values", { "run", "pause", "pauseall" } }, { "detection", { "hyprland" } } } },
+    };
     caps["led"] = false;
 
     return caps.dump (2);

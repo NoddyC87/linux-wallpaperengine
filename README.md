@@ -240,6 +240,7 @@ Options this fork adds (`--help` lists them all):
 | `--scene-resolution <mode>` | `screen` (default): draw scenes at the size the screens show them; `scene`: at the scene's own size; or a multiple of it |
 | `--texture-resolution half` | Load textures at half resolution on weak GPUs |
 | `--msaa x2\|x4\|x8`, `--shadows`, `--volumetrics`, `--reflection`, `--post-processing` | Quality settings for 3D and HDR scenes (defaults: x2, medium, medium, on, enabled) |
+| `--playback-maximized run\|pause\|pauseall` | Hyprland: a screen whose workspace has a tiled, maximised or fullscreen window pauses (`pause`, the default, holds that screen and pauses fully when all are covered; `pauseall` pauses everything when any is) |
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |
 | `--flip`, `--brightness`, `--contrast`, `--saturation`, `--hue`, `--lut`, `--playback-rate` | Display options |
 | `--control-socket <path>` | Accept live commands (switch wallpaper, pause, mute, settings); see [`docs/CONTROL.md`](docs/CONTROL.md) |

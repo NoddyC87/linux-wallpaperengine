@@ -15,6 +15,13 @@ RenderContext::RenderContext (
     m_textureCache (std::make_unique<TextureCache> (*this)) { }
 
 void RenderContext::render (Drivers::Output::OutputViewport* viewport) {
+    // a held screen keeps what it shows; nothing is drawn or presented, so no new frame is asked for
+    if (this->m_heldScreens.contains (viewport->name)) {
+	this->m_stalledScreens.insert (viewport->name);
+	return;
+    }
+    this->m_stalledScreens.erase (viewport->name);
+
     viewport->makeCurrent ();
 
 #if !NDEBUG
@@ -56,8 +63,54 @@ void RenderContext::removeWallpaper (const std::string& display) { this->m_wallp
 
 void RenderContext::setPause (const bool newState) const {
     for (const auto& wallpaper : this->m_wallpapers | std::views::values) {
-	wallpaper->setPause (newState);
+	wallpaper->setPause (newState || this->isHeld (wallpaper.get ()));
     }
+}
+
+bool RenderContext::isHeld (const CWallpaper* wallpaper) const {
+    bool shown = false;
+    for (const auto& [screen, candidate] : this->m_wallpapers) {
+	if (candidate.get () != wallpaper) {
+	    continue;
+	}
+	shown = true;
+	if (!this->m_heldScreens.contains (screen)) {
+	    return false;
+	}
+    }
+    return shown;
+}
+
+std::vector<std::string> RenderContext::setHeldScreens (const std::set<std::string>& screens) {
+    if (screens == this->m_heldScreens) {
+	return {};
+    }
+
+    std::map<const CWallpaper*, bool> wasHeld;
+    for (const auto& wallpaper : this->m_wallpapers | std::views::values) {
+	wasHeld[wallpaper.get ()] = this->isHeld (wallpaper.get ());
+    }
+
+    this->m_heldScreens = screens;
+
+    for (const auto& wallpaper : this->m_wallpapers | std::views::values) {
+	const bool held = this->isHeld (wallpaper.get ());
+	if (held != wasHeld[wallpaper.get ()]) {
+	    wasHeld[wallpaper.get ()] = held;
+	    wallpaper->setPause (held);
+	}
+    }
+
+    std::vector<std::string> released;
+    for (auto it = this->m_stalledScreens.begin (); it != this->m_stalledScreens.end ();) {
+	if (screens.contains (*it)) {
+	    ++it;
+	    continue;
+	}
+	released.push_back (*it);
+	it = this->m_stalledScreens.erase (it);
+    }
+    return released;
 }
 
 Input::InputContext& RenderContext::getInputContext () const { return this->m_driver.getInputContext (); }

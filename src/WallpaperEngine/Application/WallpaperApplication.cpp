@@ -39,7 +39,8 @@
 #include <stb_image_write.h>
 #include <thread>
 
-#define FULLSCREEN_CHECK_WAIT_TIME 250
+// microseconds between checks while paused
+#define FULLSCREEN_CHECK_WAIT_TIME 50000
 
 /** How long to wait for video wallpapers to produce their first frame before capturing anyway */
 constexpr auto SCREENSHOT_READY_TIMEOUT = std::chrono::seconds (3);
@@ -843,6 +844,15 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    this->m_context.settings.general.stored[key] = value;
 	    return "ok";
 	}
+	if (key == "playbackmaximized") {
+	    // run | pause | pauseall; applies from the next frame
+	    if (value != "run" && value != "pause" && value != "pauseall") {
+		return "error playbackmaximized takes run, pause or pauseall";
+	    }
+	    this->m_context.settings.render.playbackMaximized = value;
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
 	static const std::set<std::string> known
 	    = { "resolution", "msaa", "shadows", "volumetrics", "reflection", "bloom", "displayhdr" };
 	if (!known.contains (key)) {
@@ -1088,6 +1098,7 @@ std::string WallpaperApplication::statusJson () const {
     status["gl"] = version != nullptr ? version : "";
     status["paused"] = this->m_userPaused;
     status["pausedByRule"] = this->m_isPaused && !this->m_userPaused;
+    status["coveredScreens"] = this->m_coveredScreens;
     status["muted"] = this->m_muted;
     status["audioResponse"] = !this->m_audioResponseOff;
     status["fps"] = this->m_context.settings.render.maximumFPS;
@@ -1498,6 +1509,15 @@ void WallpaperApplication::setupOutput () {
     );
     this->m_fullScreenDetector
 	= sVideoFactories.createFullscreenDetector (XDG_SESSION_TYPE, this->m_context, *this->m_videoDriver);
+
+    // the "maximised" rule needs the compositor's window list; only Hyprland offers one so far
+    if (this->m_context.settings.render.mode == ApplicationContext::DESKTOP_BACKGROUND && !Determinism::get ().enabled
+	&& std::string_view (XDG_SESSION_TYPE) == "wayland") {
+	this->m_windowDetector = std::make_unique<Render::Drivers::Detectors::HyprlandWindowDetector> ();
+	if (!this->m_windowDetector->available ()) {
+	    this->m_windowDetector = nullptr;
+	}
+    }
 }
 
 void WallpaperApplication::setupAudio () {
@@ -1692,6 +1712,30 @@ void WallpaperApplication::setup () {
 #endif /* DEMOMODE */
 }
 
+bool WallpaperApplication::applyWindowRule () {
+    this->m_coveredScreens.clear ();
+    const std::string& rule = this->m_context.settings.render.playbackMaximized;
+    if (this->m_windowDetector == nullptr || rule == "run") {
+	return false;
+    }
+
+    this->m_windowDetector->update ();
+    const auto& covered = this->m_windowDetector->coveredOutputs ();
+    bool all = true;
+    for (const auto& screen : this->m_videoDriver->getOutput ().getViewports () | std::views::keys) {
+	if (covered.contains (screen)) {
+	    this->m_coveredScreens.insert (screen);
+	} else {
+	    all = false;
+	}
+    }
+
+    if (this->m_coveredScreens.empty ()) {
+	return false;
+    }
+    return rule == "pauseall" || all;
+}
+
 void WallpaperApplication::render () {
     static time_t seconds;
     static struct tm* timeinfo;
@@ -1707,9 +1751,12 @@ void WallpaperApplication::render () {
 	}
     }
 
+    // paused while a covering window is open on every screen (or on any, with pauseall)
+    const bool windowRulePauses = this->applyWindowRule ();
+
     if (this->m_isPaused) {
 	usleep (FULLSCREEN_CHECK_WAIT_TIME);
-	if ((this->m_userPaused || this->m_fullScreenDetector->anythingFullscreen ())
+	if ((this->m_userPaused || this->m_fullScreenDetector->anythingFullscreen () || windowRulePauses)
 	    && this->m_context.state.general.keepRunning) {
 	    return;
 	}
@@ -1770,6 +1817,16 @@ void WallpaperApplication::render () {
 	m_mediaSource->update ();
 	// update input information
 	m_videoDriver->getInputContext ().update ();
+	// covered screens keep their last frame; a screen let go draws again. When the rule pauses
+	// everything nothing is held: this frame is drawn and the pause below starts, and holding every
+	// screen would leave no frame for the event queue to wait on
+	const std::set<std::string> held = windowRulePauses ? std::set<std::string> {} : this->m_coveredScreens;
+	for (const auto& screen : this->m_renderContext->setHeldScreens (held)) {
+	    const auto& viewports = this->m_videoDriver->getOutput ().getViewports ();
+	    if (const auto viewport = viewports.find (screen); viewport != viewports.end ()) {
+		this->update (viewport->second);
+	    }
+	}
 	// process driver events
 	m_videoDriver->dispatchEventQueue ();
 
@@ -1807,7 +1864,7 @@ void WallpaperApplication::render () {
 	}
 #endif /* DEMOMODE */
 	// check for fullscreen windows and wait until there's none fullscreen
-	if ((this->m_userPaused || this->m_fullScreenDetector->anythingFullscreen ())
+	if ((this->m_userPaused || this->m_fullScreenDetector->anythingFullscreen () || windowRulePauses)
 	    && this->m_context.state.general.keepRunning) {
 	    this->m_isPaused = true;
 	    this->m_pauseStart = std::chrono::steady_clock::now ();

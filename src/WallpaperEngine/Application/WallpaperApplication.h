@@ -12,6 +12,7 @@
 
 #include "WallpaperEngine/Render/CWallpaper.h"
 #include "WallpaperEngine/Render/Drivers/Detectors/FullScreenDetector.h"
+#include "WallpaperEngine/Render/Drivers/Detectors/HyprlandWindowDetector.h"
 #include "WallpaperEngine/Render/Drivers/GLFWOpenGLDriver.h"
 #include "WallpaperEngine/Render/Drivers/Output/GLFWWindowOutput.h"
 #include "WallpaperEngine/Render/RenderContext.h"
@@ -75,6 +76,12 @@ public:
      * Renders a frame
      */
     void update (Render::Drivers::Output::OutputViewport* viewport);
+    /**
+     * Applies the "maximised" playback rule for this frame: fills m_coveredScreens.
+     *
+     * @return Whether the rule pauses everything (every screen covered, or pauseall and one is)
+     */
+    bool applyWindowRule ();
     /**
      * Gets the output
      */
@@ -202,6 +209,10 @@ private:
     std::unique_ptr<WallpaperEngine::Render::RenderContext> m_renderContext = nullptr;
     std::unique_ptr<WallpaperEngine::Render::Drivers::VideoDriver> m_videoDriver = nullptr;
     std::unique_ptr<WallpaperEngine::Render::Drivers::Detectors::FullScreenDetector> m_fullScreenDetector = nullptr;
+    /** Windows covering monitors, for the "maximised" playback rule (Hyprland only) */
+    std::unique_ptr<WallpaperEngine::Render::Drivers::Detectors::HyprlandWindowDetector> m_windowDetector = nullptr;
+    /** Screens a window covers, as of this frame */
+    std::set<std::string> m_coveredScreens = {};
     std::unique_ptr<WallpaperEngine::WebBrowser::WebBrowserContext> m_browserContext = nullptr;
     std::unique_ptr<ControlSocket> m_controlSocket = nullptr;
     /** Backgrounds to rebuild after live changes that bindings only read at load time */

@@ -88,9 +88,13 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 ## Running the renderer
 
 - **Works:** one wallpaper per screen or one spanned across screens, frame limit, pause when a
-  fullscreen window covers the screen (X11 and Wayland), fractional display scaling on Wayland,
+  fullscreen window covers the screen (X11 and Wayland), Wallpaper Engine's "maximised" rule on
+  Hyprland (a screen whose workspace has a tiled, maximised or fullscreen window keeps its last
+  frame; when every screen is covered the renderer pauses), fractional display scaling on Wayland,
   the [control socket](CONTROL.md) for switching wallpapers and settings live.
 - **Playlists:** `--playlist <name>` plays a playlist from Wallpaper Engine's `config.json`.
-- **Not in the renderer:** transitions between wallpapers, a Workshop browser, the Windows playback
-  rules (pause when a window is maximised, on battery and so on), hotkeys, screensaver mode and RGB
-  lighting. These belong to a front end.
+- **Partial:** while only some screens are covered, a scene on a covered screen keeps its clock and
+  sounds running and catches up when uncovered (video wallpapers do pause). The other playback rules
+  (on battery, focus, audio) are missing.
+- **Not in the renderer:** transitions between wallpapers, a Workshop browser, hotkeys, screensaver
+  mode and RGB lighting. These belong to a front end.

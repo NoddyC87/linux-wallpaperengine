@@ -2,6 +2,8 @@
 
 #include <glm/vec4.hpp>
 #include <memory>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "TextureCache.h"
@@ -44,6 +46,13 @@ namespace Render {
 	/** Call before building a different wallpaper: texture names repeat between wallpapers */
 	void purgeTextureCache () const;
 	void setPause (bool newState) const;
+	/**
+	 * Screens to hold on their last frame (a playback rule paused them). Wallpapers shown only on
+	 * held screens are paused too.
+	 *
+	 * @return Held screens that are let go and must be drawn once to start their frames again
+	 */
+	std::vector<std::string> setHeldScreens (const std::set<std::string>& screens);
 	[[nodiscard]] Input::InputContext& getInputContext () const;
 	[[nodiscard]] const WallpaperApplication& getApp () const;
 	[[nodiscard]] const Drivers::VideoDriver& getDriver () const;
@@ -57,6 +66,12 @@ namespace Render {
 	Drivers::VideoDriver& m_driver;
 	/** Maps screen -> wallpaper list */
 	std::map<std::string, std::shared_ptr<CWallpaper>> m_wallpapers = {};
+	/** Screens held on their last frame */
+	std::set<std::string> m_heldScreens = {};
+	/** Held screens that skipped a frame: no frame is coming for them until they are drawn */
+	std::set<std::string> m_stalledScreens = {};
+	/** @return Whether every screen showing this wallpaper is held */
+	[[nodiscard]] bool isHeld (const CWallpaper* wallpaper) const;
 	/** App that holds the render context */
 	WallpaperApplication& m_app;
 	/** Source for the media playback information */

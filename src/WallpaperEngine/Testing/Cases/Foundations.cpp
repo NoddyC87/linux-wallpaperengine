@@ -17,6 +17,7 @@
 #include "WallpaperEngine/Render/CTexture.h"
 #include "WallpaperEngine/Render/Camera.h"
 #include "WallpaperEngine/Render/DisplayOptions.h"
+#include "WallpaperEngine/Render/Drivers/Detectors/HyprlandWindowDetector.h"
 #include "WallpaperEngine/Render/FBOProvider.h"
 #include "WallpaperEngine/Render/Shaders/GLSLContext.h"
 #include "WallpaperEngine/Render/Shaders/ShaderPreprocessor.h"
@@ -943,4 +944,56 @@ TEST_CASE ("Scenes are drawn at the size the screens show them") {
     REQUIRE (CWallpaper::renderSizeFor ({ 1920, 1080 }, 4.0f, 4096) == glm::uvec2 (4096, 2304));
     // never smaller than the eighth-size glow targets can follow
     REQUIRE (CWallpaper::renderSizeFor ({ 1920, 1080 }, 0.001f, 16384) == glm::uvec2 (8, 8));
+}
+
+TEST_CASE ("A monitor counts as covered by tiled, maximised or fullscreen windows on a workspace it shows") {
+    using WallpaperEngine::Render::Drivers::Detectors::HyprlandWindowDetector;
+    const auto monitors = nlohmann::json::parse (R"([
+	{ "name": "DP-1", "activeWorkspace": { "id": 1 }, "specialWorkspace": { "id": 0 } },
+	{ "name": "DP-2", "activeWorkspace": { "id": 2 }, "specialWorkspace": { "id": -98 } },
+	{ "name": "HDMI-A-1", "activeWorkspace": { "id": 3 }, "specialWorkspace": { "id": 0 } },
+	{ "name": "HDMI-A-2", "activeWorkspace": { "id": 4 }, "specialWorkspace": { "id": 0 }, "disabled": true }
+    ])");
+    const auto window = [] (int workspace, bool floating, nlohmann::json fullscreen) {
+	return nlohmann::json {
+	    { "workspace", { { "id", workspace } } },
+	    { "floating", floating },
+	    { "fullscreen", fullscreen },
+	    { "mapped", true },
+	    { "hidden", false },
+	};
+    };
+
+    // nothing open
+    REQUIRE (HyprlandWindowDetector::coveredOutputs (monitors, nlohmann::json::array ()).empty ());
+    // a tiled window on DP-1's workspace; one on a workspace no monitor shows does not count
+    REQUIRE (
+	HyprlandWindowDetector::coveredOutputs (
+	    monitors, nlohmann::json::array ({ window (1, false, 0), window (7, false, 0) })
+	)
+	== std::set<std::string> { "DP-1" }
+    );
+    // floating windows leave the wallpaper playing unless maximised (1) or fullscreen (2, or true)
+    REQUIRE (
+	HyprlandWindowDetector::coveredOutputs (monitors, nlohmann::json::array ({ window (3, true, 0) })).empty ()
+    );
+    REQUIRE (
+	HyprlandWindowDetector::coveredOutputs (monitors, nlohmann::json::array ({ window (3, true, 1) }))
+	== std::set<std::string> { "HDMI-A-1" }
+    );
+    REQUIRE (
+	HyprlandWindowDetector::coveredOutputs (monitors, nlohmann::json::array ({ window (3, true, true) }))
+	== std::set<std::string> { "HDMI-A-1" }
+    );
+    // the special workspace shown over DP-2 counts for DP-2
+    REQUIRE (
+	HyprlandWindowDetector::coveredOutputs (monitors, nlohmann::json::array ({ window (-98, false, 0) }))
+	== std::set<std::string> { "DP-2" }
+    );
+    // disabled monitors, hidden and unmapped windows do not count
+    auto hidden = window (1, false, 0);
+    hidden["hidden"] = true;
+    auto unmapped = window (1, false, 0);
+    unmapped["mapped"] = false;
+    REQUIRE (HyprlandWindowDetector::coveredOutputs (monitors, { window (4, false, 0), hidden, unmapped }).empty ());
 }
