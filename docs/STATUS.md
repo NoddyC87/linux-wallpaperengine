@@ -104,10 +104,17 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
   was closed counts. Playlists come from a JSON file (`--screen-playlist`), from Wallpaper
   Engine's `config.json` (`--playlist <name>`), or over the control socket; application rules can
   load one.
+- **Transitions:** all 27 of Wallpaper Engine's (fade, mosaic, diffuse, slides, clouds, burnt paper,
+  door, bricks, CRT, glass shatter, boilover and the rest), drawn with the shader it ships, plus
+  random from a pool and "hold the old picture until the new one is ready". Playlists use their own;
+  wallpapers opened over the control socket use `--browse-transition`. The new wallpaper gets up to
+  three seconds to be ready (half a second for web pages) before the transition starts. Glass
+  shatter's camera and the transitions' timing curve are worked out, not seen on Windows. A paused
+  screen changes without a transition.
 - **Partial:** while only some screens are paused, a scene on a paused screen keeps its clock and
   sounds running and catches up when it plays again (video wallpapers do pause). The `fps` limit
   covers every wallpaper type, where Wallpaper Engine limits only scenes. A spanned wallpaper cannot
   play a playlist. Parts of a split screen share the screen's playback rules, and screenshots
   of a split screen show its first part. Duplicate and split layouts need Wayland.
-- **Not in the renderer:** transitions between wallpapers, a Workshop browser, hotkeys, screensaver
+- **Not in the renderer:** a Workshop browser, hotkeys, screensaver
   mode and RGB lighting. These belong to a front end.

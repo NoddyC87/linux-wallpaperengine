@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "TextureCache.h"
+#include "Transition.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
 #include "WallpaperEngine/Input/InputContext.h"
 #include "WallpaperEngine/Input/MouseInput.h"
@@ -74,6 +75,21 @@ namespace Render {
 	[[nodiscard]] const std::map<std::string, std::shared_ptr<CWallpaper>>& getWallpapers () const;
 	[[nodiscard]] Media::MediaSource& getMediaSource () const;
 
+	/**
+	 * Keeps what a screen (or part) shows for a transition to the wallpaper about to replace it.
+	 * Call before the new wallpaper is built, then armTransition once it is in place (or
+	 * cancelTransition when it failed).
+	 *
+	 * @param effect Wallpaper Engine's transition 0..26, or -2 to hold the old picture until the new
+	 *               wallpaper is ready
+	 * @param durationMs How long the transition runs once the new wallpaper is ready
+	 */
+	void captureTransition (const std::string& screen, int effect, int durationMs);
+	void armTransition (const std::string& screen);
+	void cancelTransition (const std::string& screen);
+	/** Screens with a transition running, and its effect */
+	[[nodiscard]] std::map<std::string, int> runningTransitions () const;
+
     private:
 	/** Video driver in use */
 	Drivers::VideoDriver& m_driver;
@@ -88,6 +104,35 @@ namespace Render {
 	std::set<std::string> m_stalledScreens = {};
 	/** @return Whether every screen showing this wallpaper is held */
 	[[nodiscard]] bool isHeld (const CWallpaper* wallpaper) const;
+
+	struct ScreenTransition {
+	    int effect = -2;
+	    float durationMs = 0.0f;
+	    GLuint framebuffer = 0;
+	    GLuint texture = 0;
+	    glm::ivec2 size {};
+	    float hash = 0.0f;
+	    float hash2 = 0.0f;
+	    GLuint shards = 0;
+	    GLuint shardBuffer = 0;
+	    GLsizei shardVertices = 0;
+	    bool armed = false;
+	    bool waiting = true;
+	    std::chrono::steady_clock::time_point armedAt {};
+	    std::chrono::steady_clock::time_point startedAt {};
+	};
+	/** Draws a screen's transition over what was just drawn into the area */
+	void drawTransition (const std::string& screen, const glm::ivec4& area, bool vflip);
+	static void destroyTransition (ScreenTransition& transition);
+	/**
+	 * Where a screen (or part of a split screen) is drawn: its area in the framebuffer, and its place
+	 * and size on the desktop
+	 */
+	[[nodiscard]] bool
+	areaOf (const std::string& screen, glm::ivec4& area, glm::ivec2& position, glm::ivec2& size) const;
+	std::map<std::string, ScreenTransition> m_transitions = {};
+	std::unique_ptr<TransitionRenderer> m_transitionRenderer = nullptr;
+	std::mt19937 m_transitionRng { std::random_device {}() };
 	/** App that holds the render context */
 	WallpaperApplication& m_app;
 	/** Source for the media playback information */

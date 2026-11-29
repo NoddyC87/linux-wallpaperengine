@@ -4,6 +4,10 @@
 #include <nlohmann/json.hpp>
 
 #include "WallpaperEngine/Application/Playlist.h"
+#include "WallpaperEngine/Render/Transition.h"
+
+#include <cmath>
+#include <tuple>
 
 using namespace WallpaperEngine::Application::Playlist;
 using nlohmann::json;
@@ -223,4 +227,33 @@ TEST_CASE ("Playlist state carries over between runs") {
     session.shown (*shown);
     Runner nextSession (logon, 1, session.save (), 10.0);
     REQUIRE (nextSession.pick (Reason::Start, {}, all)->file != shown->file);
+}
+
+TEST_CASE ("Glass shatter pieces cover the screen") {
+    std::mt19937 rng (11);
+    for (const float aspect : { 1.0f, 16.0f / 9.0f, 21.0f / 9.0f }) {
+	const auto shards = WallpaperEngine::Render::glassShards (rng, aspect);
+	REQUIRE (shards.size () % 3 == 0);
+	float area = 0.0f;
+	std::set<std::tuple<float, float, float>> centers;
+	for (size_t i = 0; i < shards.size (); i += 3) {
+	    const auto& a = shards[i].position;
+	    const auto& b = shards[i + 1].position;
+	    const auto& c = shards[i + 2].position;
+	    area += std::abs ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) * 0.5f;
+	    centers.insert ({ shards[i].center.x, shards[i].center.y, shards[i].center.z });
+	    for (int k = 0; k < 3; k++) {
+		const auto& v = shards[i + k];
+		// texture coordinates follow the screen, v from the top
+		REQUIRE (std::abs (v.texcoord.x - (v.position.x / aspect * 0.5f + 0.5f)) < 1e-5f);
+		REQUIRE (std::abs (v.texcoord.y - (0.5f - v.position.y * 0.5f)) < 1e-5f);
+		REQUIRE ((v.position.z == 0.0f || std::abs (v.position.z + 0.003f) < 1e-6f
+			  || std::abs (v.position.z + 0.006f) < 1e-6f));
+	    }
+	}
+	// the pieces tile the screen exactly
+	REQUIRE (std::abs (area - 4.0f * aspect) < 1e-3f * aspect);
+	REQUIRE (centers.size () >= 35);
+	REQUIRE (centers.size () <= 46);
+    }
 }

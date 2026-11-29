@@ -45,6 +45,8 @@ public:
 
     /** Pause the page like Wallpaper Engine: wallpaperPropertyListener.setPaused and hidden */
     void setPause (bool newState) override;
+    /** Wallpaper Engine gives a web page half a second before a transition starts */
+    [[nodiscard]] bool readyForTransition (double waited) const override { return waited >= 0.5; }
     /**
      * Hand the page a changed setting (wallpaperPropertyListener.applyUserProperties) without
      * reloading it. Returns false when the page isn't ready yet.

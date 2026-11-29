@@ -539,8 +539,16 @@ void WallpaperApplication::initializePlaylists () {
 }
 
 bool WallpaperApplication::showPlaylistItem (const std::string& screen, const Playlist::Item& item) {
+    int transition = Playlist::TransitionNone;
+    int transitionMs = 0;
+    if (const auto playing = this->m_playlists.find (screen); playing != this->m_playlists.end ()) {
+	const auto& settings = playing->second.definition ().settings.transition;
+	transition = this->transitionFor (screen, settings);
+	transitionMs = settings.timeMs;
+    }
     auto previous = std::exchange (this->m_context.settings.general.properties, item.properties);
-    if (const std::string error = this->openBackground (screen, item.file); !error.empty ()) {
+    if (const std::string error = this->openBackground (screen, item.file, transition, transitionMs);
+	!error.empty ()) {
 	this->m_context.settings.general.properties = std::move (previous);
 	sLog.error ("Playlist on ", screen, ": cannot load ", item.file, ": ", error);
 	return false;
@@ -760,8 +768,11 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    }
 	}
 	std::string failed;
+	const auto& browse = this->m_context.settings.general.browseTransition;
 	for (const auto& target : screens) {
-	    if (const std::string error = this->openBackground (target, path); !error.empty ()) {
+	    if (const std::string error
+		= this->openBackground (target, path, this->transitionFor (target, browse), browse.timeMs);
+		!error.empty ()) {
 		failed = target + ": " + error;
 		break;
 	    }
@@ -860,6 +871,37 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    }
 	}
 	return changed ? "ok" : "ok unchanged";
+    }
+    if (command == "transition") {
+	// transition <screen|*> <settings JSON>: plays a transition over the wallpaper already showing
+	const size_t split = arguments.find (' ');
+	if (split == std::string::npos || split == 0 || this->m_renderContext == nullptr) {
+	    return "error usage: transition <screen|*> {\"transition\": \"0\", \"transitiontime\": 1500}";
+	}
+	const std::string screen = arguments.substr (0, split);
+	Playlist::Transition settings;
+	try {
+	    settings = Playlist::parseTransition (nlohmann::json::parse (arguments.substr (split + 1)));
+	} catch (const std::exception& e) {
+	    return std::string ("error ") + e.what ();
+	}
+	if (!this->makeAnyViewportCurrent ()) {
+	    return "error no active viewport";
+	}
+	bool played = false;
+	for (const auto& key : this->m_backgrounds | std::views::keys) {
+	    if (screen != "*" && key != screen) {
+		continue;
+	    }
+	    const int effect = this->transitionFor (key, settings);
+	    if (effect == Playlist::TransitionNone) {
+		continue;
+	    }
+	    this->m_renderContext->captureTransition (key, effect, settings.timeMs);
+	    this->m_renderContext->armTransition (key);
+	    played = true;
+	}
+	return played ? "ok" : "error nothing to play it on";
     }
     if (command == "next") {
 	// next [<screen>]: the next item of a screen's playlist, or of every playlist
@@ -1094,6 +1136,17 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 	    }
 	    return "ok";
 	}
+	if (key == "browsetransition") {
+	    // { "transition": "0".."26"|"none"|"random"|"-2", "transitiontime": ms, "transitionpool": [...] }
+	    try {
+		this->m_context.settings.general.browseTransition
+		    = Playlist::parseTransition (nlohmann::json::parse (value));
+	    } catch (const std::exception& e) {
+		return std::string ("error browsetransition: ") + e.what ();
+	    }
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
 	if (key == "windowupdaterate") {
 	    this->m_context.settings.playback.windowUpdateRate = std::clamp (std::stoi (value), 50, 5000);
 	    this->m_context.settings.general.stored[key] = value;
@@ -1286,7 +1339,18 @@ void WallpaperApplication::reloadBackground (const std::string& background) {
     }
 }
 
-std::string WallpaperApplication::openBackground (const std::string& screen, const std::filesystem::path& path) {
+int WallpaperApplication::transitionFor (const std::string& screen, const Playlist::Transition& transition) {
+    const std::string physical = screen.substr (0, screen.find ('/'));
+    if (this->m_stopped || this->m_userPaused || this->m_isPaused || this->m_rulePausedScreens.contains (physical)
+	|| !this->m_backgrounds.contains (screen)) {
+	return Playlist::TransitionNone;
+    }
+    return Playlist::chooseTransition (transition, this->m_playlistRng);
+}
+
+std::string WallpaperApplication::openBackground (
+    const std::string& screen, const std::filesystem::path& path, const int transition, const int transitionMs
+) {
     if (screen.rfind ("span:", 0) == 0 || this->m_renderContext == nullptr) {
 	return "not supported for " + screen;
     }
@@ -1309,6 +1373,10 @@ std::string WallpaperApplication::openBackground (const std::string& screen, con
 	    ? clampIt->second
 	    : this->m_context.settings.render.window.clamp;
 
+	// the old picture for the transition, while the old wallpaper's textures are still loaded
+	if (transition != Playlist::TransitionNone) {
+	    this->m_renderContext->captureTransition (screen, transition, transitionMs);
+	}
 	// build the new wallpaper before letting go of the old one: when this throws, the screen
 	// keeps what it was showing
 	this->m_renderContext->purgeTextureCache ();
@@ -1320,6 +1388,7 @@ std::string WallpaperApplication::openBackground (const std::string& screen, con
 	);
 	wallpaper->setPlaybackRate (this->m_context.settings.render.display.rate / 100.0f);
 	this->m_renderContext->setWallpaper (screen, std::move (wallpaper));
+	this->m_renderContext->armTransition (screen);
 	// the old project must outlive the old wallpaper, which setWallpaper just released
 	this->m_backgrounds[screen] = std::move (project);
 
@@ -1333,6 +1402,7 @@ std::string WallpaperApplication::openBackground (const std::string& screen, con
 	    this->m_renderContext->setPause (true);
 	}
     } catch (const std::exception& e) {
+	this->m_renderContext->cancelTransition (screen);
 	return e.what ();
     }
     return "";
@@ -1430,6 +1500,8 @@ std::string WallpaperApplication::statusJson () const {
 	    { "transition", definition.settings.transition.id },
 	};
     }
+    status["transitions"]
+	= this->m_renderContext != nullptr ? this->m_renderContext->runningTransitions () : std::map<std::string, int> {};
     status["general"] = this->m_context.settings.general.stored;
     const auto& display = this->m_context.settings.render.display;
     status["display"] = { { "flip", display.flip },

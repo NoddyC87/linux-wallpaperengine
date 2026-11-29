@@ -152,7 +152,15 @@ private:
      * The current wallpaper stays when loading fails.
      * @return an empty string, or what went wrong
      */
-    std::string openBackground (const std::string& screen, const std::filesystem::path& path);
+    std::string openBackground (
+	const std::string& screen, const std::filesystem::path& path, int transition = Playlist::TransitionNone,
+	int transitionMs = 0
+    );
+    /**
+     * The transition to play on a screen now (0..26, -2 or none): none while the screen does not
+     * move (paused or stopped)
+     */
+    [[nodiscard]] int transitionFor (const std::string& screen, const Playlist::Transition& transition);
     /** Volume and audio response follow mute state and the loaded wallpapers */
     void applyAudioState ();
     /** Compiles every shader that can be found and prints the ones that fail (--check-shaders) */

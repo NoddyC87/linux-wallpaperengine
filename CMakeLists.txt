@@ -426,6 +426,8 @@ set(COMMON_SOURCES
 
     src/WallpaperEngine/Render/ScreenLayout.cpp
     src/WallpaperEngine/Render/ScreenLayout.h
+    src/WallpaperEngine/Render/Transition.cpp
+    src/WallpaperEngine/Render/Transition.h
     src/WallpaperEngine/Application/PlaybackRules.cpp
     src/WallpaperEngine/Application/PlaybackRules.h
     src/WallpaperEngine/Application/Playlist.cpp

@@ -246,6 +246,7 @@ Options this fork adds (`--help` lists them all):
 | `--screen-mirror <screen>`, `--screen-audio-off <screen>` | Mirror one screen's wallpaper; keep one screen's wallpaper silent |
 | `--app-rule <program>:<condition>:<action>[:<file>]` | A rule for one program (repeatable): conditions `running`, `focused`, `maximized`, `fullscreen`, `playingaudio`; actions `mute`, `pause`, `pauseall`, `stop`, `loadwallpaper`, `loadplaylist` (a playlist file), `loadprofile` |
 | `--screen-playlist <file>` | Play a playlist (Wallpaper Engine's playlist JSON) on the screen of the preceding `--screen-root`, or in the window |
+| `--browse-transition <json>` | Transition for wallpapers opened over the control socket: Wallpaper Engine's `{"transition": "0"-"26"\|"none"\|"random"\|"-2", "transitiontime": 1500}`; playlists use their own |
 | `--playlist-state <file>` | Where playlists keep their place between runs (default `~/.local/state/linux-wallpaperengine/playlists.json`) |
 | `--window-update-rate <ms>`, `--process-priority normal\|belownormal`, `--no-lock-pause` | How often state without events is checked; lower CPU and disk priority; keep playing behind the lock screen (it pauses by default) |
 | `--audio-source`, `--audio-gain`, `--audio-threshold` | Which sound audio-reactive wallpapers follow, and how strongly |

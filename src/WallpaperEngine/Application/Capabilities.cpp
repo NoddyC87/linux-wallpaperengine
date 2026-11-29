@@ -12,12 +12,12 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "schema", CONTROL_SCHEMA },
 	{ "commands",
 	  { "ping", "status", "open", "close", "pause", "play", "mute", "general", "set", "reload", "display", "audio",
-	    "screenshot", "stop", "layout", "profile", "screen", "playlist", "next" } },
+	    "screenshot", "stop", "layout", "profile", "screen", "playlist", "next", "transition" } },
 	{ "general",
 	  { { "applied",
 	      { "fps", "volume", "postprocessing", "msaa", "shadows", "volumetrics", "reflection", "playbackfocus",
 		"playbackmaximized", "playbackfullscreen", "playbackaudio", "playbackonbattery", "playbacksleep",
-		"apprules", "windowupdaterate", "processpriority", "resolution" } },
+		"apprules", "windowupdaterate", "processpriority", "resolution", "browsetransition" } },
 	    { "stored", { "bloom", "displayhdr" } } } },
 	{ "display",
 	  { "flip", "brightness", "contrast", "saturation", "hue", "lut", "lutamount", "rate", "alignment",
@@ -227,7 +227,17 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 	{ "state", true },
 	// playlists play on screens of their own, not on a span
 	{ "span", false },
-	{ "transitions", false },
+	{ "transitions", true },
+    };
+    // Wallpaper Engine's transitions, drawn with the shader it ships; -2 holds the old picture
+    caps["transitions"] = {
+	{ "ids",
+	  { "fade", "mosaic", "diffuse", "horizontal slide", "vertical slide", "horizontal fade", "vertical fade",
+	    "clouds", "burnt paper", "circular", "zipper", "door", "lines", "zoom", "drip", "pixelate", "bricks",
+	    "paint", "fade to black", "twister", "black hole", "crt", "radial wipe", "glass shatter", "bullets", "ice",
+	    "boilover" } },
+	{ "special", { "none", "random", "-2" } },
+	{ "browse", true },
     };
     caps["led"] = false;
 

@@ -402,6 +402,19 @@ void ApplicationContext::loadSettingsFromArgv () {
     backgroundGroup.add_argument ("--playlist-state")
 	.help ("Where playlists keep their place between runs (default: ~/.local/state/linux-wallpaperengine)")
 	.action ([this] (const std::string& value) -> void { this->settings.general.playlistState = value; });
+    backgroundGroup.add_argument ("--browse-transition")
+	.help (
+	    "Transition for wallpaper changes outside playlists (opened over the control socket), as Wallpaper "
+	    "Engine's browsetransition: {\"transition\": \"0\"-\"26\"|\"none\"|\"random\"|\"-2\", "
+	    "\"transitiontime\": 1500, \"transitionpool\": [...]}"
+	)
+	.action ([this] (const std::string& value) -> void {
+	    try {
+		this->settings.general.browseTransition = Playlist::parseTransition (nlohmann::json::parse (value));
+	    } catch (const std::exception& e) {
+		sLog.exception ("--browse-transition: ", e.what ());
+	    }
+	});
     backgroundGroup.add_argument ("--scaling")
 	.help (
 	    "Scaling mode to use when rendering the background, this applies to the previous --window, --screen-root, "
