@@ -150,7 +150,7 @@ TransitionRenderer::TransitionRenderer (std::filesystem::path assets) : m_assets
     glBindVertexArray (0);
     glBindBuffer (GL_ARRAY_BUFFER, 0);
 
-    for (const auto [sampler, wrap] :
+    for (const auto& [sampler, wrap] :
 	 { std::pair { &this->m_clamp, GL_CLAMP_TO_EDGE }, { &this->m_wrap, GL_REPEAT } }) {
 	glGenSamplers (1, sampler);
 	glSamplerParameteri (*sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
