@@ -107,7 +107,7 @@ inline constexpr const char* kWallpaperApiShim = R"JS(
   // ---- files of the folders the user picked for "directory" properties, asked from the host
   function ask(what, property, done) {
     try {
-      fetch(location.protocol + '//root/__lwe/' + what + '?property=' + encodeURIComponent(property))
+      fetch(location.origin + '/__lwe/' + what + '?property=' + encodeURIComponent(property))
         .then(function (response) { return response.json(); })
         .then(done, function () { done(null); });
     } catch (e) { done(null); }

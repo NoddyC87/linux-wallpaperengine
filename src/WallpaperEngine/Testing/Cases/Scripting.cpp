@@ -644,7 +644,8 @@ TEST_CASE ("Web wallpapers: the files of a user's folder and their addresses") {
     CHECK (userDirectoryFiles ("").empty ());
 
     CHECK (
-	userFileUrl ("wp123", "my pictures", "b picture.png") == "wp123://root/__lwe/user/my%20pictures/b%20picture.png"
+	userFileUrl ("wp://w123-1", "my pictures", "b picture.png")
+	== "wp://w123-1/__lwe/user/my%20pictures/b%20picture.png"
     );
     CHECK (decodeUrlPart ("my%20pictures%2Fx%zz") == "my pictures/x%zz");
     CHECK (decodeUrlPart (encodeUrlPart ("ä ö/ü?&=")) == "ä ö/ü?&=");

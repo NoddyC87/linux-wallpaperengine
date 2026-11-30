@@ -14,12 +14,7 @@ BrowserApp::BrowserApp (WallpaperEngine::Application::WallpaperApplication& appl
 CefRefPtr<CefBrowserProcessHandler> BrowserApp::GetBrowserProcessHandler () { return this; }
 
 void BrowserApp::OnContextInitialized () {
-    // register all the needed schemes, "wp" + the background id is going to be our scheme
-    for (const auto& [workshopId, factory] : this->getHandlerFactories ()) {
-	CefRegisterSchemeHandlerFactory (
-	    WPSchemeHandlerFactory::generateSchemeName (workshopId), static_cast<const char*> (nullptr), factory
-	);
-    }
+    // web wallpapers register their files' handlers as they open (CWeb)
 }
 
 void BrowserApp::OnBeforeCommandLineProcessing (const CefString& process_type, CefRefPtr<CefCommandLine> command_line) {
@@ -87,18 +82,7 @@ if (process_type.empty()) {
 }
 
 void BrowserApp::OnBeforeChildProcessLaunch (CefRefPtr<CefCommandLine> command_line) {
-    // Do NOT re-append the full wallpaper-engine argv. That used to force every
-    // CEF child to re-enter ApplicationContext/WallpaperApplication (and often
-    // crash). Instead pass only the custom scheme IDs so EarlyCefSubprocessApp
-    // in main.cpp can register matching wp{id} schemes.
-    std::string schemeIds;
-    for (const auto& workshopId : this->getHandlerFactories () | std::views::keys) {
-	if (!schemeIds.empty ()) {
-	    schemeIds.push_back (',');
-	}
-	schemeIds += workshopId;
-    }
-    if (!schemeIds.empty ()) {
-	command_line->AppendSwitchWithValue ("wp-schemes", schemeIds);
-    }
+    // Do NOT re-append the full wallpaper-engine argv: that forced every CEF child to re-enter
+    // ApplicationContext/WallpaperApplication (and often crash). Children register the one wp
+    // scheme themselves (EarlyCefSubprocessApp in main.cpp).
 }

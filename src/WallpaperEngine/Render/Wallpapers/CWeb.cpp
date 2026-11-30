@@ -9,6 +9,7 @@
 #include "WallpaperEngine/Data/Model/Project.h"
 #include "WallpaperEngine/Data/Model/Property.h"
 #include "WallpaperEngine/Data/Model/Wallpaper.h"
+#include "WallpaperEngine/Logging/Log.h"
 #include "WallpaperEngine/Media/MediaSource.h"
 #include "WallpaperEngine/WebBrowser/UserDirectory.h"
 
@@ -43,14 +44,20 @@ CWeb::CWeb (
     browserSettings.windowless_frame_rate = std::min (60, context.getApp ().getContext ().settings.render.maximumFPS);
 
     this->m_client = new WebBrowser::CEF::BrowserClient (m_renderHandler);
-    // use the custom scheme for the wallpaper's files
+    // use the custom scheme for the wallpaper's files, on a host of this wallpaper's own: handlers
+    // can be added while CEF runs (schemes cannot), so a web wallpaper opened in place loads too
+    this->m_host = WPSchemeHandlerFactory::newHostName (this->getWeb ().project.workshopId);
+    if (!CefRegisterSchemeHandlerFactory (
+	    WPSchemeHandlerFactory::kScheme, this->m_host, new WPSchemeHandlerFactory (this->getWeb ().project)
+	)) {
+	sLog.error ("Could not register the web wallpaper's files handler for ", this->m_host);
+    }
     // (a wallpaper that is a web address is opened as it is)
     const std::string& main = this->getWeb ().filename;
     const bool address = main.starts_with ("http://") || main.starts_with ("https://");
     const std::string htmlURL = address ? main
-	: main.starts_with ("www.")
-	? "https://" + main
-	: WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId) + "://root/" + main;
+	: main.starts_with ("www.")     ? "https://" + main
+					: WPSchemeHandlerFactory::baseUrl (this->m_host) + "/" + main;
     // Hand the page its settings (and media state) once it has loaded, like Wallpaper Engine
     this->m_client->onMainFrameLoaded = [this] () {
 	this->m_loaded = true;
@@ -205,7 +212,7 @@ void CWeb::sendFolders () {
 	return;
     }
     this->m_lastFolders = now;
-    const std::string scheme = WPSchemeHandlerFactory::generateSchemeName (this->getWeb ().project.workshopId);
+    const std::string scheme = WPSchemeHandlerFactory::baseUrl (this->m_host);
 
     for (const auto& [name, property] : this->getWeb ().project.properties) {
 	if (property == nullptr || !property->is<Data::Model::PropertyFile> ()) {
@@ -426,6 +433,8 @@ CWeb::~CWeb () {
     this->m_client->onMainFrameLoaded = nullptr;
     CefDoMessageLoopWork ();
     this->m_browser->GetHost ()->CloseBrowser (true);
+    // the handler refers to this wallpaper's project, which goes with it
+    CefRegisterSchemeHandlerFactory (WPSchemeHandlerFactory::kScheme, this->m_host, nullptr);
     // m_renderHandler is ref-counted and still owned by the BrowserClient's CefRefPtr;
     // deleting it here made CefShutdown () release freed memory ("pure virtual method called").
 }

@@ -6,6 +6,7 @@
 #include "WallpaperEngine/Application/Capabilities.h"
 #include "WallpaperEngine/Application/WallpaperApplication.h"
 #include "WallpaperEngine/Logging/Log.h"
+#include "WallpaperEngine/WebBrowser/CEF/WPSchemeHandlerFactory.h"
 #include "WallpaperEngine/WebBrowser/CEF/WallpaperApi.h"
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
@@ -30,8 +31,7 @@ void initLogging () {
 // first breaks those children (arg parse failures / crash loops) so network
 // and GPU services never stay up — web wallpapers stay black.
 //
-// Custom schemes must match the browser process (SubprocessApp). BrowserApp
-// passes them via --wp-schemes=id1,id2 on child launches.
+// Custom schemes must match the browser process (SubprocessApp).
 class EarlyCefSubprocessApp : public CefApp, public CefRenderProcessHandler {
 public:
     CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler () override { return this; }
@@ -52,27 +52,11 @@ public:
     }
 
     void OnRegisterCustomSchemes (CefRawPtr<CefSchemeRegistrar> registrar) override {
-	const CefRefPtr<CefCommandLine> commandLine = CefCommandLine::GetGlobalCommandLine ();
-	if (!commandLine || !commandLine->HasSwitch ("wp-schemes")) {
-	    return;
-	}
-	const std::string schemes = commandLine->GetSwitchValue ("wp-schemes").ToString ();
-	std::size_t start = 0;
-	while (start < schemes.size ()) {
-	    const std::size_t comma = schemes.find (',', start);
-	    const std::string id
-		= schemes.substr (start, comma == std::string::npos ? std::string::npos : comma - start);
-	    if (!id.empty ()) {
-		// Keep flags in sync with SubprocessApp::OnRegisterCustomSchemes.
-		registrar->AddCustomScheme (
-		    "wp" + id, CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE | CEF_SCHEME_OPTION_FETCH_ENABLED
-		);
-	    }
-	    if (comma == std::string::npos) {
-		break;
-	    }
-	    start = comma + 1;
-	}
+	// Keep in sync with SubprocessApp::OnRegisterCustomSchemes: one scheme for every web wallpaper.
+	registrar->AddCustomScheme (
+	    WallpaperEngine::WebBrowser::CEF::WPSchemeHandlerFactory::kScheme,
+	    CEF_SCHEME_OPTION_STANDARD | CEF_SCHEME_OPTION_SECURE | CEF_SCHEME_OPTION_FETCH_ENABLED
+	);
     }
 
 private:

@@ -63,6 +63,8 @@ protected:
 private:
     WallpaperEngine::WebBrowser::WebBrowserContext& m_browserContext;
     CefRefPtr<CefBrowser> m_browser = nullptr;
+    /** This wallpaper's host on the wp: scheme (see WPSchemeHandlerFactory) */
+    std::string m_host;
     CefRefPtr<WallpaperEngine::WebBrowser::CEF::BrowserClient> m_client = nullptr;
     WallpaperEngine::WebBrowser::CEF::RenderHandler* m_renderHandler = nullptr;
 

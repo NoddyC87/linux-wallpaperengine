@@ -8,8 +8,6 @@
 #include "include/cef_browser_process_handler.h"
 #include "include/wrapper/cef_helpers.h"
 
-#define WPENGINE_SCHEME "wp"
-
 namespace WallpaperEngine::WebBrowser::CEF {
 class BrowserApp;
 }

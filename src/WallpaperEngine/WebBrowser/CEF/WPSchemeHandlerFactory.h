@@ -22,7 +22,16 @@ public:
 	CefRefPtr<CefRequest> request
     ) override;
 
-    static std::string generateSchemeName (const std::string& workshopId);
+    /**
+     * Every web wallpaper's files are served under one custom scheme, registered when CEF starts
+     * (custom schemes can only be registered then). Each opened wallpaper gets its own host on it,
+     * whose handler is registered while it is open, so a wallpaper opened in place loads too.
+     */
+    static constexpr const char* kScheme = "wp";
+    /** A new host name for an opened wallpaper ("w" + workshop id + a counter; unique per process) */
+    static std::string newHostName (const std::string& workshopId);
+    /** "wp://<host>": the page's origin; the wallpaper's files are paths under it */
+    static std::string baseUrl (const std::string& host);
 
 private:
     const Project& m_project;

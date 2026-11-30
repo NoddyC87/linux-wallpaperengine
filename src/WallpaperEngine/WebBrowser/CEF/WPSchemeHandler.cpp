@@ -80,7 +80,8 @@ bool WPSchemeHandler::Open (CefRefPtr<CefRequest> request, bool& handle_request,
     const std::string path = decodeUrlPart (CefString (&parts.path).ToString ());
     const std::string query = CefString (&parts.query);
     const std::string file = path.empty () ? path : path.substr (1);
-    const std::string scheme = WPSchemeHandlerFactory::generateSchemeName (this->m_project.workshopId);
+    const std::string scheme
+	= WPSchemeHandlerFactory::baseUrl (CefString (&parts.host).ToString ()); // the base user file URLs go under
 
     // never out of the wallpaper's folder
     bool inside = !file.empty ();

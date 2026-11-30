@@ -56,7 +56,7 @@ inline std::string decodeUrlPart (const std::string& text) {
 }
 
 /** The address the page reads a file of a property's folder from */
-inline std::string userFileUrl (const std::string& scheme, const std::string& property, const std::string& file) {
-    return scheme + "://root/__lwe/user/" + encodeUrlPart (property) + "/" + encodeUrlPart (file);
+inline std::string userFileUrl (const std::string& base, const std::string& property, const std::string& file) {
+    return base + "/__lwe/user/" + encodeUrlPart (property) + "/" + encodeUrlPart (file);
 }
 } // namespace WallpaperEngine::WebBrowser
