@@ -101,6 +101,8 @@ public:
 	    std::vector<SpanGroup> spanGroups;
 	    /** Unix socket to accept live commands on (empty: none) */
 	    std::filesystem::path controlSocket;
+	    /** Removed when the renderer exits cleanly (a front end's crash marker; empty: none) */
+	    std::filesystem::path cleanExitFile;
 	    /** Compile every shader of the assets folder (and of the wallpaper) and report, then exit */
 	    bool checkShaders = false;
 	    /** General settings received over the control socket that nothing consumes yet (key -> value) */
@@ -261,6 +263,7 @@ public:
             .browseTransition = {},
             .spanGroups = {},
             .controlSocket = "",
+            .cleanExitFile = "",
         },
         .render = {
             .mode = NORMAL_WINDOW,

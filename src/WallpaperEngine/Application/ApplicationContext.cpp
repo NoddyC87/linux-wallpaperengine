@@ -870,6 +870,10 @@ void ApplicationContext::loadSettingsFromArgv () {
 	.help ("Listen on this Unix socket for live commands (see docs/CONTROL.md)")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });
 
+    configurationGroup.add_argument ("--clean-exit-file")
+	.help ("Delete this file when the renderer exits cleanly (a front end leaves it to spot crashes)")
+	.action ([this] (const std::string& value) -> void { this->settings.general.cleanExitFile = value; });
+
     configurationGroup.add_argument ("--set-property", "--property")
 	.help ("Overrides the default value of the given property")
 	.action ([this] (const std::string& value) -> void {

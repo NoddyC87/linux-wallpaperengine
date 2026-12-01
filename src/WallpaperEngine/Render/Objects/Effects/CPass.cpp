@@ -1,4 +1,5 @@
 #include "CPass.h"
+#include <algorithm>
 #include <sstream>
 #include <utility>
 
@@ -60,6 +61,9 @@ CPass::CPass (
 }
 
 CPass::~CPass () {
+    for (const auto& video : this->m_userVideos) {
+	video->decrementUsageCount ();
+    }
     glDeleteVertexArrays (1, &m_vao);
     this->m_vao = GL_NONE;
 
@@ -554,6 +558,10 @@ void CPass::cleanupRenderSetup () {
 }
 
 void CPass::render () {
+    // video files bound as user textures get their next frame
+    for (const auto& video : this->m_userVideos) {
+	video->update ();
+    }
     // set the VAO for now
     glBindVertexArray (this->m_vao);
 
@@ -928,6 +936,12 @@ void CPass::setupTextureUniforms () {
 	    auto texture = this->resolveUserTexture (textureName, this->m_pass.userTextureKeepAspect.contains (index));
 	    if (texture == nullptr) {
 		continue;
+	    }
+	    // a video starts playing once something uses it
+	    if (texture->videoPlayer () != nullptr
+		&& std::ranges::find (this->m_userVideos, texture) == this->m_userVideos.end ()) {
+		texture->incrementUsageCount ();
+		this->m_userVideos.push_back (texture);
 	    }
 
 	    const auto it = this->m_textures.find (index);

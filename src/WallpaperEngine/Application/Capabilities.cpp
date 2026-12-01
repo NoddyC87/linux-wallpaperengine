@@ -28,6 +28,7 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 
     caps["wallpaperTypes"] = { "scene", "video", "web", "image", "gif" };
     caps["presets"] = true;
+    caps["cleanExitFile"] = true;
     caps["scaling"] = { "cover", "fit", "stretch", "free", "zoom" };
     caps["scene"] = {
 	{ "projection", { "orthographic", "perspective" } },
@@ -149,8 +150,9 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 			      "scenetexture", "file", "directory", "usershortcut", "group" };
     caps["parsedOnlyPropertyTypes"] = json::array ();
     // scenetexture: the chosen file fills the material's usertextures slot of that name
-    caps["userTextures"]
-	= { { "images", true }, { "gif", true }, { "video", false }, { "keepAspect", "crop (inferred)" } };
+    caps["userTextures"] = {
+	{ "images", true }, { "gif", true }, { "video", true }, { "keepAspect", "crop (inferred; not for videos)" }
+    };
     caps["scripting"] = {
 	{ "engine", "quickjs" },
 	{ "baseClasses", "shipped" },

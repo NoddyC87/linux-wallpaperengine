@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 #include <lz4.h>
 #include <nlohmann/json.hpp>
@@ -558,5 +559,59 @@ TextureParser::fromImage (const char* data, const size_t size, const std::string
     result->images[0].push_back (rawImage (pixels, width, height));
     result->imageCount = 1;
     stbi_image_free (pixels);
+    return result;
+}
+
+namespace {
+/** The first video track's width and height from an MP4/MOV "tkhd" box (16.16 fixed point), or 0x0 */
+std::pair<uint32_t, uint32_t> mp4Size (const std::string& data) {
+    const auto read32 = [&data] (size_t at) -> uint32_t {
+	return (static_cast<uint32_t> (static_cast<uint8_t> (data[at])) << 24)
+	    | (static_cast<uint32_t> (static_cast<uint8_t> (data[at + 1])) << 16)
+	    | (static_cast<uint32_t> (static_cast<uint8_t> (data[at + 2])) << 8)
+	    | static_cast<uint32_t> (static_cast<uint8_t> (data[at + 3]));
+    };
+    for (size_t at = data.find ("tkhd"); at != std::string::npos && at >= 4; at = data.find ("tkhd", at + 4)) {
+	const size_t box = at - 4;
+	const uint32_t size = read32 (box);
+	if (size < 92 || box + size > data.size ()) {
+	    continue;
+	}
+	const uint32_t width = read32 (box + size - 8) >> 16;
+	const uint32_t height = read32 (box + size - 4) >> 16;
+	if (width > 0 && height > 0 && width <= 16384 && height <= 16384) {
+	    return { width, height };
+	}
+    }
+    return { 0, 0 };
+}
+} // namespace
+
+TextureUniquePtr TextureParser::fromVideo (std::string contents) {
+    if (contents.empty () || contents.size () > static_cast<size_t> (std::numeric_limits<int>::max ())) {
+	throw std::runtime_error ("not a usable video file");
+    }
+    auto [width, height] = mp4Size (contents);
+    if (width == 0 || height == 0) {
+	// WebM and other containers: the frame is scaled into the texture, so only sharpness and
+	// keepaspect depend on this (inferred)
+	width = 1920;
+	height = 1080;
+    }
+    auto result = std::make_unique<Texture> ();
+    result->containerVersion = ContainerVersion_TEXB0004;
+    result->format = TextureFormat_ARGB8888;
+    result->freeImageFormat = FIF_MP4;
+    result->isVideoMp4 = true;
+    result->width = result->textureWidth = width;
+    result->height = result->textureHeight = height;
+    result->imageCount = 1;
+    auto mipmap = std::make_shared<Mipmap> ();
+    mipmap->width = width;
+    mipmap->height = height;
+    mipmap->uncompressedSize = static_cast<int> (contents.size ());
+    mipmap->uncompressedData = std::make_unique<char[]> (contents.size ());
+    std::memcpy (mipmap->uncompressedData.get (), contents.data (), contents.size ());
+    result->images[0].push_back (mipmap);
     return result;
 }

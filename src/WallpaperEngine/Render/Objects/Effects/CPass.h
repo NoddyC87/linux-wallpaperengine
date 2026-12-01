@@ -105,6 +105,9 @@ public:
     void addUniformArray (const std::string& name, const glm::vec4* value, int count);
 
 private:
+    /** Video files bound as user textures: kept playing while this pass exists, a frame each render */
+    std::vector<std::shared_ptr<const TextureProvider>> m_userVideos {};
+
     struct TextureChainEntry {
 	std::shared_ptr<const TextureProvider> texture;
 	std::shared_ptr<TextureChainEntry> next;

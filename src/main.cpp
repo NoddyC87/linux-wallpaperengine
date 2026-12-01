@@ -1,5 +1,6 @@
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 
 #include "WallpaperEngine/Application/ApplicationContext.h"
@@ -132,7 +133,14 @@ int main (int argc, char* argv[]) {
 	std::signal (SIGINT, SIG_DFL);
 	std::signal (SIGTERM, SIG_DFL);
 
+	const std::filesystem::path cleanExitFile = appContext.settings.general.cleanExitFile;
 	delete app;
+
+	// a clean exit: the front end's crash marker goes
+	if (!cleanExitFile.empty ()) {
+	    std::error_code error;
+	    std::filesystem::remove (cleanExitFile, error);
+	}
 
 	return 0;
     } catch (const std::exception& e) {

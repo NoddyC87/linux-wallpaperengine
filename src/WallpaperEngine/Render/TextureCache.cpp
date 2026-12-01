@@ -1,4 +1,5 @@
 #include "TextureCache.h"
+#include <set>
 
 #include "AlbumTexture.h"
 #include "WallpaperEngine/FileSystem/Container.h"
@@ -156,15 +157,21 @@ TextureCache::resolveFile (const std::filesystem::path& file, const float aspect
 	sLog.error ("Cannot read the picture ", file.string ());
 	return nullptr;
     }
-    const std::string contents ((std::istreambuf_iterator<char> (stream)), std::istreambuf_iterator<char> ());
+    std::string contents ((std::istreambuf_iterator<char> (stream)), std::istreambuf_iterator<char> ());
+    std::string extension = file.extension ().string ();
+    std::ranges::transform (extension, extension.begin (), [] (unsigned char c) { return std::tolower (c); });
+    static const std::set<std::string> videos = { ".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv" };
     try {
-	auto texture = std::make_shared<CTexture> (
-	    this->getContext (), TextureParser::fromImage (contents.data (), contents.size (), "", aspect)
-	);
+	// a video plays as a video texture (from memory, like the packaged MP4 textures); keepaspect
+	// is not applied to videos (the frame fills the texture)
+	auto texture = videos.contains (extension)
+	    ? std::make_shared<CTexture> (this->getContext (), TextureParser::fromVideo (std::move (contents)))
+	    : std::make_shared<CTexture> (
+		  this->getContext (), TextureParser::fromImage (contents.data (), contents.size (), "", aspect)
+	      );
 	this->store (key, texture);
 	return texture;
     } catch (const std::exception& e) {
-	// videos are not read this way yet
 	sLog.error ("Cannot use ", file.string (), " as a texture: ", e.what ());
 	return nullptr;
     }
