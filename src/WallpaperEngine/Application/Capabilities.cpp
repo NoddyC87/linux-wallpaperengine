@@ -30,6 +30,8 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
     caps["wallpaperTypes"] = { "scene", "video", "web", "image", "gif" };
     caps["presets"] = true;
     caps["cleanExitFile"] = true;
+    // --screensaver: overlay layer, closed by input
+    caps["screensaver"] = true;
     caps["scaling"] = { "cover", "fit", "stretch", "free", "zoom" };
     caps["scene"] = {
 	{ "projection", { "orthographic", "perspective" } },

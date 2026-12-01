@@ -181,7 +181,7 @@ ScriptHost SceneBindings::makeHost () {
 	    return glm::vec2 (scene.getWidth (), scene.getHeight ());
 	}
 	if (name == "screensaver") {
-	    return false;
+	    return scene.getContext ().getApp ().getContext ().settings.general.screensaver;
 	}
 	if (name == "cursorWorldPosition") {
 	    if (scene.isPerspective ()) {

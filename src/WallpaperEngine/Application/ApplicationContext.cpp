@@ -915,6 +915,11 @@ void ApplicationContext::loadSettingsFromArgv () {
 	    this->settings.general.mediaBlocklist = parseMediaBlocklist (value);
 	});
 
+    configurationGroup.add_argument ("--screensaver")
+	.help ("Run as the screensaver: above every window (Wayland), closed by a key, a click or moving the mouse")
+	.flag ()
+	.action ([this] (const std::string&) -> void { this->settings.general.screensaver = true; });
+
     configurationGroup.add_argument ("--clean-exit-file")
 	.help ("Delete this file when the renderer exits cleanly (a front end leaves it to spot crashes)")
 	.action ([this] (const std::string& value) -> void { this->settings.general.cleanExitFile = value; });
@@ -1080,6 +1085,20 @@ void ApplicationContext::loadSettingsFromArgv () {
 	// perform some extra validation on the inputs
 	this->validateAssets ();
 	this->validateScreenshot ();
+
+	// the screensaver covers every window: rules about windows, power and programs don't apply
+	// (Wallpaper Engine drops the application rules in screensaver mode)
+	if (this->settings.general.screensaver) {
+	    this->settings.playback.rules = PlaybackRules::Settings {
+		.focus = PlaybackRules::Action::Run,
+		.maximized = PlaybackRules::Action::Run,
+		.fullscreen = PlaybackRules::Action::Run,
+		.audio = PlaybackRules::Action::Run,
+		.onBattery = PlaybackRules::Action::Run,
+		.sleep = PlaybackRules::Action::Run,
+	    };
+	    this->settings.playback.pauseOnLock = false;
+	}
 
 	// fullscreen windows are watched only when a rule acts on them
 	this->settings.render.pauseOnFullscreen

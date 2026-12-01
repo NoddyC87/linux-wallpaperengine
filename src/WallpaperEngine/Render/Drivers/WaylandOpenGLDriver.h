@@ -2,6 +2,7 @@
 
 #ifdef ENABLE_WAYLAND
 
+#include <chrono>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GL/glew.h>
@@ -83,6 +84,21 @@ public:
     Output::WaylandOutputViewport* surfaceToViewport (const wl_surface*) const;
 
     Output::WaylandOutputViewport* viewportInFocus = nullptr;
+
+    /** Screensaver mode: input ends it (after a short grace, so starting it doesn't) */
+    struct Screensaver {
+	bool enabled = false;
+	std::chrono::steady_clock::time_point startedAt = std::chrono::steady_clock::now ();
+	/** Where the pointer was when it entered a screen (or moved during the grace) */
+	bool hasAnchor = false;
+	double anchorX = 0.0, anchorY = 0.0;
+	/** Keyboard focus on any of our surfaces; when it goes elsewhere (the lock screen) we close */
+	int keyboardFocus = 0;
+	bool hadKeyboardFocus = false;
+	std::chrono::steady_clock::time_point focusLostAt {};
+    } screensaver;
+    [[nodiscard]] bool screensaverArmed () const;
+    void dismissScreensaver (const char* reason);
 
     [[nodiscard]] SEGLContext* getEGLContext ();
     [[nodiscard]] WaylandContext* getWaylandContext ();

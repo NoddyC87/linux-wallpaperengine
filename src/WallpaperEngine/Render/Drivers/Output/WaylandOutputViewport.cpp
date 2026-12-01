@@ -199,8 +199,14 @@ void WaylandOutputViewport::setupLS () {
 	    break;
     }
 
+    const bool screensaver = m_driver->getApp ().getContext ().settings.general.screensaver;
+    if (screensaver) {
+	wlrLayer = ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY;
+    }
+
     layerSurface = zwlr_layer_shell_v1_get_layer_surface (
-	m_driver->getWaylandContext ()->layerShell, surface, output, wlrLayer, "linux-wallpaperengine"
+	m_driver->getWaylandContext ()->layerShell, surface, output, wlrLayer,
+	screensaver ? "linux-wallpaperengine-screensaver" : "linux-wallpaperengine"
     );
 
     if (!layerSurface) {
@@ -208,7 +214,7 @@ void WaylandOutputViewport::setupLS () {
     }
 
     wl_region* region = wl_compositor_create_region (m_driver->getWaylandContext ()->compositor);
-    if (m_driver->getApp ().getContext ().settings.mouse.enabled) {
+    if (screensaver || m_driver->getApp ().getContext ().settings.mouse.enabled) {
 	wl_region_add (region, 0, 0, INT32_MAX, INT32_MAX);
     }
 
@@ -235,7 +241,9 @@ void WaylandOutputViewport::setupLS () {
 	ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT | ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP
 	    | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM
     );
-    zwlr_layer_surface_v1_set_keyboard_interactivity (layerSurface, false);
+    // the screensaver takes the keyboard, so the key that ends it reaches no window underneath
+    // (version 1 of the protocol: a flag, which later versions call "exclusive")
+    zwlr_layer_surface_v1_set_keyboard_interactivity (layerSurface, screensaver ? 1 : 0);
     zwlr_layer_surface_v1_add_listener (layerSurface, &layerSurfaceListener, this);
     zwlr_layer_surface_v1_set_exclusive_zone (layerSurface, -1);
     wl_surface_set_input_region (surface, region);

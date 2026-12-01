@@ -121,6 +121,9 @@ public:
 	    bool mediaIntegration = true;
 	    /** Players whose media wallpapers must not see (mediablocklist), by MPRIS name */
 	    std::vector<std::string> mediaBlocklist;
+	    /** Runs as the screensaver: drawn above everything (Wayland), closes on input, scripts see
+	     * engine.isScreensaver () */
+	    bool screensaver = false;
 	} general;
 
 	/**

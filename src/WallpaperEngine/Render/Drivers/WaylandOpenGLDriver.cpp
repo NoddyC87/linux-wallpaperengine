@@ -21,6 +21,7 @@ extern "C" {
 
 #include "WallpaperEngine/Application/Determinism.h"
 #include <algorithm>
+#include <cmath>
 #include <string.h>
 #include <unistd.h>
 #include <utility>
@@ -34,6 +35,9 @@ static void handlePointerEnter (
     const auto driver = static_cast<WaylandOpenGLDriver*> (data);
     const auto viewport = driver->surfaceToViewport (surface);
     driver->viewportInFocus = viewport;
+    driver->screensaver.hasAnchor = true;
+    driver->screensaver.anchorX = wl_fixed_to_double (surface_x);
+    driver->screensaver.anchorY = wl_fixed_to_double (surface_y);
     wl_surface_set_buffer_scale (viewport->cursorSurface, viewport->scale);
     wl_surface_attach (viewport->cursorSurface, wl_cursor_image_get_buffer (viewport->pointer->images[0]), 0, 0);
     wl_pointer_set_cursor (
@@ -48,6 +52,9 @@ handlePointerLeave (void* data, struct wl_pointer* wl_pointer, uint32_t serial, 
 
 static void handlePointerAxis (void* data, wl_pointer* wl_pointer, uint32_t time, uint32_t axis, wl_fixed_t value) {
     const auto driver = static_cast<WaylandOpenGLDriver*> (data);
+    if (driver->screensaver.enabled && driver->screensaverArmed ()) {
+	driver->dismissScreensaver ("scroll");
+    }
     if (!driver->viewportInFocus) {
 	return;
     }
@@ -67,6 +74,19 @@ static void handlePointerMotion (
     const auto x = wl_fixed_to_double (surface_x);
     auto y = wl_fixed_to_double (surface_y);
 
+    if (driver->screensaver.enabled) {
+	auto& saver = driver->screensaver;
+	// a few pixels of drift (a desk knock, a sensor's noise) don't count
+	constexpr double threshold = 12.0;
+	if (!saver.hasAnchor || !driver->screensaverArmed ()) {
+	    saver.hasAnchor = true;
+	    saver.anchorX = x;
+	    saver.anchorY = y;
+	} else if (std::abs (x - saver.anchorX) > threshold || std::abs (y - saver.anchorY) > threshold) {
+	    driver->dismissScreensaver ("mouse moved");
+	}
+    }
+
     if (!driver->viewportInFocus) {
 	return;
     }
@@ -83,6 +103,11 @@ static void handlePointerButton (
     void* data, struct wl_pointer* wl_pointer, uint32_t serial, uint32_t time, uint32_t button, uint32_t button_state
 ) {
     const auto driver = static_cast<WaylandOpenGLDriver*> (data);
+
+    if (driver->screensaver.enabled && button_state == WL_POINTER_BUTTON_STATE_PRESSED) {
+	driver->dismissScreensaver ("click");
+	return;
+    }
 
     if (!driver->viewportInFocus) {
 	return;
@@ -109,9 +134,52 @@ constexpr struct wl_pointer_listener pointerListener = { .enter = handlePointerE
 							 .button = handlePointerButton,
 							 .axis = handlePointerAxis };
 
+// the keyboard is only listened to by the screensaver: any key ends it
+static void handleKeyboardKeymap (void*, wl_keyboard*, uint32_t, int32_t fd, uint32_t) { close (fd); }
+
+static void handleKeyboardEnter (void* data, wl_keyboard*, uint32_t, wl_surface* surface, wl_array*) {
+    const auto driver = static_cast<WaylandOpenGLDriver*> (data);
+    if (driver->surfaceToViewport (surface) != nullptr) {
+	driver->screensaver.keyboardFocus++;
+	driver->screensaver.hadKeyboardFocus = true;
+    }
+}
+
+static void handleKeyboardLeave (void* data, wl_keyboard*, uint32_t, wl_surface* surface) {
+    const auto driver = static_cast<WaylandOpenGLDriver*> (data);
+    if (driver->surfaceToViewport (surface) != nullptr && driver->screensaver.keyboardFocus > 0) {
+	// focus may only be passing to another of our screens: closeRequested () decides a moment later
+	if (--driver->screensaver.keyboardFocus == 0) {
+	    driver->screensaver.focusLostAt = std::chrono::steady_clock::now ();
+	}
+    }
+}
+
+static void handleKeyboardKey (void* data, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t state) {
+    const auto driver = static_cast<WaylandOpenGLDriver*> (data);
+    if (state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+	driver->dismissScreensaver ("key");
+    }
+}
+
+static void handleKeyboardModifiers (void*, wl_keyboard*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) { }
+
+static void handleKeyboardRepeatInfo (void*, wl_keyboard*, int32_t, int32_t) { }
+
+constexpr struct wl_keyboard_listener keyboardListener = { .keymap = handleKeyboardKeymap,
+							   .enter = handleKeyboardEnter,
+							   .leave = handleKeyboardLeave,
+							   .key = handleKeyboardKey,
+							   .modifiers = handleKeyboardModifiers,
+							   .repeat_info = handleKeyboardRepeatInfo };
+
 static void handleCapabilities (void* data, wl_seat* wl_seat, uint32_t capabilities) {
+    const auto driver = static_cast<WaylandOpenGLDriver*> (data);
     if (capabilities & WL_SEAT_CAPABILITY_POINTER) {
 	wl_pointer_add_listener (wl_seat_get_pointer (wl_seat), &pointerListener, data);
+    }
+    if (driver->screensaver.enabled && (capabilities & WL_SEAT_CAPABILITY_KEYBOARD)) {
+	wl_keyboard_add_listener (wl_seat_get_keyboard (wl_seat), &keyboardListener, data);
     }
 }
 
@@ -299,6 +367,7 @@ void WaylandOpenGLDriver::onLayerClose (Output::WaylandOutputViewport* viewport)
 WaylandOpenGLDriver::WaylandOpenGLDriver (ApplicationContext& context, WallpaperApplication& app) :
     VideoDriver (app, m_mouseInput), m_output (context, *this), m_requestedExit (false), m_frameCounter (0),
     m_context (context), m_mouseInput (*this) {
+    screensaver.enabled = context.settings.general.screensaver;
     initWaylandRegistry ();
     initEGL ();
     setupOutputLayerSurfaces ();
@@ -497,7 +566,26 @@ float WaylandOpenGLDriver::getRenderTime () const {
 	/ 1000000.0;
 }
 
-bool WaylandOpenGLDriver::closeRequested () { return this->m_requestedExit; }
+bool WaylandOpenGLDriver::closeRequested () {
+    // the screensaver lost the keyboard to something else (the lock screen) and didn't get it back
+    if (screensaver.enabled && screensaver.hadKeyboardFocus && screensaver.keyboardFocus == 0 && !m_requestedExit
+	&& std::chrono::steady_clock::now () - screensaver.focusLostAt > std::chrono::milliseconds (400)) {
+	dismissScreensaver ("keyboard focus went elsewhere");
+    }
+    return this->m_requestedExit;
+}
+
+bool WaylandOpenGLDriver::screensaverArmed () const {
+    return std::chrono::steady_clock::now () - screensaver.startedAt > std::chrono::milliseconds (1500);
+}
+
+void WaylandOpenGLDriver::dismissScreensaver (const char* reason) {
+    if (!screensaver.enabled || m_requestedExit) {
+	return;
+    }
+    sLog.out ("Screensaver closed: ", reason);
+    m_requestedExit = true;
+}
 
 void WaylandOpenGLDriver::resizeWindow (glm::ivec2 size) { }
 
