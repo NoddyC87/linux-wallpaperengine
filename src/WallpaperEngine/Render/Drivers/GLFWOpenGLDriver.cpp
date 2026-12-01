@@ -66,6 +66,11 @@ GLFWOpenGLDriver::GLFWOpenGLDriver (const char* windowTitle, ApplicationContext&
 
     // make context current, required for glew initialization
     glfwMakeContextCurrent (this->m_window);
+    // no vsync: the renderer paces its own frames (--fps), as the layer-shell output does. With it, a
+    // window that cannot be seen (behind a fullscreen window, on a hidden workspace) blocked in
+    // glfwSwapBuffers waiting for a frame that never came, stopped answering the compositor's pings
+    // ("application not responding") and never reached its screenshot
+    glfwSwapInterval (0);
 
     // initialize glew for rendering
     if (const GLenum result = glewInit (); result != GLEW_OK) {
