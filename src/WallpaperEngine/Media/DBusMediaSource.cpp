@@ -3,6 +3,9 @@
 #include "WallpaperEngine/Data/Utils/ScopeGuard.h"
 #include "WallpaperEngine/Logging/Log.h"
 
+#include <algorithm>
+#include <cctype>
+
 using namespace WallpaperEngine::Media;
 
 DBusHandlerResult dbus_message_filter (DBusConnection* connection, DBusMessage* message, void* user_data) {
@@ -22,6 +25,11 @@ DBusHandlerResult dbus_message_filter (DBusConnection* connection, DBusMessage* 
 
     if (iface != "org.mpris.MediaPlayer2.Player") {
 	return DBUS_HANDLER_RESULT_NOT_YET_HANDLED;
+    }
+
+    // media integration off, or a player on the blocklist: as if nothing played
+    if (!mediaSource->accepts (dbus_message_get_sender (message))) {
+	return DBUS_HANDLER_RESULT_HANDLED;
     }
 
     DBusMessageIter changed;
@@ -251,21 +259,21 @@ DBusMessage* DBusMediaSource::dbusMessage (
     return reply;
 }
 
-void DBusMediaSource::detectPlayer () {
+std::vector<std::string> DBusMediaSource::listPlayers () {
+    std::vector<std::string> players;
     DBusMessage* reply
 	= this->dbusMessage ("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ListNames");
 
     if (reply == nullptr) {
-	return;
+	return players;
     }
 
     Data::Utils::ScopeGuard guard ([reply] { dbus_message_unref (reply); });
-    std::vector<std::string> players;
     DBusMessageIter iter;
     dbus_message_iter_init (reply, &iter);
 
     if (dbus_message_iter_get_arg_type (&iter) != DBUS_TYPE_ARRAY) {
-	return;
+	return players;
     }
 
     DBusMessageIter array;
@@ -283,6 +291,106 @@ void DBusMediaSource::detectPlayer () {
 
 	dbus_message_iter_next (&array);
     }
+
+    return players;
+}
+
+bool DBusMediaSource::isBlockedName (const std::string& name) const {
+    static const std::string prefix = "org.mpris.MediaPlayer2.";
+    if (!name.starts_with (prefix)) {
+	return false;
+    }
+    auto lower = [] (std::string text) {
+	std::ranges::transform (text, text.begin (), [] (unsigned char c) { return std::tolower (c); });
+	return text;
+    };
+    const std::string player = lower (name.substr (prefix.size ()));
+    return std::ranges::any_of (this->m_blocklist, [&] (const std::string& entry) {
+	const std::string blocked = lower (entry);
+	return !blocked.empty () && (player == blocked || player.starts_with (blocked + "."));
+    });
+}
+
+bool DBusMediaSource::accepts (const char* sender) {
+    if (!this->m_enabled) {
+	return false;
+    }
+    if (this->m_blocklist.empty () || sender == nullptr) {
+	return true;
+    }
+    const std::string who = sender;
+    if (const auto known = this->m_blockedSenders.find (who); known != this->m_blockedSenders.end ()) {
+	return !known->second;
+    }
+    bool blocked = this->isBlockedName (who);
+    if (!blocked && who.starts_with (":")) {
+	// a connection's unique name: blocked when it owns a blocked player's name
+	for (const auto& player : this->listPlayers ()) {
+	    if (!this->isBlockedName (player)) {
+		continue;
+	    }
+	    DBusMessage* msg = dbus_message_new_method_call (
+		"org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetNameOwner"
+	    );
+	    const char* playerName = player.c_str ();
+	    dbus_message_append_args (msg, DBUS_TYPE_STRING, &playerName, DBUS_TYPE_INVALID);
+	    DBusError err;
+	    dbus_error_init (&err);
+	    DBusMessage* reply = dbus_connection_send_with_reply_and_block (this->m_connection, msg, 1000, &err);
+	    dbus_message_unref (msg);
+	    if (reply == nullptr) {
+		dbus_error_free (&err);
+		continue;
+	    }
+	    const char* owner = nullptr;
+	    if (dbus_message_get_args (reply, nullptr, DBUS_TYPE_STRING, &owner, DBUS_TYPE_INVALID) && owner != nullptr
+		&& who == owner) {
+		blocked = true;
+	    }
+	    dbus_message_unref (reply);
+	    if (blocked) {
+		break;
+	    }
+	}
+    }
+    this->m_blockedSenders[who] = blocked;
+    return !blocked;
+}
+
+void DBusMediaSource::setEnabled (bool enabled) {
+    const bool was = this->m_enabled;
+    this->MediaSource::setEnabled (enabled);
+    if (!enabled) {
+	this->m_currentPlayer = std::nullopt;
+    } else if (!was) {
+	this->detectPlayer ();
+	this->initialStatusFetch ();
+    }
+}
+
+void DBusMediaSource::setBlocklist (std::vector<std::string> names) {
+    this->MediaSource::setBlocklist (std::move (names));
+    this->m_blockedSenders.clear ();
+    if (this->m_currentPlayer.has_value () && !this->accepts (this->m_currentPlayer->c_str ())) {
+	// the player in use is blocked now: forget its media and look for another
+	this->m_currentPlayer = std::nullopt;
+	this->clearMediaInfo ();
+	if (this->m_enabled) {
+	    this->detectPlayer ();
+	    this->initialStatusFetch ();
+	}
+    }
+}
+
+void DBusMediaSource::detectPlayer () {
+    std::vector<std::string> players;
+    for (auto& player : this->listPlayers ()) {
+	if (this->accepts (player.c_str ())) {
+	    players.push_back (std::move (player));
+	}
+    }
+
+    DBusMessage* reply = nullptr;
 
     if (players.empty ()) {
 	return;
@@ -340,7 +448,7 @@ void DBusMediaSource::initialStatusFetch () {
 
 void DBusMediaSource::performUpdate () {
     // nothing to do if no player is detected
-    if (!this->m_currentPlayer.has_value ()) {
+    if (!this->m_enabled || !this->m_currentPlayer.has_value ()) {
 	return;
     }
 

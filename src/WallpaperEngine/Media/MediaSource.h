@@ -3,7 +3,9 @@
 #include <chrono>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace WallpaperEngine::Media {
 class MediaSource {
@@ -45,7 +47,16 @@ public:
 
     [[nodiscard]] const MediaInfo& getMediaInfo () const { return m_mediaInfo; }
 
+    /** Media integration on or off (Wallpaper Engine's mediaintegration): off, wallpapers see no player */
+    virtual void setEnabled (bool enabled);
+    [[nodiscard]] bool isEnabled () const { return m_enabled; }
+    /** Players wallpapers must not see (mediablocklist), by MPRIS name such as "spotify" or "firefox" */
+    virtual void setBlocklist (std::vector<std::string> names);
+
 protected:
+    /** Forget the current media and tell the listeners (nothing is playing) */
+    void clearMediaInfo ();
+
     void fireMetadataListeners ();
     void fireAlbumArtListeners ();
     virtual void performUpdate () = 0;
@@ -58,5 +69,7 @@ protected:
     MediaInfo m_mediaInfo;
     std::chrono::milliseconds m_updateInterval;
     std::chrono::time_point<std::chrono::steady_clock> m_nextUpdate;
+    bool m_enabled = true;
+    std::vector<std::string> m_blocklist;
 };
 }

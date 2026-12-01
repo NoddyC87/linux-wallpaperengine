@@ -117,6 +117,10 @@ public:
 	    std::set<std::string> silentScreens;
 	    /** Independent layout: screens split into parts (profile.splits) */
 	    nlohmann::json splits = nlohmann::json::object ();
+	    /** Wallpapers see what media players play (mediaintegration) */
+	    bool mediaIntegration = true;
+	    /** Players whose media wallpapers must not see (mediablocklist), by MPRIS name */
+	    std::vector<std::string> mediaBlocklist;
 	} general;
 
 	/**
@@ -348,6 +352,11 @@ private:
      */
 public:
     static std::filesystem::path translateBackground (const std::string& bgIdOrPath);
+    /**
+     * Wallpaper Engine's mediablocklist as player names: a JSON array of names or of {"appid": name}
+     * objects; plain text is read as names separated by commas. Throws on malformed JSON.
+     */
+    static std::vector<std::string> parseMediaBlocklist (const std::string& value);
 
 private:
     void loadPlaylistsFromConfig ();

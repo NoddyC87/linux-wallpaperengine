@@ -78,3 +78,27 @@ void MediaSource::fireAlbumArtListeners () {
 	listener (m_mediaInfo);
     }
 }
+void MediaSource::setEnabled (bool enabled) {
+    this->m_enabled = enabled;
+    if (!enabled) {
+	this->clearMediaInfo ();
+    }
+}
+
+void MediaSource::setBlocklist (std::vector<std::string> names) { this->m_blocklist = std::move (names); }
+
+void MediaSource::clearMediaInfo () {
+    const bool hadArt = this->m_mediaInfo.url.has_value ();
+    this->m_mediaInfo.playbackState = PlaybackState::Stopped;
+    this->m_mediaInfo.title.clear ();
+    this->m_mediaInfo.artist.clear ();
+    this->m_mediaInfo.album.clear ();
+    this->m_mediaInfo.url = std::nullopt;
+    this->m_mediaInfo.duration = 0.0;
+    this->m_mediaInfo.position = 0.0;
+    this->m_mediaInfo.available = false;
+    this->fireMetadataListeners ();
+    if (hadArt) {
+	this->fireAlbumArtListeners ();
+    }
+}

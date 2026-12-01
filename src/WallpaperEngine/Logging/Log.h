@@ -15,7 +15,29 @@ public:
     void addOutput (std::ostream* stream);
     void addError (std::ostream* stream);
 
+    /**
+     * How much is written, as Wallpaper Engine's loglevel setting: 0 nothing, 1 errors only,
+     * 2 errors and information (the default)
+     */
+    void setLevel (int level) { this->mLevel = level; }
+    /** none | error | warning | info | debug, as the setting's values; false for anything else */
+    bool setLevel (const std::string& name) {
+	if (name == "none") {
+	    this->mLevel = 0;
+	} else if (name == "error" || name == "warning") {
+	    this->mLevel = 1;
+	} else if (name == "info" || name == "debug") {
+	    this->mLevel = 2;
+	} else {
+	    return false;
+	}
+	return true;
+    }
+
     template <typename... Data> void out (Data... data) {
+	if (this->mLevel < 2) {
+	    return;
+	}
 	std::string str = this->buildBuffer (data...);
 
 	// then send it to all the outputs configured
@@ -47,6 +69,9 @@ public:
     }
 
     template <typename... Data> void error (Data... data) {
+	if (this->mLevel < 1) {
+	    return;
+	}
 	std::string str = this->buildBuffer (data...);
 
 	// then send it to all the outputs configured
@@ -87,6 +112,7 @@ private:
 
     std::vector<std::ostream*> mOutputs = {};
     std::vector<std::ostream*> mErrors = {};
+    int mLevel = 2;
     static std::unique_ptr<Log> sInstance;
 };
 } // namespace WallpaperEngine::Logging

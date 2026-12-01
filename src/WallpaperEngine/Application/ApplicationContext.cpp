@@ -23,6 +23,32 @@
 using namespace WallpaperEngine::Application;
 using WallpaperEngine::Data::JSON::JSON;
 
+std::vector<std::string> ApplicationContext::parseMediaBlocklist (const std::string& value) {
+    std::vector<std::string> names;
+    const auto start = value.find_first_not_of (" \t");
+    if (start != std::string::npos && value[start] == '[') {
+	const auto list = nlohmann::json::parse (value);
+	for (const auto& entry : list) {
+	    if (entry.is_string ()) {
+		names.push_back (entry.get<std::string> ());
+	    } else if (entry.is_object () && entry.contains ("appid") && entry["appid"].is_string ()) {
+		names.push_back (entry["appid"].get<std::string> ());
+	    }
+	}
+	return names;
+    }
+    std::stringstream stream (value);
+    std::string name;
+    while (std::getline (stream, name, ',')) {
+	name.erase (0, name.find_first_not_of (" \t"));
+	name.erase (name.find_last_not_of (" \t") + 1);
+	if (!name.empty ()) {
+	    names.push_back (name);
+	}
+    }
+    return names;
+}
+
 std::filesystem::path ApplicationContext::resolvePlaylistItemPath (const std::string& raw) const {
     if (raw.empty ()) {
 	return {};
@@ -869,6 +895,25 @@ void ApplicationContext::loadSettingsFromArgv () {
     configurationGroup.add_argument ("--control-socket")
 	.help ("Listen on this Unix socket for live commands (see docs/CONTROL.md)")
 	.action ([this] (const std::string& value) -> void { this->settings.general.controlSocket = value; });
+
+    configurationGroup.add_argument ("--log-level")
+	.help ("How much the renderer writes: none, error, warning, info (default) or debug")
+	.choices ("none", "error", "warning", "info", "debug")
+	.action ([this] (const std::string& value) -> void {
+	    sLog.setLevel (value);
+	    this->settings.general.stored["loglevel"] = value;
+	});
+
+    configurationGroup.add_argument ("--no-media-integration")
+	.help ("Wallpapers do not see what media players play (title, artist, cover, playback state)")
+	.flag ()
+	.action ([this] (const std::string&) -> void { this->settings.general.mediaIntegration = false; });
+
+    configurationGroup.add_argument ("--media-blocklist")
+	.help ("Media players wallpapers must not see: a JSON list of MPRIS names or {\"appid\": name} objects")
+	.action ([this] (const std::string& value) -> void {
+	    this->settings.general.mediaBlocklist = parseMediaBlocklist (value);
+	});
 
     configurationGroup.add_argument ("--clean-exit-file")
 	.help ("Delete this file when the renderer exits cleanly (a front end leaves it to spot crashes)")

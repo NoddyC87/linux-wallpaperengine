@@ -93,6 +93,8 @@ WallpaperApplication::WallpaperApplication (ApplicationContext& context) : m_con
 void WallpaperApplication::initializeSubsystems () {
     // initialize player dbus (update every 2 seconds)
     m_mediaSource = std::make_unique<WallpaperEngine::Media::DBusMediaSource> (std::chrono::milliseconds (2000));
+    m_mediaSource->setBlocklist (this->m_context.settings.general.mediaBlocklist);
+    m_mediaSource->setEnabled (this->m_context.settings.general.mediaIntegration);
 }
 
 AssetLocatorUniquePtr
@@ -1180,6 +1182,37 @@ std::string WallpaperApplication::handleControlCommand (const std::string& comma
 		    = Playlist::parseTransition (nlohmann::json::parse (value));
 	    } catch (const std::exception& e) {
 		return std::string ("error browsetransition: ") + e.what ();
+	    }
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
+	if (key == "loglevel") {
+	    // none | error | warning | info | debug
+	    if (!sLog.setLevel (value)) {
+		return "error loglevel takes none, error, warning, info or debug";
+	    }
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
+	if (key == "mediaintegration") {
+	    // on | off (also true | false, 1 | 0): wallpapers see what media players play
+	    const bool on = value != "off" && value != "false" && value != "0";
+	    this->m_context.settings.general.mediaIntegration = on;
+	    if (this->m_mediaSource) {
+		this->m_mediaSource->setEnabled (on);
+	    }
+	    this->m_context.settings.general.stored[key] = value;
+	    return "ok";
+	}
+	if (key == "mediablocklist") {
+	    // a JSON array of MPRIS player names or {"appid": name} objects
+	    try {
+		this->m_context.settings.general.mediaBlocklist = ApplicationContext::parseMediaBlocklist (value);
+	    } catch (const std::exception& e) {
+		return std::string ("error mediablocklist: ") + e.what ();
+	    }
+	    if (this->m_mediaSource) {
+		this->m_mediaSource->setBlocklist (this->m_context.settings.general.mediaBlocklist);
 	    }
 	    this->m_context.settings.general.stored[key] = value;
 	    return "ok";
