@@ -2,10 +2,10 @@
 
 #ifdef ENABLE_WAYLAND
 
-#include <chrono>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GL/glew.h>
+#include <chrono>
 #include <wayland-client.h>
 #include <wayland-cursor.h>
 #include <wayland-egl.h>
