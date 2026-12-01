@@ -1598,6 +1598,8 @@ std::string WallpaperApplication::statusJson () const {
     const auto* version = reinterpret_cast<const char*> (glGetString (GL_VERSION));
     status["gl"] = version != nullptr ? version : "";
     status["paused"] = this->m_userPaused;
+    // stopped by the "stop" command (until "play"), as the tray's Stop does
+    status["stopped"] = this->m_commandStopped;
     status["pausedByRule"] = this->m_isPaused && !this->m_userPaused;
     status["coveredScreens"]
 	= this->m_windowDetector != nullptr ? this->m_windowDetector->coveredOutputs () : std::set<std::string> {};
