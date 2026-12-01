@@ -38,6 +38,11 @@ static void handlePointerEnter (
     driver->screensaver.hasAnchor = true;
     driver->screensaver.anchorX = wl_fixed_to_double (surface_x);
     driver->screensaver.anchorY = wl_fixed_to_double (surface_y);
+    if (driver->screensaver.enabled) {
+	// the screensaver shows no pointer, as on Windows: moving the mouse ends it anyway
+	wl_pointer_set_cursor (wl_pointer, serial, nullptr, 0, 0);
+	return;
+    }
     wl_surface_set_buffer_scale (viewport->cursorSurface, viewport->scale);
     wl_surface_attach (viewport->cursorSurface, wl_cursor_image_get_buffer (viewport->pointer->images[0]), 0, 0);
     wl_pointer_set_cursor (
