@@ -57,9 +57,9 @@ TEST_CASE ("Capability report is valid JSON and names the control command set") 
     // shapes are effect-only layers, drawn whatever their combos
     REQUIRE (has (caps["objects"]["rendered"], "shape"));
     REQUIRE (caps["objects"]["parsedOnly"].empty ());
-    // scene textures fill user texture slots (pictures and GIFs; videos not yet)
+    // scene textures fill user texture slots (pictures, GIFs and videos)
     REQUIRE (has (caps["propertyTypes"], "scenetexture"));
-    REQUIRE (caps["userTextures"]["video"] == false);
+    REQUIRE (caps["userTextures"]["video"] == true);
     // every control command the report names is one the socket answers
     REQUIRE (has (caps["control"]["commands"], "resetstorage"));
     REQUIRE (caps["models3d"]["cameraLayerPaths"] == true);
