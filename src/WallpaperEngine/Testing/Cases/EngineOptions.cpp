@@ -45,6 +45,12 @@ TEST_CASE ("Wallpaper Engine's own options become a wallpaper's display settings
     REQUIRE (values.volume == 0.4f);
     REQUIRE (EngineProperties::apply ("cameraparallax", "false", values));
     REQUIRE_FALSE (values.parallax);
+    // the bands around a wallpaper that does not cover the screen (this fork's own key)
+    REQUIRE (values.display.bars == 0);
+    REQUIRE (EngineProperties::apply ("wpebars", "1", values));
+    REQUIRE (values.display.bars == 1);
+    REQUIRE (EngineProperties::apply ("wpebars", "9", values));
+    REQUIRE (values.display.bars == 3);
     // a value that is not a number changes nothing
     REQUIRE (EngineProperties::apply ("rate", "fast", values));
     REQUIRE (values.display.rate == 150.0f);

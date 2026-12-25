@@ -1868,6 +1868,8 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	/** Fill outside the wallpaper (fit and free modes) with this colour */
 	bool bars;
 	uint8_t bar[3];
+	/** How the bands are filled: DisplayOptions::bars */
+	int barMode;
     };
 
     std::vector<ViewportCapture> captures;
@@ -1926,8 +1928,9 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	auto [ustart, uend, vstart, vend] = wallpaper->getState ().getTextureUVs ();
 
 	// the display options are applied when drawing to the screen, not in the wallpaper's own
-	// framebuffer: apply them here too so a screenshot shows what is on screen
-	const auto& display = this->m_context.settings.render.display;
+	// framebuffer: apply them here too so a screenshot shows what is on screen (the wallpaper's
+	// own, which include its engine options)
+	const auto& display = wallpaper->getDisplay ();
 	if (display.flip) {
 	    std::swap (ustart, uend);
 	}
@@ -1975,7 +1978,8 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 	      vend,
 	      wallpaper->getState ().hasBars (),
 	      { static_cast<uint8_t> (barColour.r * 255.0f + 0.5f), static_cast<uint8_t> (barColour.g * 255.0f + 0.5f),
-		static_cast<uint8_t> (barColour.b * 255.0f + 0.5f) } }
+		static_cast<uint8_t> (barColour.b * 255.0f + 0.5f) },
+	      display.bars }
 	);
 
 	if (viewport->single) {
@@ -2015,7 +2019,36 @@ void WallpaperApplication::takeScreenshot (const std::filesystem::path& filename
 
 		    if (yfinal >= 0 && yfinal < height && xfinal >= 0 && xfinal < width) {
 			const bool outside = capture.bars && (u < 0.0f || u > 1.0f || v < 0.0f || v > 1.0f);
-			const uint8_t* pixel = outside ? capture.bar : &capture.buffer[srcIdx];
+			const uint8_t* pixel = &capture.buffer[srcIdx];
+			// the bands, as the output shader fills them: the scene's colour, black, the
+			// edge pixel (srcX/srcY are already clamped to it) or the edge blurred along its
+			// length (33 samples over a quarter of the wallpaper)
+			static constexpr uint8_t black[3] = { 0, 0, 0 };
+			uint8_t blurred[3];
+			if (outside && capture.barMode == 3) {
+			    const bool across = v < 0.0f || v > 1.0f;
+			    int sum[3] = { 0, 0, 0 };
+			    for (int i = -16; i <= 16; i++) {
+				const int sx = across
+				    ? std::clamp (srcX + i * capture.readWidth / 128, 0, capture.readWidth - 1)
+				    : srcX;
+				const int sy = across
+				    ? srcY
+				    : std::clamp (srcY + i * capture.readHeight / 128, 0, capture.readHeight - 1);
+				const uint8_t* sample = &capture.buffer[(sy * capture.readWidth + sx) * 3];
+				for (int c = 0; c < 3; c++) {
+				    sum[c] += sample[c];
+				}
+			    }
+			    for (int c = 0; c < 3; c++) {
+				blurred[c] = static_cast<uint8_t> ((sum[c] + 16) / 33);
+			    }
+			    pixel = blurred;
+			} else if (outside && capture.barMode == 1) {
+			    pixel = black;
+			} else if (outside && capture.barMode != 2) {
+			    pixel = capture.bar;
+			}
 			bitmap[yfinal * width * 3 + xfinal * 3] = pixel[0];
 			bitmap[yfinal * width * 3 + xfinal * 3 + 1] = pixel[1];
 			bitmap[yfinal * width * 3 + xfinal * 3 + 2] = pixel[2];

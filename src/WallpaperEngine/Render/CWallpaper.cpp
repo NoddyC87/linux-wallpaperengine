@@ -120,6 +120,7 @@ void CWallpaper::setupShaders () {
 	  "uniform float g_LutParams;\n"
 	  "uniform int g_ColourMode;\n"
 	  "uniform vec4 g_BarColor;\n"
+	  "uniform int g_BarMode;\n"
 	  "in vec2 v_TexCoord;\n"
 	  "out vec4 out_FragColor;\n"
 	  "vec3 toHsv (vec3 c) {\n"
@@ -140,9 +141,22 @@ void CWallpaper::setupShaders () {
 	  "}\n"
 	  "void main () {\n"
 	  "vec4 color = texture (g_Texture0, v_TexCoord);\n"
-	  // outside the wallpaper (fit and free modes leave bars): g_BarColor.a switches this on
-	  "if (g_BarColor.a > 0.5 && (any (lessThan (v_TexCoord, vec2 (0.0))) || any (greaterThan (v_TexCoord, "
-	  "vec2 (1.0))))) color = vec4 (g_BarColor.rgb, 1.0);\n"
+	  // outside the wallpaper (fit and free modes leave bars): g_BarColor.a switches this on, and
+	  // g_BarMode picks the fill: 0 the scene's clear colour, 1 black, 2 the edge pixels repeated,
+	  // 3 the edge blurred along its length (33 samples over a quarter of the wallpaper)
+	  "bool outside = g_BarColor.a > 0.5 && clamp (v_TexCoord, vec2 (0.0), vec2 (1.0)) != v_TexCoord;\n"
+	  "if (outside) {\n"
+	  "vec2 texel = 0.5 / vec2 (textureSize (g_Texture0, 0));\n"
+	  "vec2 edge = clamp (v_TexCoord, texel, vec2 (1.0) - texel);\n"
+	  "if (g_BarMode == 2) color = vec4 (texture (g_Texture0, edge).rgb, 1.0);\n"
+	  "else if (g_BarMode == 3) {\n"
+	  "vec2 along = (v_TexCoord.y < 0.0 || v_TexCoord.y > 1.0) ? vec2 (1.0, 0.0) : vec2 (0.0, 1.0);\n"
+	  "vec3 sum = vec3 (0.0);\n"
+	  "for (int i = -16; i <= 16; i++)\n"
+	  "sum += texture (g_Texture0, clamp (edge + along * (float (i) / 128.0), texel, vec2 (1.0) - texel)).rgb;\n"
+	  "color = vec4 (sum / 33.0, 1.0);\n"
+	  "} else color = vec4 (g_BarMode == 1 ? vec3 (0.0) : g_BarColor.rgb, 1.0);\n"
+	  "}\n"
 	  // the colour options, as the engine's colour correction pass does them (bit 0), then the
 	  // lookup table (bit 1)
 	  "if ((g_ColourMode & 1) != 0) {\n"
@@ -154,6 +168,8 @@ void CWallpaper::setupShaders () {
 	  "if ((g_ColourMode & 2) != 0) color.rgb = mix (color.rgb, texture (g_Texture1, color.rgb).rgb, "
 	  "g_LutParams);\n"
 	  "out_FragColor = vec4 (clamp (color.rgb, 0.0, 1.0), color.a);\n"
+	  // black bands stay black whatever the colour options do
+	  "if (outside && g_BarMode == 1) out_FragColor = vec4 (0.0, 0.0, 0.0, 1.0);\n"
 	  "}";
 
     glShaderSource (fragmentShaderID, 1, &sourcePointer, nullptr);
@@ -221,6 +237,7 @@ void CWallpaper::setupShaders () {
     this->g_LutParams = glGetUniformLocation (this->m_shader, "g_LutParams");
     this->g_ColourMode = glGetUniformLocation (this->m_shader, "g_ColourMode");
     this->g_BarColor = glGetUniformLocation (this->m_shader, "g_BarColor");
+    this->g_BarMode = glGetUniformLocation (this->m_shader, "g_BarMode");
     this->a_Position = glGetAttribLocation (this->m_shader, "a_Position");
     this->a_TexCoord = glGetAttribLocation (this->m_shader, "a_TexCoord");
 }
@@ -419,6 +436,7 @@ void CWallpaper::render (
     {
 	const glm::vec3 bars = this->getBarColour ();
 	glUniform4f (this->g_BarColor, bars.r, bars.g, bars.b, this->m_state.hasBars () ? 1.0f : 0.0f);
+	glUniform1i (this->g_BarMode, display.bars);
     }
     // write the framebuffer to the screen
     glBindBuffer (GL_ARRAY_BUFFER, this->m_texCoordBuffer);

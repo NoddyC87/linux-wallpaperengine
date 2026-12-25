@@ -30,6 +30,13 @@ struct DisplayOptions {
     float alignY = 50.0f;
     float alignZoom = 100.0f;
     /**
+     * What fills the bands a wallpaper leaves when it does not cover the screen (fit, and free or
+     * zoom when the wallpaper is smaller than the screen): 0 the scene's clear colour (what
+     * Wallpaper Engine does), 1 black, 2 the wallpaper's edge pixels repeated outwards, 3 a blurred
+     * colour taken from the edge. Not one of Wallpaper Engine's options: stored as `wpebars`.
+     */
+    int bars = 0;
+    /**
      * Colour lookup table filter: the name of a table in `materials/lut` (empty: none) and how
      * much of it is mixed in, in percent.
      */

@@ -301,7 +301,8 @@ std::string WallpaperEngine::Application::capabilitiesJson () {
 				 "wec_e",      "wec_brs",
 				 "wec_con",    "wec_sa",
 				 "wec_hue",    "wcc_v",
-				 "wcc_amt",    "cameraparallax" };
+				 "wcc_amt",    "cameraparallax",
+				 "wpebars" };
     caps["userShortcuts"] = true;
     caps["led"] = false;
 

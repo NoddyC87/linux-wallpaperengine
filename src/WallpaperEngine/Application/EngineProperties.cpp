@@ -29,6 +29,7 @@ bool isEngineKey (const std::string& name) {
 	"wec_con",    "wec_sa",
 	"wec_hue",    "wcc_v",
 	"wcc_amt",    "cameraparallax",
+	"wpebars",
     };
     return keys.contains (name);
 }
@@ -96,6 +97,10 @@ bool apply (const std::string& name, const std::string& value, Values& values) {
 	display.lut = value == "None" || value == "none" ? "" : value;
     } else if (name == "wcc_amt") {
 	set (display.lutAmount);
+    } else if (name == "wpebars") {
+	if (const auto mode = number (value)) {
+	    display.bars = std::clamp (static_cast<int> (*mode), 0, 3);
+	}
     } else if (name == "cameraparallax") {
 	values.parallax = truthy (value);
     } else {
