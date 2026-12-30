@@ -29,9 +29,9 @@ Tested on Arch Linux with Hyprland, on Intel HD 530, Intel UHD and NVIDIA Quadro
 - **Layers:** image, text, particle, sound, model, light, camera, sprite, group, shape and puppet
   layers (a shape is an effect-only layer: its last effect paints straight into the picture, as in
   Wallpaper Engine); anchors, parenting, sort order, visibility, alignment pivots.
-- **User textures:** a `scenetexture` setting puts the chosen picture or GIF into the material's
-  user texture slot of that name, cut to the layer's shape with `keepaspect` (a crop: worked out,
-  not seen on Windows). Videos chosen as a scene texture are not read yet.
+- **User textures:** a `scenetexture` setting puts the chosen picture, GIF or video into the
+  material's user texture slot of that name. Pictures and GIFs are cut to the layer's shape with
+  `keepaspect` (a crop: worked out, not seen on Windows); videos are not.
 - **Animation:** keyframe curves, loop, mirror and single modes, bindings to properties and scripts.
 - **Partial:** `fit` and `free` leave the bars empty where Windows can draw layers that reach past
   the scene. Wind and gravity scene settings are read but not used. Scenes are not paused with a
